@@ -32,7 +32,10 @@ internal static class Mutators
         "CompleteAdding",
         // BitArray, Array, Span and StringBuilder.
         "Set", "SetAll", "And", "Or", "Xor", "Not", "LeftShift", "RightShift", "SetValue",
-        "Fill", "Append", "AppendLine", "AppendFormat", "AppendJoin");
+        "Fill", "Append", "AppendLine", "AppendFormat", "AppendJoin",
+        // The protected members through which Collection<T>, ObservableCollection<T> and KeyedCollection<TKey, TItem>
+        // change their items, callable from a derived type.
+        "ClearItems", "InsertItem", "RemoveItem", "SetItem", "MoveItem", "ChangeItemKey");
 
     // An enumerator's own position, which Current reads.
     private static readonly ImmutableHashSet<string> EnumeratorSteps = ImmutableHashSet.Create(StringComparer.Ordinal, "MoveNext", "Reset");
@@ -399,25 +402,65 @@ internal static class Mutators
         return null;
     }
 
+    /// <summary>
+    ///     The receiver whose storage the result of <paramref name="invocation" /> reads and writes: a slice of a span,
+    ///     memory or <c>ArraySegment&lt;T&gt;</c>, <c>AsSpan</c> and <c>AsMemory</c>, and the views that System collections
+    ///     hand out over themselves (<c>SortedSet&lt;T&gt;.GetViewBetween</c>, <c>GetAlternateLookup</c>,
+    ///     <c>AsReadOnly</c>). Null for any other call.
+    /// </summary>
     public static IOperation? ViewReceiver(IInvocationOperation invocation)
     {
-        if (!IsView(invocation.Type))
-            return null;
-
-        var method = invocation.TargetMethod;
-        if (method.Name == "Slice" && IsView(method.ContainingType))
+        var method = invocation.TargetMethod.ReducedFrom ?? invocation.TargetMethod;
+        if (method.Name == "Slice" && (IsView(method.ContainingType) || IsSystemType(method.ContainingType, "ArraySegment", 1)))
             return invocation.Instance;
 
-        return method.Name is "AsSpan" or "AsMemory" && IsSystemType(method.ContainingType, "MemoryExtensions")
-            ? CallReceiver(invocation)
-            : null;
+        if (method.Name is "AsSpan" or "AsMemory" && IsView(invocation.Type) && IsSystemType(method.ContainingType, "MemoryExtensions"))
+            return CallReceiver(invocation);
+
+        if (!IsCollectionView(method))
+            return null;
+
+        // Array.AsReadOnly(array) takes its receiver as the first argument.
+        return CallReceiver(invocation)
+               ?? (method.IsStatic && !invocation.Arguments.IsEmpty ? invocation.Arguments[0].Value : null);
     }
 
-    /// <summary>A collection call that returns or writes one of its reference-typed elements.</summary>
+    /// <summary>A member of a System collection type, or of <c>System.Array</c>, that returns a view over its receiver.</summary>
+    public static bool IsCollectionView(IMethodSymbol method)
+    {
+        var type = method.ContainingType;
+        return method.Name switch
+        {
+            "GetViewBetween" => type is { Name: "SortedSet", Arity: 1 } && IsCollectionsChild(type.ContainingNamespace, "Generic"),
+            "GetAlternateLookup" or "TryGetAlternateLookup" => CollectionBranch(type) is not null,
+            "AsReadOnly" => type.SpecialType == SpecialType.System_Array || CollectionBranch(type) is not null,
+            _ => false
+        };
+    }
+
+    /// <summary>
+    ///     The struct that <c>GetAlternateLookup</c> returns. It holds its collection, and its <c>Add</c>, <c>Remove</c>
+    ///     and indexer change that collection.
+    /// </summary>
+    public static bool IsAlternateLookup(ITypeSymbol? type)
+    {
+        return type is { Name: "AlternateLookup", ContainingType: { } owner } && CollectionBranch(owner) is not null;
+    }
+
+    /// <summary>
+    ///     A collection call that returns or writes one of its elements whose type is a reference, or a struct that
+    ///     carries one.
+    /// </summary>
     public static IOperation? ElementReceiver(IInvocationOperation invocation, ITypeSymbol? element)
     {
-        if (element is null || !MayBeReference(element) || CallReceiver(invocation) is not { } receiver)
+        if (element is null || !(MayBeReference(element) || element is { IsValueType: true, IsUnmanagedType: false })
+                            || CallReceiver(invocation) is not { } receiver)
             return null;
+
+        // LinkedList<T>.Find and FindLast hand out the node that the list holds.
+        if (invocation.TargetMethod is { Name: "Find" or "FindLast", IsStatic: false, ContainingType: { Name: "LinkedList", Arity: 1 } list }
+            && IsCollectionsChild(list.ContainingNamespace, "Generic"))
+            return receiver;
 
         var original = receiver;
         while (receiver is IConversionOperation { Conversion.IsUserDefined: false } conversion)

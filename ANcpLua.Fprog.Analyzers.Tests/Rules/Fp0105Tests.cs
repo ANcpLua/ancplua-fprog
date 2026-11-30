@@ -527,23 +527,10 @@ public sealed class Fp0105Tests(TestContext testContext)
                                    _cells[0]++;
                                    int.TryParse("1", out _cells[1]);
                                    System.Array.Sort(_cells);
-                                   keys.ToList().ForEach(key => _keys.Add(key));
+                                   foreach (var key in keys.ToList()) _keys.Add(key);
                                }
 
                                public int Length(string key) => _lengths.TryGetValue(key, out var length) ? length : 0;
-                           }
-
-                           public abstract class Base
-                           {
-                               protected readonly List<int> Items = new();
-                           }
-
-                           [Fprog.FunctionalCore]
-                           public sealed class Derived : Base
-                           {
-                               public Derived(int first) => Items.Add(first);
-
-                               public int Count => Items.Count;
                            }
 
                            [Fprog.FunctionalCore]
@@ -659,7 +646,7 @@ public sealed class Fp0105Tests(TestContext testContext)
     }
 
     [TestMethod]
-    public Task FP0105_ComputedPropertyAndMethodResults_NoReport()
+    public Task FP0105_FreshResultsOfCallsAndCopies_NoReport()
     {
         return VerifyAsync("""
                            using System.Collections.Generic;
@@ -669,16 +656,10 @@ public sealed class Fp0105Tests(TestContext testContext)
                            {
                                private readonly List<int> _items = [1];
 
-                               public List<int> Computed => new();
-
-                               public List<int> Copy => new(_items);
-
                                private static List<int> Make() => [];
 
                                public int Use()
                                {
-                                   Computed.Add(1);
-                                   Copy.Add(2);
                                    Make().Add(3);
                                    _items.GetRange(0, 1).Add(4);
                                    new List<int>(_items).Add(5);
@@ -1138,6 +1119,304 @@ public sealed class Fp0105Tests(TestContext testContext)
                                    var reset = owner.Reset();
                                    return items[0] + reset;
                                }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0105_OwnMemberHandsOutWhatTheObjectHolds_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Box
+                           {
+                               private readonly List<int> _items = [1];
+
+                               public List<int> Items => _items;
+
+                               private List<int> Get() => _items;
+
+                               public int Wipe()
+                               {
+                                   Items.{|FP0105:Clear|}();
+                                   Get().{|FP0105:Add|}(1);
+                                   return _items.Count;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0105_FreshResultOfAnOwnInstanceMember_Reports()
+    {
+        // A computed property or instance method can hand out what the object holds. The rule does not look into the
+        // member, so a write to the fresh list that these return is reported too. A static member that needs no
+        // state hands out no state of the object.
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Fresh
+                           {
+                               private readonly List<int> _items = [1];
+
+                               public List<int> Computed => new();
+
+                               public List<int> Copy => new(_items);
+
+                               public int Use()
+                               {
+                                   Computed.{|FP0105:Add|}(1);
+                                   Copy.{|FP0105:Add|}(2);
+                                   return _items.Count;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0105_CollectionSubclassChangesItself_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+                           using System.Collections.ObjectModel;
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Bag : List<int>
+                           {
+                               public Bag()
+                               {
+                                   {|FP0105:Add|}(1);
+                               }
+
+                               public int Wipe()
+                               {
+                                   {|FP0105:Clear|}();
+                                   base.{|FP0105:Add|}(2);
+                                   {|FP0105:this[0]|} = 0;
+                                   return Count;
+                               }
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Entries : Collection<int>
+                           {
+                               public Entries(IList<int> items) : base(items) => {|FP0105:ClearItems|}();
+
+                               public int Wipe()
+                               {
+                                   {|FP0105:ClearItems|}();
+                                   {|FP0105:InsertItem|}(0, 1);
+                                   return Count;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0105_CollectionSubclassReadsItself_NoReport()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+                           using System.Linq;
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Bag : List<int>
+                           {
+                               public Bag(IEnumerable<int> items) : base(items)
+                               {
+                               }
+
+                               public int First() => Count > 0 ? this[0] : -1;
+
+                               public bool Has(int value) => Contains(value);
+
+                               public List<int> Doubled()
+                               {
+                                   var doubled = this.Select(value => value * 2).ToList();
+                                   doubled.Add(0);
+                                   return doubled;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0105_FieldKeywordWrittenOutsideItsOwnSetter_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Toggle
+                           {
+                               public int Value { get => {|FP0105:field|} = 1 - field; }
+
+                               public static int Shared => {|FP0105:field|} = 1 - field;
+
+                               public int Calls => {|FP0105:field|}++;
+
+                               public List<int> Cache => {|FP0105:field|} ??= [];
+
+                               public List<int> Log
+                               {
+                                   get
+                                   {
+                                       field.{|FP0105:Add|}(1);
+                                       return field;
+                                   }
+                               } = [];
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0105_FieldKeywordInItsOwnAccessors_NoReport()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public sealed class Named
+                           {
+                               public string Name { get; init => field = value.Trim(); } = "";
+
+                               public int Count { get => field; set => field = value; }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0105_DerivedConstructorWritesStateItsBaseBuilt_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public closed class Base
+                           {
+                               protected readonly List<int> Items;
+
+                               protected Base(List<int> items) => Items = items;
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Derived : Base
+                           {
+                               public Derived(List<int> items) : base(items) => Items.{|FP0105:Clear|}();
+                           }
+
+                           public abstract class Open
+                           {
+                               protected readonly List<int> Values = new();
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Filled : Open
+                           {
+                               public Filled(int first) => Values.{|FP0105:Add|}(first);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0105_ConstructorHandsValuesToItsBase_NoReport()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           public abstract class Open(List<int> values)
+                           {
+                               protected readonly List<int> Values = values;
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Filled : Open
+                           {
+                               private readonly List<int> _own = [];
+
+                               public Filled(int first) : base([first]) => _own.Add(first);
+
+                               public int Count => Values.Count + _own.Count;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0105_CodeThatRunsAfterConstruction_Reports()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Linq;
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Box
+                           {
+                               private readonly List<int> _items = [1, 2, 3];
+                               private readonly Lazy<int> _shrink;
+                               private readonly Func<int> _drop;
+                               private readonly Func<int> _later;
+
+                               public Box(IEnumerable<int> keys)
+                               {
+                                   _shrink = new Lazy<int>(() =>
+                                   {
+                                       _items.{|FP0105:Clear|}();
+                                       return 0;
+                                   });
+                                   _drop = Drop;
+                                   keys.ToList().ForEach(key => _items.{|FP0105:Add|}(key));
+                                   _later = () => Count();
+
+                                   int Drop()
+                                   {
+                                       _items.{|FP0105:RemoveAt|}(0);
+                                       return 0;
+                                   }
+
+                                   int Count()
+                                   {
+                                       _items.{|FP0105:Add|}(0);
+                                       return _items.Count;
+                                   }
+                               }
+
+                               public int First() => _items.Count > 0 && _shrink.Value + _drop() + _later() == 0 ? _items[0] : -1;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0105_LocalFunctionCalledWhileConstructing_NoReport()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Box
+                           {
+                               private readonly List<int> _items = [];
+
+                               public Box(IEnumerable<int> keys)
+                               {
+                                   foreach (var key in keys)
+                                       Fill(key);
+
+                                   int Fill(int key)
+                                   {
+                                       _items.Add(key);
+                                       return Twice(key);
+                                   }
+
+                                   int Twice(int key)
+                                   {
+                                       _items.Add(key * 2);
+                                       return key;
+                                   }
+                               }
+
+                               public int Count => _items.Count;
                            }
                            """);
     }

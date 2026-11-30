@@ -55,6 +55,42 @@ rule catalog in [AGENTS.md](AGENTS.md).
 * FP0105 reports `this = …`, and `ref this` handed to a call, in a struct outside its constructors.
 * `MoveNext` and `Reset` of a System enumerator and `CollectionsMarshal.SetCount` count as mutating calls for
   FP0104, FP0105 and FP0302: advancing an enumerator that a parameter or a field holds is reported.
+* FP0302 counts a change made through the fresh local that the subject or the indexed collection is read from:
+  `list.Clear()` on a new list between `list.Count > 0` and `list[0]`, `text.Clear()` before `x / text.Length`,
+  `cursor.MoveNext()` between a test on `cursor.Current` and its use, `builder.Count = 0` before `builder[0]`.
+  A change through another fresh local still leaves the guard standing.
+* FP0302 takes a property from a referenced assembly as automatic when its getter carries the compiler's mark and
+  the compiler's marked backing field sits next to it. A build does not import that private field, so a property
+  from metadata now counts as a getter: a change between the test and the use, such as clearing a list the
+  object holds, makes the guard fail. Before, a `[CompilerGenerated]` mark written by hand on a computed getter
+  passed it as plain storage.
+* FP0104 and FP0105 follow a call that hands on what it received: a view of its receiver
+  (`SortedSet<T>.GetViewBetween`, `GetAlternateLookup` and `TryGetAlternateLookup`, `AsReadOnly`,
+  `ArraySegment<T>.Slice`), a node of a `LinkedList<T>` (`Find`, `FindLast`), an element that is a struct carrying
+  a reference, and a method declared in source, a member of a core type from a referenced assembly or a delegate
+  call that receives reached storage (`Same(list).Clear()`). What is read out of a new object is what its creation
+  received: `new[] { list }[0]`, `KeyValuePair.Create(1, list).Value`, `new Holder(list).Items`, `lists.ToList()[0]`,
+  `(pair with { Tag = 2 }).Items`. A member that an initializer or `with` assigns holds the assigned value.
+* FP0105 reports, as the bugs they are: a core class deriving from `List<T>` or `Collection<T>` that changes
+  itself (`Clear()`, `base.Add(…)`, `this[0] = 0`, `ClearItems()`); a write through the `field` keyword outside the
+  property's own `set` and `init` accessors (`get => field = 1 - field`, `get => field ??= []`); a write in a lambda
+  of a constructor or initializer, and in a local function that a constructor uses as a delegate or calls from a
+  lambda, since that code can run after construction (a `Lazy<T>` factory); a derived constructor that writes
+  through a field its base type declares (`: base(items) => Items.Clear()`); `Items.Clear()` or `Get().Add(1)` where
+  an own computed property or instance method hands out a field.
+* FP0104 reports a struct constructor that takes over storage it received and writes through it: `this = other`,
+  a deconstruction into `this` or `out this` followed by `Items.Clear()`, and `TryGetValue(key, out _items)` from a
+  parameter's dictionary followed by `_items.Clear()`.
+* Newly reported although the code can be correct, because FP0104 and FP0105 judge a call by what it receives and
+  not by what its body does. Each form is pinned by a test:
+  - a write to a fresh object that a source method, constructor or delegate returns after it received the
+    caller's storage (`Copy(list).Add(1)` for `Copy(List<int> l) => [.. l]`, `new Snapshot(list).Items.Add(2)`),
+    in `Fp0104Tests.cs`;
+  - a write to a fresh object that an own computed property or instance method returns (`Computed.Add(1)` for
+    `Computed => new()`), in `Fp0105Tests.cs`; a `static` member that needs no state stays silent;
+  - a derived constructor that adds to a list its base type created (`Values.Add(first)`), a constructor of a
+    class deriving from `List<T>` that adds to itself, and `keys.ToList().ForEach(key => _keys.Add(key))` in a
+    constructor. Hand the values to the base constructor, or use a `foreach` loop.
 
 ## 0.8.0
 

@@ -4698,6 +4698,213 @@ public sealed class Fp0302Tests(TestContext testContext)
                            """);
     }
 
+    [TestMethod]
+    public Task FP0302_ChangeThroughTheSubjectsOwnFreshObject_Reports()
+    {
+        // A fresh local is apart from every other object, not from a change made through itself.
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+                           using System.Text;
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int ClearedList()
+                               {
+                                   var list = new List<int> { 7 };
+                                   if (list.Count > 0)
+                                   {
+                                       list.Clear();
+                                       return {|FP0302:list[0]|};
+                                   }
+
+                                   return -1;
+                               }
+
+                               public static int ClearedText()
+                               {
+                                   var text = new StringBuilder();
+                                   text.Append('a');
+                                   if (text.Length != 0)
+                                   {
+                                       text.Clear();
+                                       return 10 {|FP0302:/|} text.Length;
+                                   }
+
+                                   return 0;
+                               }
+
+                               public static int ShrunkBuilder()
+                               {
+                                   var builder = ImmutableArray.CreateBuilder<int>();
+                                   builder.Add(3);
+                                   if (builder.Count > 0)
+                                   {
+                                       builder.RemoveAt(0);
+                                       return {|FP0302:builder[0]|};
+                                   }
+
+                                   return -1;
+                               }
+
+                               public static int EmptiedBuilder()
+                               {
+                                   var builder = ImmutableArray.CreateBuilder<int>();
+                                   builder.Add(3);
+                                   if (builder.Count > 0)
+                                   {
+                                       builder.Count = 0;
+                                       return {|FP0302:builder[0]|};
+                                   }
+
+                                   return -1;
+                               }
+
+                               public static int MovedCursor()
+                               {
+                                   IEnumerator<int> cursor = new List<int> { 5 }.GetEnumerator();
+                                   _ = cursor.MoveNext();
+                                   if (cursor.Current != 0)
+                                   {
+                                       _ = cursor.MoveNext();
+                                       return 10 {|FP0302:/|} cursor.Current;
+                                   }
+
+                                   return 0;
+                               }
+
+                               public static int MovedNullableCursor()
+                               {
+                                   IEnumerator<int?> cursor = new List<int?> { 5 }.GetEnumerator();
+                                   _ = cursor.MoveNext();
+                                   if (cursor.Current.HasValue)
+                                   {
+                                       _ = cursor.MoveNext();
+                                       return cursor.Current.{|FP0302:Value|};
+                                   }
+
+                                   return 0;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ChangeThroughAnotherFreshObject_NoReport()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+                           using System.Text;
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int OtherListChanged()
+                               {
+                                   var list = new List<int> { 7 };
+                                   var log = new List<int>();
+                                   if (list.Count > 0)
+                                   {
+                                       log.Add(1);
+                                       return list[0] + log.Count;
+                                   }
+
+                                   return -1;
+                               }
+
+                               public static int OtherTextChanged()
+                               {
+                                   var text = new StringBuilder("a");
+                                   var note = new StringBuilder();
+                                   if (text.Length != 0)
+                                   {
+                                       note.Append('b');
+                                       return 10 / text.Length + note.Length;
+                                   }
+
+                                   return 0;
+                               }
+                           }
+                           """);
+    }
+
+    private const string ReferencedHolder = """
+                                            using System.Collections.Generic;
+                                            using System.Runtime.CompilerServices;
+
+                                            [Fprog.FunctionalCore]
+                                            public sealed class Holder(List<int> items)
+                                            {
+                                                public int Size { [CompilerGenerated] get => items.Count; }
+
+                                                public int Fixed { get; } = items.Count;
+                                            }
+                                            """;
+
+    [TestMethod]
+    public Task FP0302_ReferencedPropertyChangedBetween_Reports()
+    {
+        // From metadata, a getter that carries the compiler's mark by hand is still a computed getter. A build sees no
+        // private member of a referenced assembly, so an automatic property counts as computed there too.
+        return FpAnalyzerTestHost.VerifyRuleWithReferencedAssemblyAsync("FP0302", """
+            using System.Collections.Generic;
+
+            [Fprog.FunctionalCore]
+            public static class Use
+            {
+                public static int MarkedGetter()
+                {
+                    var list = new List<int> { 1 };
+                    var holder = new Holder(list);
+                    if (holder.Size != 0)
+                    {
+                        list.Clear();
+                        return 10 {|FP0302:/|} holder.Size;
+                    }
+
+                    return 0;
+                }
+
+                public static int AutomaticProperty()
+                {
+                    var list = new List<int> { 1 };
+                    var holder = new Holder(list);
+                    if (holder.Fixed != 0)
+                    {
+                        list.Clear();
+                        return 10 {|FP0302:/|} holder.Fixed;
+                    }
+
+                    return 0;
+                }
+            }
+            """, ReferencedHolder, testContext.CancellationToken);
+    }
+
+    [TestMethod]
+    public Task FP0302_ReferencedPropertyWithNothingBetween_NoReport()
+    {
+        return FpAnalyzerTestHost.VerifyRuleWithReferencedAssemblyAsync("FP0302", """
+            using System.Collections.Generic;
+
+            [Fprog.FunctionalCore]
+            public static class Use
+            {
+                public static int MarkedGetter(Holder holder) => holder.Size != 0 ? 10 / holder.Size : 0;
+
+                public static int AutomaticProperty(Holder holder)
+                {
+                    if (holder.Fixed == 0)
+                        return 0;
+
+                    var list = new List<int> { 1 };
+                    return 10 / holder.Fixed + list.Count;
+                }
+            }
+            """, ReferencedHolder, testContext.CancellationToken);
+    }
+
     private Task VerifyAsync(string source)
     {
         return FpAnalyzerTestHost.VerifyRuleAsync("FP0302", source, testContext.CancellationToken);

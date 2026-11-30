@@ -120,6 +120,22 @@ internal sealed class LocalAliases
         return -1;
     }
 
+    /// <summary>
+    ///     What an <c>out</c> argument receives from its call: an element of the receiver (<c>TryGetValue</c>,
+    ///     <c>TryPop</c>), or a view over the receiver (<c>TryGetAlternateLookup</c>). Default for anything else.
+    /// </summary>
+    public static Source OutSource(IArgumentOperation argument)
+    {
+        if (argument.Parameter is not { RefKind: RefKind.Out, Type: var type }
+            || argument.Parent is not IInvocationOperation invocation)
+            return default;
+
+        if (Mutators.IsCollectionView(invocation.TargetMethod) && Mutators.CallReceiver(invocation) is { } viewed)
+            return new Source(viewed);
+
+        return Mutators.ElementReceiver(invocation, type) is { } receiver ? new Source(receiver).Select(type) : default;
+    }
+
     /// <summary>Returns the variables in a deconstruction target through any declaration wrappers.</summary>
     public static IOperation UnwrapDeclaration(IOperation operation)
     {
@@ -175,7 +191,7 @@ internal sealed class LocalAliases
                     Write(increment.Target, default);
                     break;
                 case IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out } argument:
-                    Write(argument.Value, OutElement(argument));
+                    Write(argument.Value, OutSource(argument));
                     break;
                 case IAddressOfOperation address:
                     Write(address.Reference, default);
@@ -348,16 +364,6 @@ internal sealed class LocalAliases
                     AddPattern(slice, Mutators.IsView(slice.InputType) ? source : default, cancellationToken);
                     break;
             }
-        }
-
-        private static Source OutElement(IArgumentOperation argument)
-        {
-            if (argument.Parameter is not { RefKind: RefKind.Out, Type: var type }
-                || argument.Parent is not IInvocationOperation invocation
-                || Mutators.ElementReceiver(invocation, type) is not { } receiver)
-                return default;
-
-            return new Source(receiver).Select(type);
         }
 
         private void Write(IOperation target, Source source)

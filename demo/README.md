@@ -19,7 +19,7 @@ Generated from `python3 demo/count.py --json`.
 | Project | Errors | Warnings | Infos |
 | --- | --- | --- | --- |
 | HappyPath | 0 | 0 | 0 |
-| UnhappyPath | 0 | 164 | 0 |
+| UnhappyPath | 0 | 173 | 0 |
 | KnownGaps | 0 | 0 | 0 |
 
 | UnhappyPath file | Warnings | IDs |
@@ -30,6 +30,7 @@ Generated from `python3 demo/count.py --json`.
 | `Fp0102_LocalTimeZone.cs` | 3 | FP0102 x3 |
 | `Fp0103_OutputParameter.cs` | 1 | FP0103 x1 |
 | `Fp0104_AliasOfParameter.cs` | 8 | FP0104 x4, FP0201 x3, FP0601 x1 |
+| `Fp0104_CallHandsBackParameter.cs` | 3 | FP0104 x3 |
 | `Fp0104_ConditionalReceiver.cs` | 4 | FP0104 x3, FP0201 x1 |
 | `Fp0104_ConstructorKeepsParameter.cs` | 2 | FP0104 x2 |
 | `Fp0104_ConvertedBranches.cs` | 1 | FP0104 x1 |
@@ -39,8 +40,13 @@ Generated from `python3 demo/count.py --json`.
 | `Fp0104_OutArgument.cs` | 5 | FP0104 x3, FP0201 x1, FP0801 x1 |
 | `Fp0104_ReferenceInsideValueParameter.cs` | 1 | FP0104 x1 |
 | `Fp0104_SpanOverParameter.cs` | 2 | FP0104 x2 |
+| `Fp0104_StructConstructorTakesOverParameter.cs` | 1 | FP0104 x1 |
+| `Fp0105_CollectionSubclassChangesItself.cs` | 1 | FP0105 x1 |
+| `Fp0105_DerivedConstructorChangesBaseState.cs` | 1 | FP0105 x1 |
 | `Fp0105_EventSubscription.cs` | 2 | FP0105 x2 |
 | `Fp0105_FieldBehindAlias.cs` | 3 | FP0105 x2, FP0202 x1 |
+| `Fp0105_FieldKeywordInGetter.cs` | 1 | FP0105 x1 |
+| `Fp0105_LambdaInConstructorRunsLater.cs` | 1 | FP0105 x1 |
 | `Fp0105_NamedTupleSlot.cs` | 1 | FP0105 x1 |
 | `Fp0105_StateHeldInAField.cs` | 3 | FP0105 x3 |
 | `Fp0105_StructReplacesItself.cs` | 1 | FP0105 x1 |
@@ -56,6 +62,7 @@ Generated from `python3 demo/count.py --json`.
 | `Fp0301_DoesNotReturn.cs` | 2 | FP0301 x2 |
 | `Fp0301_ThrowHelper.cs` | 4 | FP0301 x4 |
 | `Fp0302_ChangeBetweenTestAndUse.cs` | 1 | FP0302 x1 |
+| `Fp0302_ChangeThroughFreshLocal.cs` | 1 | FP0302 x1 |
 | `Fp0302_DictionaryIndexer.cs` | 5 | FP0302 x5 |
 | `Fp0302_Division.cs` | 2 | FP0302 x2 |
 | `Fp0302_Downcast.cs` | 1 | FP0302 x1 |

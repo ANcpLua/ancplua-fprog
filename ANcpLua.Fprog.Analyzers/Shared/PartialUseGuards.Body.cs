@@ -365,22 +365,24 @@ internal static partial class PartialUseGuards
         }
 
         /// <summary>
-        ///     True when the change lands only in storage that nothing else can hold: a fresh local, or the own storage
-        ///     of a value-type local or parameter, whose writes are writes of that subject.
+        ///     True when the change lands only in storage that nothing else can hold and that the subject does not read: a
+        ///     fresh local other than the subject's root, or the own storage of a value-type local or parameter, whose
+        ///     writes are writes of that subject. Freshness separates a local from other objects; a change to the subject's
+        ///     own object changes the subject whatever the object's origin.
         /// </summary>
-        public bool Independent(Event change)
+        public bool Independent(Event change, ISymbol? subjectRoot)
         {
             if (change.Targets.IsEmpty)
                 return false;
 
             foreach (var target in change.Targets)
-                if (!(change.WritesStorage ? OwnOrFreshStorage(target) : IsFreshReference(target)))
+                if (!(change.WritesStorage ? OwnOrFreshStorage(target, subjectRoot) : IsFreshReference(target, subjectRoot)))
                     return false;
 
             return true;
         }
 
-        private bool OwnOrFreshStorage(IOperation target)
+        private bool OwnOrFreshStorage(IOperation target, ISymbol? subjectRoot)
         {
             var current = Unwrap(target);
             while (current is IFieldReferenceOperation { Instance: { Type: { IsValueType: true, TypeKind: not TypeKind.TypeParameter } } instance })
@@ -399,14 +401,15 @@ internal static partial class PartialUseGuards
                 IEventReferenceOperation reference => reference.Instance,
                 _ => null
             };
-            return container is not null && IsFreshReference(container);
+            return container is not null && IsFreshReference(container, subjectRoot);
         }
 
-        private bool IsFreshReference(IOperation operation)
+        private bool IsFreshReference(IOperation operation, ISymbol? subjectRoot)
         {
             return Unwrap(operation) switch
             {
-                ILocalReferenceOperation { Local: var local } => IsFresh(local),
+                ILocalReferenceOperation { Local: var local } => IsFresh(local)
+                                                                 && !SymbolEqualityComparer.Default.Equals(local, subjectRoot),
                 IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ImplicitReceiver } receiver => FillsNewObject(receiver),
                 _ => false
             };
@@ -426,8 +429,10 @@ internal static partial class PartialUseGuards
 
         /// <summary>
         ///     True for a property whose getter only reads its backing field: in source, a property with a backing
-        ///     field and accessors without bodies; from metadata, a getter with the compiler's mark. A property that an
-        ///     override can replace is not.
+        ///     field and accessors without bodies; from metadata, a getter with the compiler's mark next to the backing
+        ///     field the compiler emits, itself marked. A build imports only the public and protected members of a
+        ///     referenced assembly, so there the private backing field is out of sight and the property counts as
+        ///     computed. A property that an override can replace is not automatic.
         /// </summary>
         public bool IsAutomatic(IPropertySymbol property)
         {
@@ -452,13 +457,20 @@ internal static partial class PartialUseGuards
                 return false;
 
             if (property.DeclaringSyntaxReferences.IsEmpty)
-                return getter.GetAttributes().Any(static attribute =>
-                    attribute.AttributeClass?.ToDisplayString() == "System.Runtime.CompilerServices.CompilerGeneratedAttribute");
+                return IsCompilerGenerated(getter)
+                       && property.ContainingType.GetMembers("<" + property.Name + ">k__BackingField")
+                           .Any(static member => member is IFieldSymbol && IsCompilerGenerated(member));
 
             return property.ContainingType.GetMembers().OfType<IFieldSymbol>()
                        .Any(field => SymbolEqualityComparer.Default.Equals(field.AssociatedSymbol, property))
                    && (getter.IsImplicitlyDeclared || getter.DeclaringSyntaxReferences.Any(static reference =>
                        reference.GetSyntax() is AccessorDeclarationSyntax { Body: null, ExpressionBody: null }));
+        }
+
+        private static bool IsCompilerGenerated(ISymbol symbol)
+        {
+            return symbol.GetAttributes().Any(static attribute =>
+                attribute.AttributeClass?.ToDisplayString() == "System.Runtime.CompilerServices.CompilerGeneratedAttribute");
         }
 
         // ---- Fresh locals -------------------------------------------------------------------------------------------

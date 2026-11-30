@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -175,8 +176,9 @@ public sealed class Fp0104Tests(TestContext testContext)
     }
 
     [TestMethod]
-    public Task FP0104_ElementCallAndOrdinaryMethodResult_Reports()
+    public Task FP0104_ElementCallAndMethodHandingBackItsReceiver_Reports()
     {
+        // Box.Get returns this.
         return VerifyAsync("""
                            using System.Linq;
 
@@ -185,7 +187,7 @@ public sealed class Fp0104Tests(TestContext testContext)
                            {
                                public static int ViaCall(Box box)
                                {
-                                   box.Get().Count = 1;
+                                   {|FP0104:box.Get().Count|} = 1;
                                    {|FP0104:box.Items.First().X|} = 2;
                                    return box.Count;
                                }
@@ -992,7 +994,7 @@ public sealed class Fp0104Tests(TestContext testContext)
                                public static int ViaExtensions(Box box)
                                {
                                    {|FP0104:box.Self.Y|} = 1;
-                                   box.Me().Count = 2;
+                                   {|FP0104:box.Me().Count|} = 2;
                                    return box.Count;
                                }
                            }
@@ -2891,6 +2893,367 @@ public sealed class Fp0104Tests(TestContext testContext)
                                {
                                    var cursor = items.GetEnumerator();
                                    return cursor.MoveNext() ? cursor.Current : 0;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0104_CallHandsBackWhatItReceived_Reports()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+
+                           public sealed class Holder
+                           {
+                               public List<int> Items { get; } = [];
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public static class Ops
+                           {
+                               public static List<int> Same(List<int> list) => list;
+
+                               public static List<int> ItemsOf(Holder holder) => holder.Items;
+
+                               public static List<int> Self(this List<int> list) => list;
+
+                               public static int Identity(List<int> list)
+                               {
+                                   Same(list).{|FP0104:Clear|}();
+                                   list.Self().{|FP0104:Add|}(1);
+                                   var same = Same(list);
+                                   same.{|FP0104:Add|}(2);
+                                   return 0;
+                               }
+
+                               public static int Inner(Holder holder)
+                               {
+                                   ItemsOf(holder).{|FP0104:Clear|}();
+                                   return 0;
+                               }
+
+                               public static int ThroughDelegate(List<int> list, Func<List<int>, List<int>> pick)
+                               {
+                                   pick(list).{|FP0104:Clear|}();
+                                   return 0;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0104_CoreMethodFromReferencedAssemblyHandsBackItsArgument_Reports()
+    {
+        // A core member read from metadata can return what it receives; a method of another library is a framework call.
+        return FpAnalyzerTestHost.VerifyRuleWithReferencedAssemblyAsync("FP0104", """
+            using System.Collections.Generic;
+
+            [Fprog.FunctionalCore]
+            public static class Use
+            {
+                public static int Wipe(List<int> list)
+                {
+                    Picks.Same(list).{|FP0104:Clear|}();
+                    return 0;
+                }
+            }
+            """, """
+                 using System.Collections.Generic;
+
+                 [Fprog.FunctionalCore]
+                 public static class Picks
+                 {
+                     public static List<int> Same(List<int> list) => list;
+                 }
+                 """, testContext.CancellationToken);
+    }
+
+    [TestMethod]
+    public Task FP0104_ViewOrNodeOfAParameter_Reports()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public static class Ops
+                           {
+                               public static int Range(SortedSet<int> set)
+                               {
+                                   set.GetViewBetween(0, 10).{|FP0104:Clear|}();
+                                   return 0;
+                               }
+
+                               public static bool Lookup(HashSet<string> names) =>
+                                   names.GetAlternateLookup<ReadOnlySpan<char>>().{|FP0104:Remove|}("a");
+
+                               public static bool TriedLookup(Dictionary<string, int> counts)
+                               {
+                                   if (!counts.TryGetAlternateLookup<ReadOnlySpan<char>>(out var lookup))
+                                       return false;
+
+                                   return lookup.{|FP0104:Remove|}("a");
+                               }
+
+                               public static int Node(LinkedList<int> list)
+                               {
+                                   if (list.Find(3) is { } node)
+                                       {|FP0104:node.Value|} = 4;
+
+                                   return 0;
+                               }
+
+                               public static int Segment(ArraySegment<int> segment)
+                               {
+                                   var tail = segment.Slice(1);
+                                   {|FP0104:tail[0]|} = 5;
+                                   return 0;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0104_ObjectHoldingAParameter_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+                           using System.Linq;
+
+                           public sealed class Holder(List<int> items)
+                           {
+                               public List<int> Items { get; } = items;
+                               public int Tag { get; init; }
+                           }
+
+                           public sealed record Pair(List<int> Items, int Tag);
+
+                           public readonly record struct Slot(List<int> Items);
+
+                           [Fprog.FunctionalCore]
+                           public static class Ops
+                           {
+                               public static int Created(List<int> list)
+                               {
+                                   new Holder(list).Items.{|FP0104:Clear|}();
+                                   var holder = new Holder(list) { Tag = 1 };
+                                   holder.Items.{|FP0104:Add|}(1);
+                                   return 0;
+                               }
+
+                               public static int Elements(List<int> list)
+                               {
+                                   var all = new[] { list };
+                                   all[0].{|FP0104:Clear|}();
+                                   List<List<int>> more = [list];
+                                   more[0].{|FP0104:Add|}(2);
+                                   KeyValuePair.Create(1, list).Value.{|FP0104:Clear|}();
+                                   var anonymous = new { Items = list };
+                                   anonymous.Items.{|FP0104:Clear|}();
+                                   return 0;
+                               }
+
+                               public static int Copied(List<List<int>> lists, Pair pair, List<Slot> slots)
+                               {
+                                   lists.ToList()[0].{|FP0104:Clear|}();
+                                   (pair with { Tag = 2 }).Items.{|FP0104:Clear|}();
+                                   slots.First().Items.{|FP0104:Clear|}();
+                                   return 0;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0104_FreshObjectsAndCopiesOfAParameter_NoReport()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+                           using System.Linq;
+
+                           public sealed class Holder(List<int> items)
+                           {
+                               public List<int> Items { get; init; } = items;
+                           }
+
+                           public sealed record Pair(List<int> Items, int Tag);
+
+                           [Fprog.FunctionalCore]
+                           public static class Ops
+                           {
+                               public static List<int> Make(int size) => new(size);
+
+                               public static int Copies(List<int> list, List<List<int>> lists, ImmutableArray<int> frozen, Pair pair)
+                               {
+                                   list.ToList().Add(1);
+                                   new List<int>(list).Add(2);
+                                   lists.ToList().Clear();
+                                   frozen.ToBuilder().Add(3);
+                                   (pair with { Items = [] }).Items.Add(4);
+                                   new Holder(list) { Items = [] }.Items.Add(5);
+                                   Make(list.Count).Add(6);
+                                   var copy = new List<int>(list);
+                                   var outer = new[] { copy };
+                                   outer[0].Add(7);
+                                   return 0;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0104_FreshResultOfACallThatReceivedAParameter_Reports()
+    {
+        // A source method or constructor that receives the caller's list can hand it back. The rule does not look into
+        // the callee, so a write to the copy that this one returns is reported too.
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           public sealed class Snapshot(List<int> items)
+                           {
+                               public List<int> Items { get; } = [.. items];
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public static class Ops
+                           {
+                               public static List<int> Copy(List<int> list) => [.. list];
+
+                               public static int Use(List<int> list)
+                               {
+                                   Copy(list).{|FP0104:Add|}(1);
+                                   new Snapshot(list).Items.{|FP0104:Add|}(2);
+                                   return 0;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public Task FP0104_LongChainsOfSourceCalls_Reports()
+    {
+        // Each call's receiver and arguments are traced as the object itself and as what holds it. Forty calls deep,
+        // the trace stays linear in the chain.
+        var chain = string.Concat(Enumerable.Repeat(".With(1)", 40));
+        var nested = Enumerable.Range(0, 40).Aggregate("list", (inner, _) => "Same(" + inner + ")");
+        return VerifyAsync($$"""
+                             using System.Collections.Generic;
+
+                             public sealed class Builder
+                             {
+                                 public List<int> Items { get; } = [];
+                                 public Builder With(int value) => this;
+                             }
+
+                             [Fprog.FunctionalCore]
+                             public static class Use
+                             {
+                                 public static List<int> Same(List<int> list) => list;
+
+                                 public static int Chain(Builder builder)
+                                 {
+                                     builder{{chain}}.Items.{|FP0104:Clear|}();
+                                     return 0;
+                                 }
+
+                                 public static int Nested(List<int> list)
+                                 {
+                                     {{nested}}.{|FP0104:Clear|}();
+                                     return 0;
+                                 }
+
+                                 public static int Fresh(int seed)
+                                 {
+                                     new Builder(){{chain}}.Items.Clear();
+                                     return seed;
+                                 }
+                             }
+                             """);
+    }
+
+    [TestMethod]
+    public Task FP0104_StructConstructorTakesOverStorageItReceived_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+
+                           [Fprog.FunctionalCore]
+                           public struct Cart
+                           {
+                               public readonly List<int> Items;
+
+                               public Cart(List<int> items) => Items = items;
+
+                               public Cart(Cart other)
+                               {
+                                   this = other;
+                                   Items.{|FP0104:Clear|}();
+                               }
+
+                               public Cart(Cart other, int skip)
+                               {
+                                   (this, var kept) = (other, skip);
+                                   Items.{|FP0104:RemoveAt|}(kept);
+                               }
+
+                               public Cart(List<int> items, bool reset)
+                               {
+                                   this = new Cart(items);
+                                   if (reset)
+                                       Items.{|FP0104:Clear|}();
+                               }
+
+                               public Cart(ImmutableDictionary<int, Cart> byId)
+                               {
+                                   if (byId.TryGetValue(1, out this))
+                                       Items.{|FP0104:Clear|}();
+                               }
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Basket
+                           {
+                               private readonly List<int> _items = [];
+
+                               public Basket(Dictionary<int, List<int>> byId)
+                               {
+                                   if (byId.TryGetValue(1, out _items))
+                                       _items.{|FP0104:Clear|}();
+                               }
+
+                               public int Count => _items.Count;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0104_StructConstructorReplacingItselfWithFreshStorage_NoReport()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public struct Cart
+                           {
+                               public readonly List<int> Items;
+
+                               public Cart(List<int> items) => Items = items;
+
+                               public Cart(int first)
+                               {
+                                   this = new Cart(new List<int>());
+                                   Items.Add(first);
+                               }
+
+                               public Cart(Cart other, int first)
+                               {
+                                   this = new Cart([.. other.Items]);
+                                   Items.Add(first);
                                }
                            }
                            """);

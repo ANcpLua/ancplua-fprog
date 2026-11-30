@@ -47,7 +47,7 @@ internal static partial class PartialUseGuards
             if ((storage.Shared || storage.Dynamic) && (!sameFunction || Left(test)))
                 return false;
 
-            return !storage.Dynamic || !Changed(test);
+            return !storage.Dynamic || !Changed(test, path);
         }
 
         /// <summary>True when the size of the collection is the same at the test and at the use.</summary>
@@ -56,7 +56,7 @@ internal static partial class PartialUseGuards
             if (_collectionPath is not { } path || !Stable(path, test))
                 return false;
 
-            return _fixedSize || _registering || SameFunction(test, _use) && !Left(test) && !Changed(test);
+            return _fixedSize || _registering || SameFunction(test, _use) && !Left(test) && !Changed(test, path);
         }
 
         // The symbols whose writes change the path: its own, and for storage of a struct instance, this. That is a
@@ -82,17 +82,18 @@ internal static partial class PartialUseGuards
 
         /// <summary>
         ///     True when the member writes storage, or makes a mutating call, that may hold what a size or a getter
-        ///     reads: between the test and the use, or anywhere in a lambda, local function or delegate of the member
-        ///     other than the function that holds the use, since a call can run it at any time. A write to a fresh
-        ///     local, or to the own storage of a value-type local or parameter, reaches nothing else.
+        ///     on <paramref name="path" /> reads: between the test and the use, or anywhere in a lambda, local function
+        ///     or delegate of the member other than the function that holds the use, since a call can run it at any
+        ///     time. A write to a fresh local other than the path's root, or to the own storage of a value-type local or
+        ///     parameter, reaches nothing the path reads.
         /// </summary>
-        private bool Changed(IOperation test)
+        private bool Changed(IOperation test, Path path)
         {
             var own = FunctionOf(_use);
             return _body.Events.All.Any(e => e.Kind == EventKind.Change
                                              && (e.Anytime || !SymbolEqualityComparer.Default.Equals(e.Function, own))
-                                             && !_body.Independent(e))
-                   || Between(_body.Events, test).Any(e => e.Kind == EventKind.Change && !_body.Independent(e));
+                                             && !_body.Independent(e, path.Root))
+                   || Between(_body.Events, test).Any(e => e.Kind == EventKind.Change && !_body.Independent(e, path.Root));
         }
 
         /// <summary>The kinds of storage on <paramref name="path" /> that a write to its own symbols does not show.</summary>

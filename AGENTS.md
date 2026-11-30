@@ -142,7 +142,7 @@ The list lives in one file, `ANcpLua.Fprog.Analyzers/Shared/Purity.cs`, and this
 | FP0102 | Reads a hidden input or accesses mutable static state (list below) | the name token of the member |
 | FP0103 | A `ref` or `out` parameter (`in` and `ref readonly` are allowed) | the parameter name |
 | FP0104 | Writes into memory the caller owns when the target or receiver is *reached from a parameter* (below), including through a named or positional element of a tuple local. Forms include assignment, compound assignment (including event subscription), `??=`, `++`, `--`, a deconstruction target, an argument bound to a `ref` or `out` parameter, and a *mutating call* (below) | the target or argument expression, or the method name for a mutating call |
-| FP0105 | Changes state after construction. The forms of FP0104 apply to a target or receiver *reached from a field*, including through a named or positional element of a tuple local. Event subscriptions also count on `this` and on static events. In a struct, `this = …` and `ref this` handed to a call count outside the struct's constructors | as FP0104. For an event, the event name. For `this`, the `this` keyword |
+| FP0105 | Changes state after construction. The forms of FP0104 apply to a target or receiver *reached from a field*, including through a named or positional element of a tuple local. Event subscriptions also count on `this` and on static events. In a struct, `this = …` and `ref this` handed to a call count outside the struct's constructors. A mutating call on the object itself and a write to a slot that a System base type declares count, as in a class deriving from `List<T>` or `Collection<T>`. A write to a backing field through the `field` keyword counts outside the property's own `set` and `init` accessors | as FP0104. For an event, the event name. For `this`, the `this` keyword. For `field`, the `field` keyword |
 | FP0106 | Depends on the current culture when formatting, parsing, comparing, sorting or searching, including LINQ to Objects `orderby` with a string key and span binary search with a string as the comparable (list below) | see list |
 | FP0107 | Uses a pointer or unsafe code: a pointer or function-pointer type, the address-of operator, a `fixed` statement, the `unsafe` modifier, an `unsafe` block, an `unsafe(…)` expression | the type syntax, the `&` token, the `fixed` keyword, the `unsafe` keyword |
 | FP0201 | A field without `readonly` or `const`, or a primary-constructor parameter that a member body writes directly or through a `ref` local | the variable declarator name or parameter name |
@@ -288,8 +288,11 @@ path condition. `ANcpLua.Fprog.Analyzers/Shared/PartialUseGuards*.cs` decides it
     lambda, local function or delegate other than the function that holds the use, since a call can run those at
     any time. An automatic property reads its backing field and is plain storage: in source, a property with a
     backing field and accessors without bodies; from metadata, a getter with the compiler's `[CompilerGenerated]`
-    mark. A System property of a struct reads the struct's own storage, and one of an array, `string`, span, or
-    an immutable or frozen collection other than a builder reads a size that is fixed.
+    mark next to the backing field the compiler emits (`<Name>k__BackingField`), itself marked, since the mark alone
+    can be written by hand. A build imports the public and protected members of a referenced assembly and not that
+    private field, so there a property from metadata counts as a getter. A System property of a struct reads the
+    struct's own storage, and one of an array, `string`, span, or an immutable or frozen collection other than a
+    builder reads a size that is fixed.
   - A static property of a System type, such as `DateTime.Now`, is not stable: each read can return a new value.
   - The size `n` of the indexed collection: the size of an array, `string`, span, and an immutable or frozen
     collection other than a builder is fixed; every other collection is resizable, and its size is stable under
@@ -300,7 +303,7 @@ path condition. `ANcpLua.Fprog.Analyzers/Shared/PartialUseGuards*.cs` decides it
   is a change wherever the member makes it. A change counts whichever reference it goes through, because a wrapper,
   a view or another object can share the storage behind a size or a getter: `new Collection<int>(list)`,
   `list.AsReadOnly()`, `dict.Keys`, a core object that keeps the list. It does not count when it lands in storage
-  that nothing else holds:
+  that nothing else holds and that the subject does not read:
   - the own storage of a value-type local or parameter, written through its fields (`pair.Left = 5`);
   - the object that an object or collection initializer fills (`new List<int> { 1 }`), when its creation receives
     no collection (as for a fresh local, below);
@@ -313,7 +316,10 @@ path condition. `ANcpLua.Fprog.Analyzers/Shared/PartialUseGuards*.cs` decides it
     (while no lambda or local function holds the local), or the receiver of a call, property or indexer whose
     result is discarded, a value type, a `string`, a collection of fixed size or the local's element type. So `new List<int>(items)` and
     `new Collection<int>(items)` are not fresh, nor is a list whose `Keys`, `AsReadOnly()` or `Where(…)` the member
-    keeps.
+    keeps. Freshness sets the local apart from other objects, not from a change made through itself: a change
+    through the fresh local at the root of the subject's path, or of the indexed collection, counts
+    (`list.Clear()` between `list.Count > 0` and `list[0]`, `cursor.MoveNext()` between a test on
+    `cursor.Current` and its use, `builder.Count = 0` before `builder[0]`).
 - **Leaving**: an `await`, including those of `await foreach` (before the first element and between elements) and
   of `await using` (where the resource is disposed), a `yield return`, and a function pointer call. Other code runs
   before control comes back, and the caller may hold the collection.
@@ -382,25 +388,60 @@ For an integer conversion that can overflow, check the range and cast the value 
   `Nullable<T>` or unwraps it, or converts a tuple whose selected element is converted that way: in
   `(IList<int> Values, int Kind) chosen = useFixed ? (fixedScores, 0) : (openScores, 1);`, `chosen.Values` is
   the caller's array or list. A boxing, numeric or user-defined conversion hands over a value of its own.
-- A call on a reached collection whose result (or `out` variable) has the collection's element type, a reference
-  type, hands out one of its elements, and that element is reached: `orders.First()`, `orders.Find(…)`,
-  `byId.TryGetValue(id, out var order)`.
-- Every other value that a method call returns starts fresh (`values.ToArray()`, `source.ToList()`), as do
-  `new` other than such a wrapper (`new List<int>(source)` copies), `with` and a boxed copy. A local copy of a
-  struct has its own slots, and a reference or view it carries can still reach the source. A writable `ref`
-  result used as a target designates storage reached from its receiver. Tuple deconstruction follows the source
-  of each selected element.
+- A call hands on what it received in three cases.
+  - A **view** of its receiver: `Slice` of a span, memory or `ArraySegment<T>`, `AsSpan` and `AsMemory`,
+    `SortedSet<T>.GetViewBetween`, `GetAlternateLookup` and the `out` result of `TryGetAlternateLookup`, and
+    `AsReadOnly`. The result is the receiver's storage: `set.GetViewBetween(0, 10).Clear()` clears `set`.
+  - An **element** of its receiver: a call on a reached collection whose result or `out` variable has the
+    collection's element type, a reference type or a struct that carries one (`orders.First()`, `orders.Find(…)`,
+    `byId.TryGetValue(id, out var order)`), and `LinkedList<T>.Find` and `FindLast`, which hand out a node of the
+    list. That element is reached.
+  - A **source call**: a method declared in source, a member of a core type from a referenced assembly, or a
+    delegate call. It can return what it receives or something held inside it, so its result is reached when its
+    receiver or an argument is reached and has a type that can carry a reference (not a `string` and not an
+    unmanaged value): `Same(list).Clear()` for `static List<int> Same(List<int> l) => l`. The rule does not look
+    into the callee, so a write to a copy that such a call returns is reported as well. A delegate's own target and
+    the variables it captured are left to the author.
+- A **new object** is fresh: `new`, `with`, an array, a collection expression, an anonymous object, a boxed copy,
+  and the result of every other framework call (`values.ToArray()`, `source.ToList()`, `frozen.ToBuilder()`). A
+  write to the new object itself, as in `new List<int>(source).Add(1)`, writes nothing the caller owns. What is
+  read out of it is what its creation received: constructor arguments, initializer values, elements, the elements
+  of a spread, the operand of `with`, and the receiver and arguments of a framework call. So `new[] { list }[0]`,
+  `KeyValuePair.Create(1, list).Value`, `new Holder(list).Items` and `lists.ToList()[0]` are reached from `list` or
+  `lists`. A member that an object initializer or `with` assigns holds the assigned value, and `with` copies every
+  other member from its operand: `(pair with { Items = [] }).Items` is fresh, `(pair with { Tag = 2 }).Items` is
+  `pair.Items`. An array or System collection whose elements are unmanaged values, and a `string`, hold no
+  reference. A local copy of a struct has its own slots, and a reference or view it carries can still reach the
+  source. A writable `ref` result used as a target designates storage reached from its receiver. Tuple
+  deconstruction follows the source of each selected element.
 - **Reached from a field** uses the same steps with an instance field of `this`, a static field or a source
-  property of either kind with a backing field. Direct writes to a field's own storage are covered by the
-  field-declaration and static-state rules.
-- **Construction**: in a constructor or initializer of a type, and in the lambdas inside them, an own field or
-  automatic property of the instance being built (static ones in a static constructor or static initializer)
-  holds what the construction stored there: the values that constructor assigns to it and its initializer. A
-  write through it reaches what those values reach. Storage the construction created is its own and reported by
-  neither rule. A parameter's storage is the caller's, so `_items = items; _items.Clear();` is FP0104. Storage read
-  from another field or a static member was there before, so a static constructor that clears
-  `Alias = Store.Items` is FP0105. A value that the construction stores elsewhere counts as created by it: one that
-  a chained constructor (`: this(…)`) assigns, and an initializer in another file of a partial type.
+  property of either kind with a backing field. Outside its construction the object itself counts as well: a
+  computed property or instance method called on `this` can hand out what the object holds (`Items.Clear()` with
+  `Items => _items`), a mutating call on the object itself and a write to a slot that a System base type declares
+  change state it inherited (`Clear()` or `this[0] = 0` in a class deriving from `List<T>`, `ClearItems()` in one
+  deriving from `Collection<T>`), and the `field` keyword writes the backing field of its property, which outside
+  the property's own `set` accessor (FP0202) and `init` accessor changes state after construction
+  (`get => field ??= []`). A static member that needs no state of the object hands none out (`Make().Add(1)` for
+  `static List<int> Make() => []`). Direct writes to a field's own storage are covered by the field-declaration and
+  static-state rules.
+- **Construction**: the instance constructors and the field and property initializers of the type that declares a
+  field, and for a static field its static constructor and static initializers, cover the code that runs while
+  they run. A lambda or anonymous method can run later, as the one a `Lazy<T>` keeps, so a write in it changes
+  state after construction; so does a write in a local function that is used as a delegate or called from such
+  code. A local function that the constructor calls directly, and uses in no other way, runs during construction.
+  During construction an own field or automatic property holds what the construction stored there: the values
+  that constructor assigns to it, its initializer, the `out` result of an element call
+  (`byId.TryGetValue(1, out _items)`), and in a struct the value assigned to all of `this` (`this = other`, a
+  deconstruction into `this`, `out this`), which fills every field from that value. A computed property or
+  instance method called on `this` reaches what the construction stored in the own fields. A write through them
+  reaches what those values reach. Storage the construction created is its own and reported by neither rule. A
+  parameter's storage is the caller's, so `_items = items; _items.Clear();` and `this = other; Items.Clear();` are
+  FP0104. Storage read from another field or a static member was there before, so a static constructor that clears
+  `Alias = Store.Items` is FP0105. A field that a base type declares, and the storage a class inherits from a
+  System base type, were filled by the base constructor, so a derived constructor that writes through them changes
+  state after construction (FP0105); hand the values to the base constructor instead. A value that the
+  construction stores elsewhere counts as created by it: one that a chained constructor (`: this(…)`) assigns, and
+  an initializer in another file of a partial type.
 - A **mutating call** writes its receiver: an instance method, or an extension method of
   `System.Collections.Generic.CollectionExtensions`, bound to `System.Array`, `StringBuilder`, `Span<T>`, or a
   `System.Collections*` type outside `.Immutable` and `.Frozen` (their nested `Builder` types count), whose name is
@@ -513,7 +554,16 @@ FP0601 reports `dynamic`, so a call bound at run time is already marked at its s
 What the rules leave to the author, stated so nobody mistakes it for coverage:
 
 - Delegates, interface calls and type parameters hide their target: `Func<…>` values, `IEnumerable<T>`
-  implementations and generic arguments are trusted.
+  implementations and generic arguments are trusted. FP0104 and FP0105 take a delegate call's result as reached
+  when an argument is, and leave the delegate's captured variables to the author.
+- FP0104 and FP0105 judge a call by what it receives, not by what its body does. A source method, a constructor
+  or a computed member of the object that receives reached storage and returns a fresh object is reported when
+  the fresh object is written (`Copy(list).Add(1)`, `new Snapshot(list).Items.Add(2)`, `Computed.Add(1)` for
+  `Computed => new()`). Write to a local that the member itself fills, or make a member that needs no state
+  `static`.
+- A static member can hand out static state that FP0105 does not see: `Shared().Clear()` for
+  `static List<int> Shared() => Items;` over a `static readonly` list passes, and so does a static computed
+  property over it. `demo/KnownGaps/Fp0105_StaticMemberHandsOutStaticState.cs` holds the case.
 - FP0302 checks what the member itself does between the test and the use: writes, `ref` aliases, `this = …`,
   mutating calls (`Mutators.cs`) and mutating method groups, `await`, `yield return`, and lambdas or local
   functions of the member that write or mutate. It relies on the other rules for the code the member calls:

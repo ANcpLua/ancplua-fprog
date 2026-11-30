@@ -112,6 +112,24 @@ D2 returns a sentinel value.
 - **Silent because:** FP0203 checks records and readonly structs, and `Cart` is a sealed class.
 - **Closes it:** the same widening of FP0203.
 
+## State after construction (FP0105)
+
+This case comes from hardening commit `8052881` on 2026-12-01, after a third adversarial review of FP0302's
+reliance on the other rules.
+
+### `Fp0105_StaticMemberHandsOutStaticState.cs` (G1)
+
+- **Happens:** ran on 2026-12-01 with SDK 11.0.100 on osx-arm64. `Registry.First()` throws
+  `ArgumentOutOfRangeException`: `Reset` clears the static list through `Shared()` after `First` tested its count.
+- **Silent because:** FP0104 and FP0105 judge a call by what it receives (AGENTS.md, "Reached from a parameter,
+  reached from a field, mutating call"). A static method receives nothing, so its result counts as fresh, although
+  it can return a static field's object; a static computed property behaves the same. FP0203 checks records and
+  readonly structs, and FP0302 relies on FP0105 for the call to `Reset`.
+- **Closes it:** FP0203 applied to every core type, which reports the mutable static collection where it is
+  declared (work order 5, part 4, planned next). A model of the static fields followed through the static members
+  that return them would close it inside FP0104/FP0105 as well. Taking every static member's result as reached
+  would also report every static factory such as `Make().Add(1)`.
+
 ## Missing results (FP0303)
 
 ### `Fp0303_FlagTuple.cs` (D1)
