@@ -5,6 +5,7 @@ using Basic.Reference.Assemblies;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Emit;
 using Microsoft.CodeAnalysis.Operations;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -71,6 +72,15 @@ internal static class TestCompilation
         return compilation.SyntaxTrees
             .SelectMany(tree => tree.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>())
             .Single(method => method.Identifier.Text == methodName);
+    }
+
+    /// <summary>
+    ///     Attaches <paramref name="analyzer" />. Roslyn marks the <c>WithAnalyzers</c> overload that takes a
+    ///     cancellation token obsolete, so the caller passes its token to <c>GetAnalysisResultAsync</c> instead.
+    /// </summary>
+    public static CompilationWithAnalyzers WithAnalyzer(this Compilation compilation, DiagnosticAnalyzer analyzer)
+    {
+        return compilation.WithAnalyzers([analyzer]);
     }
 
     /// <summary>The operation of the only <c>switch</c> expression in the method named <paramref name="methodName" />.</summary>

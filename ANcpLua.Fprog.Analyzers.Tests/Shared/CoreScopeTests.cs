@@ -1,5 +1,4 @@
 using System.Linq;
-using System.Threading;
 using ancplua_fprog.Shared;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -8,7 +7,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace ancplua_fprog.Tests.Shared;
 
 [TestClass]
-public sealed class CoreScopeTests
+public sealed class CoreScopeTests(TestContext testContext)
 {
     private const string MembersSource = """
                                          namespace Domain
@@ -462,7 +461,7 @@ public sealed class CoreScopeTests
         Assert.IsTrue(CoreScope.IsDeclaredInSource(primaryConstructor.Parameters.Single()));
         Assert.IsTrue(CoreScope.IsDeclaredInSource(circle));
         // FP0203 reports a positional property at the parameter name: the parameter is its only syntax.
-        Assert.IsInstanceOfType<ParameterSyntax>(Assert.ContainsSingle(radius.DeclaringSyntaxReferences).GetSyntax());
+        Assert.IsInstanceOfType<ParameterSyntax>(Assert.ContainsSingle(radius.DeclaringSyntaxReferences).GetSyntax(testContext.CancellationToken));
     }
 
     [TestMethod]
@@ -573,10 +572,10 @@ public sealed class CoreScopeTests
 
                                                         System.Console.WriteLine(Twice(1));
                                                         """);
-        var entryPoint = compilation.GetEntryPoint(CancellationToken.None);
+        var entryPoint = compilation.GetEntryPoint(testContext.CancellationToken);
         var tree = compilation.SyntaxTrees.First();
         var localFunction = compilation.GetSemanticModel(tree)
-            .GetDeclaredSymbol(tree.GetRoot().DescendantNodes().OfType<LocalFunctionStatementSyntax>().Single());
+            .GetDeclaredSymbol(tree.GetRoot(testContext.CancellationToken).DescendantNodes().OfType<LocalFunctionStatementSyntax>().Single(), testContext.CancellationToken);
 
         // Roslyn calls the synthesized method explicitly declared; its syntax is the whole file.
         Assert.IsNotNull(entryPoint);
@@ -631,9 +630,9 @@ public sealed class CoreScopeTests
         var model = compilation.GetSemanticModel(tree);
         var table = compilation.GetNamedType("Domain.Table");
         var indexer = table.GetMembers().OfType<IPropertySymbol>().Single(property => property.IsIndexer);
-        var used = tree.GetRoot().DescendantNodes().OfType<IdentifierNameSyntax>()
+        var used = tree.GetRoot(testContext.CancellationToken).DescendantNodes().OfType<IdentifierNameSyntax>()
             .Where(name => name.Identifier.Text is "value" or "index")
-            .Select(name => Expect<IParameterSymbol>(model.GetSymbolInfo(name).Symbol, name))
+            .Select(name => Expect<IParameterSymbol>(model.GetSymbolInfo(name, testContext.CancellationToken).Symbol, name))
             .ToArray();
 
         Assert.HasCount(2, used);

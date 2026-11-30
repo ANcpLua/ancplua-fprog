@@ -221,6 +221,6 @@ public sealed class UnionModelTests(TestContext testContext)
 
     private static void AssertCases(string[] expected, IEnumerable<ITypeSymbol> cases)
     {
-        CollectionAssert.AreEquivalent(expected, cases.Select(@case => @case.ToDisplayString()).ToArray());
+        Assert.AreSequenceEqual(expected, cases.Select(@case => @case.ToDisplayString()), SequenceOrder.InAnyOrder);
     }
 }

@@ -1562,7 +1562,7 @@ public sealed class Fp0104Tests(TestContext testContext)
     }
 
     [TestMethod]
-    [Timeout(5000)]
+    [Timeout(5000, CooperativeCancellation = true)]
     public Task FP0104_WriteThroughDeepSpanAliasChain_Reports()
     {
         const int depth = 64;
@@ -1588,7 +1588,7 @@ public sealed class Fp0104Tests(TestContext testContext)
     }
 
     [TestMethod]
-    [Timeout(5000)]
+    [Timeout(5000, CooperativeCancellation = true)]
     public Task FP0104_WriteThroughDeepConditionalAliasChain_Reports()
     {
         const int depth = 64;
@@ -2386,7 +2386,7 @@ public sealed class Fp0104Tests(TestContext testContext)
     }
 
     [TestMethod]
-    [Timeout(5000)]
+    [Timeout(5000, CooperativeCancellation = true)]
     public Task FP0104_WriteThroughDeepProjectionChain_Reports()
     {
         const int depth = 64;

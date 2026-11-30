@@ -851,7 +851,7 @@ public sealed class Fp0105Tests(TestContext testContext)
     }
 
     [TestMethod]
-    [Timeout(5000)]
+    [Timeout(5000, CooperativeCancellation = true)]
     public Task FP0105_WriteThroughDeepProjectionChain_Reports()
     {
         const int depth = 64;

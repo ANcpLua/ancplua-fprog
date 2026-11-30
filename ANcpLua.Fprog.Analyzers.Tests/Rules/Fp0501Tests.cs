@@ -1764,7 +1764,7 @@ public sealed class Fp0501Tests(TestContext testContext)
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
-    [Timeout(5000)]
+    [Timeout(5000, CooperativeCancellation = true)]
     public Task FP0501_UnionThatNamesItselfAsCase_Reports(bool fromReference)
     {
         const string library = """

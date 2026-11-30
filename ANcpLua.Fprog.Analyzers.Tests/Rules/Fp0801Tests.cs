@@ -4,7 +4,6 @@ using ancplua_fprog.Rules;
 using ancplua_fprog.Tests.Shared;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
 using Microsoft.CodeAnalysis.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -433,7 +432,7 @@ public sealed class Fp0801Tests(TestContext testContext)
             """);
         var analyzer = new Fp0801ShellBoundaryAnalyzer();
         var cancellationToken = testContext.CancellationToken;
-        var result = await compilation.WithAnalyzers([analyzer]).GetAnalysisResultAsync(cancellationToken);
+        var result = await compilation.WithAnalyzer(analyzer).GetAnalysisResultAsync(cancellationToken);
         var diagnostic = result.GetAllDiagnostics(analyzer).Single();
 
         Assert.AreEqual("FP0801", diagnostic.Id);
@@ -659,16 +658,16 @@ public sealed class Fp0801Tests(TestContext testContext)
         var model = compilation.GetSemanticModel(method.SyntaxTree);
         var analyzer = new Fp0801ShellBoundaryAnalyzer();
         var cancellationToken = testContext.CancellationToken;
-        var whole = await compilation.WithAnalyzers([analyzer]).GetAnalysisResultAsync(model, null, cancellationToken);
+        var whole = await compilation.WithAnalyzer(analyzer).GetAnalysisResultAsync(model, null, cancellationToken);
 
         // A caret inside the name, a caret at its end, and the dot that follows it.
         foreach (var span in new[] { new TextSpan(name.Start + 1, 0), new TextSpan(name.End, 0), new TextSpan(name.End, 1) })
         {
-            var part = await compilation.WithAnalyzers([analyzer]).GetAnalysisResultAsync(model, span, cancellationToken);
+            var part = await compilation.WithAnalyzer(analyzer).GetAnalysisResultAsync(model, span, cancellationToken);
             var expected = whole.GetAllDiagnostics(analyzer).Where(d => span.IntersectsWith(d.Location.SourceSpan)).ToArray();
 
             Assert.HasCount(1, expected);
-            CollectionAssert.AreEqual(expected, part.GetAllDiagnostics(analyzer).ToArray());
+            Assert.AreSequenceEqual(expected, part.GetAllDiagnostics(analyzer));
         }
     }
 
@@ -692,13 +691,13 @@ public sealed class Fp0801Tests(TestContext testContext)
         var analyzer = new Fp0801ShellBoundaryAnalyzer();
         var cancellationToken = testContext.CancellationToken;
 
-        var whole = await compilation.WithAnalyzers([analyzer]).GetAnalysisResultAsync(model, null, cancellationToken);
-        var part = await compilation.WithAnalyzers([analyzer]).GetAnalysisResultAsync(model, span, cancellationToken);
+        var whole = await compilation.WithAnalyzer(analyzer).GetAnalysisResultAsync(model, null, cancellationToken);
+        var part = await compilation.WithAnalyzer(analyzer).GetAnalysisResultAsync(model, span, cancellationToken);
         var expected = whole.GetAllDiagnostics(analyzer).Where(d => span.IntersectsWith(d.Location.SourceSpan)).ToArray();
 
         Assert.HasCount(1, expected);
         Assert.AreEqual("File", method.SyntaxTree.GetText(cancellationToken).ToString(expected[0].Location.SourceSpan));
-        CollectionAssert.AreEqual(expected, part.GetAllDiagnostics(analyzer).ToArray());
+        Assert.AreSequenceEqual(expected, part.GetAllDiagnostics(analyzer));
     }
 
     [TestMethod]
