@@ -902,6 +902,34 @@ public sealed class Fp0202Tests(TestContext testContext)
                            """);
     }
 
+    [TestMethod]
+    public Task FP0202_SettablePropertyThatCalledCoreCodeWrites_Reports()
+    {
+        // FP0302 leaves the code a member calls to the rules of that code; this is the write it relies on.
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public sealed class Box(int parts)
+                           {
+                               public int Settable { get; {|FP0202:set|}; } = parts;
+
+                               public int SettableProperty(int amount)
+                               {
+                                   if (Settable == 0)
+                                       return 0;
+
+                                   var reset = Reset();
+                                   return amount / Settable + reset;
+                               }
+
+                               private int Reset()
+                               {
+                                   Settable = 0;
+                                   return 0;
+                               }
+                           }
+                           """);
+    }
+
     private Task VerifyAsync(string source)
     {
         return FpAnalyzerTestHost.VerifyRuleAsync("FP0202", source, testContext.CancellationToken);

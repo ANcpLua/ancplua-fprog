@@ -3,6 +3,59 @@
 What each release changes for a project that references the package. The exact definition of every rule is the
 rule catalog in [AGENTS.md](AGENTS.md).
 
+## 0.9.0 (unreleased)
+
+* FP0302 accepts a guard when it keeps every failing value away from the use, and reports the use otherwise
+  (AGENTS.md, "FP0302: partial members"). The condition on the way to a division, an element read or
+  `Nullable<T>.Value` has to rule out a zero divisor, an index outside the collection or a null value, read in
+  three-valued logic over the understood fragment, and the subjects have to keep their value from the test to the
+  use. The unsigned bounds idiom
+  `(uint)i < (uint)xs.Length` and a size held in a local (`var n = xs.Length;`) still guard. FP0302 checks what the
+  member itself does between the test and the use, and leaves the code it calls to the rules that own its effects
+  (FP0102, FP0104, FP0105, FP0201, FP0202, FP0801, FP0802, FP0803), so a call between the test and the use keeps
+  the guard.
+* Newly reported, as the bugs they are: `d == 0 ? a / d : 0`, `i >= xs.Length ? xs[i] : 0`,
+  `xs.IsEmpty ? xs[0] : 0`, a test on another index, an earlier `if` whose body falls through, `a / (d - 0.5m)`
+  without a guard on `decimal` values, a write or a resizing call between the test and the use (`list.Clear()`,
+  `bits.Length = 0`, `this = default` in a struct, a `finally` that runs between a catch filter and its handler,
+  `(d = 0) / d`), a `Count` used as a divisor after `RemoveAll`, a getter or view read after the member changes
+  what it reads (`keys.Count` after `dict.Clear()`, `view.Count` after the list behind `list.AsReadOnly()` is
+  cleared, `cursor.Current` after `cursor.MoveNext()`), a mutating method group such as `Run(items.Clear)`, an
+  `await foreach` or `await using` between, `(value as int?).Value` after `value is not null`, a size read from an
+  extension property or from a property that a derived type declares with `new`, and a `byte` loop variable that
+  wraps around.
+* Newly reported although the code can be correct, because the rule cannot prove the guard. Each form is pinned by
+  a test in `Fp0302Tests.cs`:
+  - a test the fragment does not understand: a bound on a separate parameter (`i < length`), the two indices of
+    a two-pointer loop, a copy of the index, a pattern variable, `i * 2 < n`, `&` in place of `&&`, a call such as
+    `IsValid(i)`, `Count()`, an element of an element (`grid[r][c]`), a `for` loop that steps by a variable, the
+    counter of a `while` loop;
+  - a `decimal` divisor with a fractional offset under any guard (`d > 1m ? a / (d - 0.5m) : 0m`);
+  - an `in` or `ref readonly` parameter as the collection, the index or the divisor;
+  - a resizable collection (`List<T>`, `IReadOnlyList<T>`, a builder), a getter or shared storage tested outside a
+    lambda and read inside it;
+  - between the test and the read of a resizable collection or a getter: a write to storage or a mutating call on
+    anything other than a fresh local or the fields of a value-type local, also when it cannot reach the
+    collection (`names.Clear()` for an unrelated `HashSet<string>` parameter), a mutating call that grows it
+    (`values.Add(1)`), a `yield return` or an `await`; and, anywhere in the member, a lambda, local function or
+    method group that makes such a change;
+  - a field without `readonly`, a property with a `set` accessor or a primary-constructor parameter as the subject
+    across a `yield return` or an `await`; a static System property such as `DateTime.Now` as the subject;
+  - a path condition of more than 1024 atoms, such as a division in a switch section after more than 1024 case
+    labels.
+
+  Write the test on the index and the collection's `Length` or `Count`, keep writes and mutating calls out of the
+  stretch between the test and the use, or use a total alternative.
+* FP0104 and FP0105 follow an own field during construction to what the construction stored there. A constructor
+  that stores a parameter's list in a field and clears it (`_items = items; _items.Clear();`) is FP0104, and a
+  static constructor that clears a field initialized from another type's static list (`Alias = Store.Items`) is
+  FP0105. Before, every write through an own field during construction passed.
+* FP0104 and FP0105 follow a wrapper that shares the storage it receives: `new Collection<T>(list)`, the read-only
+  views of `System.Collections.ObjectModel`, and an `ArraySegment<T>`, span or memory constructed over an array.
+* FP0105 reports `this = …`, and `ref this` handed to a call, in a struct outside its constructors.
+* `MoveNext` and `Reset` of a System enumerator and `CollectionsMarshal.SetCount` count as mutating calls for
+  FP0104, FP0105 and FP0302: advancing an enumerator that a parameter or a field holds is reported.
+
 ## 0.8.0
 
 * The analyzer assembly is now `ANcpLua.Fprog.Analyzers.dll`. A normal NuGet `PackageReference` loads

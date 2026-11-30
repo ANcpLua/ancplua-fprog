@@ -13,15 +13,6 @@ D2 returns a sentinel value.
 
 ## Totality (FP0302)
 
-### `Fp0302_GuardThatProvesNothing.cs` (A1 to A5)
-
-- **Happens:** the division or the element read runs exactly for the value that makes it fail. A1 divides when the
-  divisor is zero, A3 reads when the index is out of range, A4 reads the first element of an empty array. In A2
-  the test has an empty body, in A5 it is on another index.
-- **Silent because:** a use counts as guarded when any condition before it mentions the divisor, the index or the
-  collection's size. Which branch the use is on, and what the condition says, is left to the author.
-- **Closes it:** a guard counts only when no failing value satisfies the conditions on the way to the use.
-
 ### `Fp0302_PartialMathMembers.cs` (B2, B3)
 
 - **Happens:** ran. `Math.Clamp(5, 10, 1)` throws `ArgumentException`, `Math.DivRem(1, 0)` throws

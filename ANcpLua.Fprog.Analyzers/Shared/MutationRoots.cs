@@ -5,15 +5,19 @@ using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 
 namespace ancplua_fprog.Shared;
 
 /// <summary>Resolves writes and the local aliases they reach within one operation block.</summary>
 internal sealed class MutationRoots(
-    LocalAliases aliases, MutationOwner owner, ISymbol containingSymbol, CancellationToken cancellationToken)
+    LocalAliases aliases, MutationOwner owner, ISymbol containingSymbol, ImmutableArray<IOperation> blocks,
+    CancellationToken cancellationToken)
 {
     private readonly object _gate = new();
+    private Dictionary<ISymbol, List<IOperation?>>? _constructionValues;
+    private HashSet<ISymbol>? _constructing;
     private Dictionary<LocalRead, Match>? _resolved;
     private Dictionary<ILocalSymbol, bool>? _acyclicLocals;
     private Dictionary<IOperation, bool>? _acyclicValues;
@@ -44,6 +48,10 @@ internal sealed class MutationRoots(
         // Changing only the parameter's own slot is covered by the signature rule for ref or out.
         if (target is IParameterReferenceOperation || (rebind && (owner == MutationOwner.Field || target is ILocalReferenceOperation)))
             return default;
+
+        // this = ..., or ref this handed to a call, replaces a struct after its construction.
+        if (target is IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance, Type: { IsValueType: true } self })
+            return owner == MutationOwner.Field && !BuildsInstance(self) ? new Match(self, target.Syntax.SpanStart) : default;
 
         lock (_gate)
             return Storage(target, target.Syntax.SpanStart, true, rebind);
@@ -129,12 +137,19 @@ internal sealed class MutationRoots(
                            && (shared || SharesProjectedValue(reads) || parameter.RefKind is RefKind.Ref or RefKind.Out)
                         ? new Match(parameter, start) : default;
                 case IFieldReferenceOperation field
+                    when IsOwnMember(field.Field, field.Instance) && IsConstruction(field.Field):
+                    return Constructed(field.Field, start, shared, reads, widen);
+                case IPropertyReferenceOperation property
+                    when IsOwnMember(property.Property, property.Instance) && HasBackingField(property.Property)
+                        && IsConstruction(property.Property):
+                    return Constructed(property.Property, start, shared, reads, widen);
+                case IFieldReferenceOperation field
                     when owner == MutationOwner.Field && IsOwnMember(field.Field, field.Instance):
-                    return shared || SharesProjectedValue(reads) ? FieldMatch(field.Field, start) : default;
+                    return shared || SharesProjectedValue(reads) ? new Match(field.Field, start) : default;
                 case IPropertyReferenceOperation property
                     when owner == MutationOwner.Field && IsOwnMember(property.Property, property.Instance)
                         && HasBackingField(property.Property):
-                    return shared || SharesProjectedValue(reads) ? FieldMatch(property.Property, start) : default;
+                    return shared || SharesProjectedValue(reads) ? new Match(property.Property, start) : default;
                 case IFieldReferenceOperation { Instance: { } instance } field
                     when LocalAliases.GetTupleIndex(field.Field) is >= 0 and var tupleIndex:
                     reads = reads.Insert(0, new LocalAliases.Read(field.Type, tupleIndex));
@@ -328,7 +343,7 @@ internal sealed class MutationRoots(
 
     private static bool SharesStorage(ITypeSymbol? type)
     {
-        return Mutators.MayBeReference(type) || Mutators.IsView(type);
+        return Mutators.MayBeReference(type) || Mutators.IsView(type) || Mutators.IsSystemType(type, "ArraySegment", 1);
     }
 
     private static bool SharesProjectedValue(ImmutableArray<LocalAliases.Read> reads)
@@ -411,6 +426,7 @@ internal sealed class MutationRoots(
             IConditionalAccessInstanceOperation instance => EnclosingAccess(instance)?.Operation,
             IInvocationOperation invocation => Mutators.ViewReceiver(invocation)
                                                ?? Mutators.ElementReceiver(invocation, invocation.Type),
+            IObjectCreationOperation creation => Mutators.WrappedStorage(creation),
             _ => ReceiverOfRead(value)
         };
     }
@@ -501,6 +517,130 @@ internal sealed class MutationRoots(
     private Match FieldMatch(ISymbol field, int start)
     {
         return new Match(IsConstruction(field) ? null : field, start);
+    }
+
+    /// <summary>
+    ///     A write through an own field during construction reaches what the construction stored there: storage it
+    ///     created is its own, a parameter's storage belongs to the caller (FP0104), and storage read from another
+    ///     field or a static member was there before (FP0105).
+    /// </summary>
+    private Match Constructed(ISymbol member, int start, bool shared, ImmutableArray<LocalAliases.Read> reads, bool widen)
+    {
+        if (owner == MutationOwner.Field && !shared && !SharesProjectedValue(reads))
+            return default;
+
+        var construction = owner == MutationOwner.Field ? new Match(null, start) : default;
+        var active = _constructing ??= new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+        if (!active.Add(member.OriginalDefinition))
+            return construction;
+
+        try
+        {
+            var result = default(Match);
+            foreach (var value in ConstructionValues(member))
+                if (value is not null)
+                    result = result.Include(Trace(value, start, shared, reads, widen));
+
+            return result.Symbol is { } root ? new Match(root, start) : construction;
+        }
+        finally
+        {
+            active.Remove(member.OriginalDefinition);
+        }
+    }
+
+    // The values the construction scope assigns to an own field or automatic property, and its initializer.
+    // A value written in another form, such as a compound assignment, is null; it holds no reference from elsewhere.
+    private IEnumerable<IOperation?> ConstructionValues(ISymbol member)
+    {
+        var assigned = _constructionValues ??= CollectConstructionValues();
+        if (assigned.TryGetValue(member.OriginalDefinition, out var values))
+            foreach (var value in values)
+                yield return value;
+
+        if (Initializer(member) is { } initializer)
+            yield return initializer;
+    }
+
+    private Dictionary<ISymbol, List<IOperation?>> CollectConstructionValues()
+    {
+        var values = new Dictionary<ISymbol, List<IOperation?>>(SymbolEqualityComparer.Default);
+        foreach (var block in blocks)
+            foreach (var operation in block.DescendantsAndSelf())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                switch (operation)
+                {
+                    case ISimpleAssignmentOperation { IsRef: false } simple:
+                        Add(simple.Target, simple.Value);
+                        break;
+                    case ICoalesceAssignmentOperation coalesce:
+                        Add(coalesce.Target, coalesce.Value);
+                        break;
+                    case IAssignmentOperation other:
+                        foreach (var leaf in other.Target.DescendantsAndSelf())
+                            Add(leaf, null);
+                        break;
+                    case IIncrementOrDecrementOperation increment:
+                        Add(increment.Target, null);
+                        break;
+                    case IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out } argument:
+                        Add(argument.Value, null);
+                        break;
+                }
+            }
+
+        return values;
+
+        void Add(IOperation target, IOperation? value)
+        {
+            ISymbol? member = target switch
+            {
+                IFieldReferenceOperation field when IsOwnMember(field.Field, field.Instance) => field.Field,
+                IPropertyReferenceOperation property when IsOwnMember(property.Property, property.Instance) => property.Property,
+                _ => null
+            };
+            if (member is null)
+                return;
+
+            if (!values.TryGetValue(member.OriginalDefinition, out var list))
+                values[member.OriginalDefinition] = list = [];
+
+            list.Add(value);
+        }
+    }
+
+    // The initializer of a field or automatic property, read from the tree of the block being analyzed.
+    private IOperation? Initializer(ISymbol member)
+    {
+        foreach (var reference in member.DeclaringSyntaxReferences)
+        {
+            var value = reference.GetSyntax(cancellationToken) switch
+            {
+                VariableDeclaratorSyntax { Initializer.Value: var initializer } => initializer,
+                PropertyDeclarationSyntax { Initializer.Value: var initializer } => initializer,
+                _ => null
+            };
+            if (value is null)
+                continue;
+
+            foreach (var block in blocks)
+                if (block.SemanticModel is { } model && model.SyntaxTree == value.SyntaxTree)
+                    return model.GetOperation(value, cancellationToken);
+        }
+
+        return null;
+    }
+
+    // An instance constructor of the struct, or a lambda or local function inside one.
+    private bool BuildsInstance(ITypeSymbol type)
+    {
+        var scope = containingSymbol;
+        while (scope is IMethodSymbol { MethodKind: MethodKind.AnonymousFunction or MethodKind.LocalFunction })
+            scope = scope.ContainingSymbol;
+
+        return scope is IMethodSymbol { MethodKind: MethodKind.Constructor } constructor
+               && SymbolEqualityComparer.Default.Equals(constructor.ContainingType.OriginalDefinition, type.OriginalDefinition);
     }
 
     private bool IsConstruction(ISymbol field)

@@ -1,194 +1,372 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 
 namespace ancplua_fprog.Shared;
 
-/// <summary>Recognizes preceding conditions on the subject of a partial operation.</summary>
-internal static class PartialUseGuards
+/// <summary>
+///     Decides whether the conditions on the way to a partial operation keep every failing value of its subjects
+///     away from it (AGENTS.md, "FP0302: partial members"). A use is guarded when its subjects are stable and no
+///     bad state that agrees with the known facts satisfies the path condition, read in three-valued logic.
+///     This file holds the subjects, the bad states and the known facts. The other parts: the path condition
+///     (<c>PathCondition</c>), the reading of conditions (<c>Conditions</c>), stability (<c>Stability</c>), the index
+///     of a member body (<c>Body</c>) and the search for a bad state (<c>Search</c>).
+/// </summary>
+internal static partial class PartialUseGuards
 {
+    /// <summary>A positional read <c>c[i]</c>, <c>c[^k]</c> or <c>c[a..b]</c>.</summary>
     public static bool GuardsPosition(IOperation use, IOperation? collection, ImmutableArray<IOperation> indices)
     {
-        return AnyTest(use, operation => operation switch
-        {
-            IPropertyReferenceOperation property => IsSizeProperty(property.Property.Name)
-                                                    && SameReference(property.Instance, collection),
-            IInvocationOperation invocation => IsAnyOn(invocation, collection),
-            IIsPatternOperation pattern => SameReference(pattern.Value, collection) && TestsCollectionSize(pattern.Pattern),
-            IBinaryOperation binary when IsComparison(binary.OperatorKind)
-                => indices.Any(index => ComparesIndexVariable(binary, index)),
-            _ => false
-        });
+        if (collection is null || indices.Length != 1)
+            return false;
+
+        var guard = new Guard(use, collection);
+        return guard.PositionFailure(indices[0]) is { } bad && guard.Excludes(bad);
     }
 
+    /// <summary>Integer or <c>decimal</c> division and remainder: the bad state is a zero divisor.</summary>
     public static bool GuardsDivisor(IOperation use, IOperation divisor)
     {
-        return AnyTest(use, operation => operation switch
-        {
-            IBinaryOperation binary when IsComparison(binary.OperatorKind)
-                => SameReference(binary.LeftOperand, divisor) || SameReference(binary.RightOperand, divisor),
-            IIsPatternOperation pattern => SameReference(pattern.Value, divisor),
-            IIsTypeOperation typeTest => SameReference(typeTest.ValueOperand, divisor),
-            _ => false
-        });
+        var guard = new Guard(use, null);
+        return guard.DivisorFailure(divisor) is { } bad && guard.Excludes(bad);
     }
 
+    /// <summary><c>Nullable&lt;T&gt;.Value</c>: the bad state is a null receiver.</summary>
     public static bool GuardsNullableValue(IPropertyReferenceOperation use)
     {
-        return AnyTest(use, operation => operation switch
-        {
-            IPropertyReferenceOperation { Property.Name: "HasValue" } property
-                => SameReference(property.Instance, use.Instance),
-            IBinaryOperation { OperatorKind: BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals } equality
-                => SameReference(equality.LeftOperand, use.Instance) && IsNull(equality.RightOperand)
-                   || SameReference(equality.RightOperand, use.Instance) && IsNull(equality.LeftOperand),
-            IIsPatternOperation pattern => SameReference(pattern.Value, use.Instance) && TestsForNull(pattern.Pattern),
-            IIsTypeOperation typeTest => SameReference(typeTest.ValueOperand, use.Instance),
-            _ => false
-        });
+        var guard = new Guard(use, null);
+        return guard.NullSubject(use.Instance) && guard.Excludes(Formula.True);
     }
 
-    private static bool AnyTest(IOperation use, Func<IOperation, bool> predicate)
+    /// <summary>The model of one use: its subjects, the body that holds it and the conditions that lead to it.</summary>
+    private sealed partial class Guard
     {
-        bool Tests(IOperation condition) => condition.DescendantsAndSelf().Any(predicate);
+        private const int SizeVariable = 1;
 
-        for (var child = use; child.Parent is { } parent; child = parent)
+        // How deeply conditions, patterns and values may nest before the rule reads them as unknown.
+        private const int NestingLimit = 100;
+
+        // How many atoms the path condition may hold before the rule gives up and reports the use.
+        private const int AtomLimit = 1024;
+
+        private readonly IOperation _use;
+        private readonly Compilation _compilation;
+        private readonly ImmutableArray<IOperation> _useAncestors;
+        private readonly Body _body;
+
+        // Variable 0 is the constant zero. With a collection, variable 1 is its size n.
+        private readonly List<Variable> _variables = [new(null, null)];
+        // The operands the use reads its subjects from. Reading a subject is not a change between test and use.
+        private readonly List<IOperation> _subjectOperands = [];
+        private readonly IOperation? _collection;
+        private readonly Path? _collectionPath;
+        private readonly bool _fixedSize;
+        private readonly bool _hasSize;
+        private IOperation? _nullSubject;
+        private Path? _nullPath;
+        private Dictionary<ILocalSymbol, Linear?>? _hoisted;
+        private bool _registering;
+        private int _depth;
+        private int _atoms;
+        private bool _gaveUp;
+
+        public Guard(IOperation use, IOperation? collection)
         {
-            if (EnclosingCondition(parent, child) is { } condition && Tests(condition))
-                return true;
-
-            if (parent is ISwitchCaseOperation @case && @case.Body.Contains(child)
-                && !@case.Clauses.IsEmpty && @case.Clauses.All(clause =>
-                    clause is IPatternCaseClauseOperation { Guard: { } guard } && Tests(guard)))
-                return true;
-
-            if (parent is not IBlockOperation block)
-                continue;
-
-            foreach (var statement in block.Operations)
+            _use = use;
+            _compilation = use.SemanticModel?.Compilation
+                           ?? throw new InvalidOperationException("An analyzed operation has a semantic model.");
+            var ancestors = ImmutableArray.CreateBuilder<IOperation>();
+            var root = use;
+            for (var parent = use.Parent; parent is not null; parent = parent.Parent)
             {
-                if (statement == child)
-                    break;
+                ancestors.Add(parent);
+                root = parent;
+            }
 
-                if (statement is IConditionalOperation { Syntax: IfStatementSyntax } preceding && Tests(preceding.Condition))
-                    return true;
+            _useAncestors = ancestors.ToImmutable();
+            _body = Bodies.GetValue(root, static body => new Body(body));
+            if (collection is null)
+                return;
+
+            _variables.Add(new Variable(null, null));
+            _hasSize = true;
+            _subjectOperands.Add(collection);
+            var unwrapped = Unwrap(collection);
+            if (unwrapped is not null && PathOf(unwrapped) is { } path)
+            {
+                _collection = unwrapped;
+                _collectionPath = path;
+            }
+
+            _fixedSize = IsFixedSize(collection.Type);
+        }
+
+        // ---- Subjects ----------------------------------------------------------------------------------------
+
+        /// <summary>The bad states of a positional read through <paramref name="index" />, or null if not understood.</summary>
+        public Formula? PositionFailure(IOperation index)
+        {
+            var n = Linear.Of(SizeVariable);
+            _subjectOperands.Add(index);
+            _registering = true;
+            try
+            {
+                switch (index)
+                {
+                    case IRangeOperation range:
+                        if (Endpoint(range.LeftOperand, Linear.Zero) is not { } start
+                            || Endpoint(range.RightOperand, n) is not { } end)
+                            return null;
+
+                        return Formula.Or(Compare(start, BinaryOperatorKind.LessThan, Linear.Zero),
+                            Compare(end, BinaryOperatorKind.GreaterThan, n),
+                            Compare(start, BinaryOperatorKind.GreaterThan, end));
+                    case IUnaryOperation { OperatorKind: UnaryOperatorKind.Hat } fromEnd:
+                        return Numeric(fromEnd.Operand) is { } k
+                            ? Formula.Or(Compare(k, BinaryOperatorKind.LessThan, Linear.Constant(1)),
+                                Compare(k, BinaryOperatorKind.GreaterThan, n))
+                            : null;
+                    default:
+                        return FromStart(index) is { } i
+                            ? Formula.Or(Compare(i, BinaryOperatorKind.LessThan, Linear.Zero),
+                                Compare(i, BinaryOperatorKind.GreaterThanOrEqual, n))
+                            : null;
+                }
+            }
+            finally
+            {
+                _registering = false;
+            }
+
+            Linear? Endpoint(IOperation? operand, Linear omitted)
+            {
+                return operand switch
+                {
+                    null => omitted,
+                    IUnaryOperation { OperatorKind: UnaryOperatorKind.Hat } hat => Numeric(hat.Operand) is { } k ? n.Minus(k) : null,
+                    _ => FromStart(operand)
+                };
             }
         }
 
-        return false;
-    }
-
-    private static IOperation? EnclosingCondition(IOperation parent, IOperation child)
-    {
-        return parent switch
+        private Linear? FromStart(IOperation index)
         {
-            IConditionalOperation conditional when child != conditional.Condition => conditional.Condition,
-            IWhileLoopOperation { ConditionIsTop: true } loop when child == loop.Body => loop.Condition,
-            IForLoopOperation loop when child == loop.Body || loop.AtLoopBottom.Contains(child) => loop.Condition,
-            IBinaryOperation { OperatorKind: BinaryOperatorKind.ConditionalAnd or BinaryOperatorKind.ConditionalOr }
-                binary when child == binary.RightOperand => binary.LeftOperand,
-            ISwitchExpressionArmOperation arm when child == arm.Value => arm.Guard,
-            ICatchClauseOperation @catch when child == @catch.Handler => @catch.Filter,
-            _ => null
-        };
-    }
+            if (index is IConversionOperation { OperatorMethod.ContainingType: { } owner } conversion
+                && Mutators.IsSystemType(owner, "Index"))
+                return Numeric(conversion.Operand);
 
-    private static bool ComparesIndexVariable(IBinaryOperation comparison, IOperation? index)
-    {
-        return Unwrap(index) switch
+            return SystemTypes.IsBuiltInIntegral(index.Type) ? Numeric(index) : null;
+        }
+
+        /// <summary>The bad state of a division: the divisor is zero. Null if the divisor is not understood.</summary>
+        public Formula? DivisorFailure(IOperation divisor)
         {
-            IUnaryOperation { OperatorKind: UnaryOperatorKind.Hat } fromEnd => ComparesIndexVariable(comparison, fromEnd.Operand),
-            IConversionOperation
+            Linear? value;
+            _subjectOperands.Add(divisor);
+            _registering = true;
+            try
             {
-                OperatorMethod.ContainingType:
+                value = Numeric(divisor);
+            }
+            finally
+            {
+                _registering = false;
+            }
+
+            if (value is not { VariableCount: <= 1 })
+                return null;
+
+            // d - 0.5m is zero for d = 0.5, which a search over whole numbers cannot see. With a whole offset the
+            // bad state puts d on a whole number, where every comparison is read exactly.
+            if (value.Offset != decimal.Truncate(value.Offset)
+                && value.Variables.Any(variable => SystemTypes.IsDecimal(_variables[variable].Reference?.Type)))
+                return null;
+
+            return Compare(value, BinaryOperatorKind.Equals, Linear.Zero);
+        }
+
+        /// <summary>Registers the receiver of <c>Value</c> as the subject whose bad state is null.</summary>
+        public bool NullSubject(IOperation? receiver)
+        {
+            if (Unwrap(receiver) is not { } subject || PathOf(subject) is not { } path)
+                return false;
+
+            _nullSubject = subject;
+            _nullPath = path;
+            _subjectOperands.Add(subject);
+            return true;
+        }
+
+        // ---- Deciding ----------------------------------------------------------------------------------------
+
+        /// <summary>True when no state in <paramref name="bad" /> that agrees with the known facts can reach the use.</summary>
+        public bool Excludes(Formula bad)
+        {
+            if (_body.HasGoto)
+                return false;
+
+            var path = PathCondition();
+            if (_gaveUp)
+                return false;
+
+            var claim = Formula.And(Facts(), bad, path);
+            return !Satisfiable(Possible(claim, true), _variables.Count);
+        }
+
+        private Formula Facts()
+        {
+            var facts = new List<Formula>();
+            if (_hasSize)
+                facts.Add(Compare(Linear.Of(SizeVariable), BinaryOperatorKind.GreaterThanOrEqual, Linear.Zero));
+
+            for (var index = 1; index < _variables.Count; index++)
+            {
+                if (_variables[index] is not { Path: { } path } variable)
+                    continue;
+
+                var value = Linear.Of(index);
+                if (SystemTypes.IsUnsigned(variable.Reference?.Type))
+                    facts.Add(Compare(value, BinaryOperatorKind.GreaterThanOrEqual, Linear.Zero));
+
+                if (path is { Root: ILocalSymbol local, Members.IsEmpty: true })
+                    facts.Add(LoopVariableFacts(local, value));
+            }
+
+            return Formula.All(facts, true);
+        }
+
+        /// <summary>
+        ///     A <c>for</c> variable of at least 32 bits that starts at a constant k and only grows by <c>++</c> or
+        ///     <c>+=</c> a positive constant is at least k. One that starts at <c>n - k</c> and only shrinks by
+        ///     <c>--</c> or <c>-=</c> a positive constant is at most <c>n - k</c>, while the size stays the same from
+        ///     the initializer to the use.
+        /// </summary>
+        private Formula LoopVariableFacts(ILocalSymbol local, Linear value)
+        {
+            var loop = _useAncestors.OfType<IForLoopOperation>()
+                .FirstOrDefault(candidate => candidate.Locals.Contains(local, SymbolEqualityComparer.Default));
+            if (loop is null || !WrapsOnlyAtTheLimit(local.Type) || _body.Aliased.Contains(local)
+                || !_body.Declarators.TryGetValue(local, out var declarator)
+                || !loop.Before.Any(before => Inside(declarator, before))
+                || DeclaredValue(declarator) is not { } start)
+                return Formula.True;
+
+            var direction = Direction(local);
+            var facts = new List<Formula>();
+            if (direction >= 0 && start.ConstantValue.HasValue && Numeric(start) is { VariableCount: 0 } low)
+                facts.Add(Compare(value, BinaryOperatorKind.GreaterThanOrEqual, low));
+
+            // The size in the initializer is read there, so it must stay the same until the use.
+            if (direction <= 0 && _collectionPath is not null && Numeric(start) is { } high && high.IsSizeMinusConstant(SizeVariable))
+                facts.Add(Compare(value, BinaryOperatorKind.LessThanOrEqual, high));
+
+            return Formula.All(facts, true);
+        }
+
+        // A narrower variable, such as a byte, wraps around while it counts up to the size of a collection.
+        private static bool WrapsOnlyAtTheLimit(ITypeSymbol type)
+        {
+            return type.SpecialType is SpecialType.System_Int32 or SpecialType.System_UInt32 or SpecialType.System_Int64
+                       or SpecialType.System_UInt64 or SpecialType.System_IntPtr or SpecialType.System_UIntPtr
+                       or SpecialType.System_Decimal
+                   || SystemTypes.IsWideInteger(type);
+        }
+
+        // +1 when every write increments, -1 when every write decrements, 0 for none, null for any other write.
+        private int? Direction(ILocalSymbol local)
+        {
+            var direction = 0;
+            foreach (var write in _body.Of(local).All)
+            {
+                var step = write.Operation switch
                 {
-                    MetadataName: "Index",
-                    ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true }
-                },
-                Operand.Type.SpecialType: SpecialType.System_Int32
-            } conversion => ComparesIndexVariable(comparison, conversion.Operand),
-            IRangeOperation range => ComparesIndexVariable(comparison, range.LeftOperand)
-                                     || ComparesIndexVariable(comparison, range.RightOperand),
-            { } variable => SameReference(comparison.LeftOperand, variable) || SameReference(comparison.RightOperand, variable),
-            null => false
-        };
+                    IIncrementOrDecrementOperation { Kind: OperationKind.Increment } => 1,
+                    IIncrementOrDecrementOperation { Kind: OperationKind.Decrement } => -1,
+                    ICompoundAssignmentOperation { OperatorKind: BinaryOperatorKind.Add, Value: var amount } when IsPositive(amount) => 1,
+                    ICompoundAssignmentOperation { OperatorKind: BinaryOperatorKind.Subtract, Value: var amount } when IsPositive(amount) => -1,
+                    _ => 0
+                };
+                if (step == 0 || direction == -step)
+                    return null;
+
+                direction = step;
+            }
+
+            return direction;
+
+            static bool IsPositive(IOperation amount)
+            {
+                return amount.ConstantValue is { HasValue: true, Value: { } constant } && Linear.ToDecimal(constant) is > 0;
+            }
+        }
     }
 
-    private static bool IsComparison(BinaryOperatorKind kind)
+    /// <summary>A variable of the bad-state search: a subject's storage, or the zero and size variables.</summary>
+    private sealed class Variable(IOperation? reference, Path? path)
     {
-        return kind is BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals
-            or BinaryOperatorKind.LessThan or BinaryOperatorKind.LessThanOrEqual
-            or BinaryOperatorKind.GreaterThan or BinaryOperatorKind.GreaterThanOrEqual;
+        public IOperation? Reference { get; } = reference;
+        public Path? Path { get; } = path;
     }
 
-    private static bool IsAnyOn(IInvocationOperation invocation, IOperation? collection)
+    // ---- Storage paths ---------------------------------------------------------------------------------------------
+
+    /// <summary>A local, parameter, <c>this</c> or static root followed by fields and properties.</summary>
+    private sealed class Path(ISymbol? root, ImmutableArray<ISymbol> members)
     {
-        if (invocation.TargetMethod.Name != "Any")
-            return false;
+        public ISymbol? Root { get; } = root;
+        public ImmutableArray<ISymbol> Members { get; } = members;
 
-        if (invocation.Instance is { } instance)
-            return invocation.Arguments.IsEmpty && SameReference(instance, collection);
+        public IEnumerable<ISymbol> Symbols => Root is null ? Members : Members.Prepend(Root);
 
-        return invocation.TargetMethod.IsExtensionMethod
-               && invocation.Arguments.Length == 1
-               && SameReference(invocation.Arguments[0].Value, collection);
-    }
-
-    private static bool TestsCollectionSize(IPatternOperation pattern)
-    {
-        return pattern switch
+        public bool SameAs(Path other)
         {
-            IListPatternOperation => true,
-            IRecursivePatternOperation recursive => recursive.PropertySubpatterns.Any(property =>
-                property.Member is IPropertyReferenceOperation member && IsSizeProperty(member.Property.Name)),
-            INegatedPatternOperation negated => TestsCollectionSize(negated.Pattern),
-            IBinaryPatternOperation binary => TestsCollectionSize(binary.LeftPattern) || TestsCollectionSize(binary.RightPattern),
-            _ => false
-        };
+            return SymbolEqualityComparer.Default.Equals(Root, other.Root)
+                   && Members.SequenceEqual(other.Members, SymbolEqualityComparer.Default);
+        }
     }
 
-    private static bool IsSizeProperty(string name)
+    private static Path? PathOf(IOperation operation)
     {
-        return name is "Length" or "Count" or "IsEmpty" or "IsDefaultOrEmpty";
-    }
-
-    private static bool TestsForNull(IPatternOperation pattern)
-    {
-        return pattern switch
+        var members = ImmutableArray.CreateBuilder<ISymbol>();
+        var current = operation;
+        while (true)
         {
-            IConstantPatternOperation constant => IsNull(constant.Value),
-            INegatedPatternOperation negated => TestsForNull(negated.Pattern),
-            IBinaryPatternOperation binary => TestsForNull(binary.LeftPattern) || TestsForNull(binary.RightPattern),
-            IRecursivePatternOperation { DeconstructionSubpatterns.IsEmpty: true, PropertySubpatterns.IsEmpty: true } => true,
-            ITypePatternOperation or IDeclarationPatternOperation { MatchesNull: false } => true,
-            _ => false
-        };
-    }
+            switch (current)
+            {
+                case ILocalReferenceOperation local:
+                    return new Path(local.Local, members.ToImmutable());
+                case IParameterReferenceOperation parameter:
+                    return new Path(parameter.Parameter, members.ToImmutable());
+                case IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance }:
+                    return new Path(null, members.ToImmutable());
+                case IFieldReferenceOperation field:
+                    members.Insert(0, field.Field);
+                    if (field.Instance is null)
+                        return new Path(null, members.ToImmutable());
 
-    private static bool IsNull(IOperation value)
-    {
-        return value.ConstantValue is { HasValue: true, Value: null };
+                    current = Unwrap(field.Instance);
+                    break;
+                case IPropertyReferenceOperation { Arguments.IsEmpty: true } property:
+                    members.Insert(0, property.Property);
+                    if (property.Instance is null)
+                        return new Path(null, members.ToImmutable());
+
+                    current = Unwrap(property.Instance);
+                    break;
+                default:
+                    return null;
+            }
+        }
     }
 
     private static bool SameReference(IOperation? left, IOperation? right)
     {
-        return (Unwrap(left), Unwrap(right)) switch
-        {
-            (ILocalReferenceOperation a, ILocalReferenceOperation b)
-                => SymbolEqualityComparer.Default.Equals(a.Local, b.Local),
-            (IParameterReferenceOperation a, IParameterReferenceOperation b)
-                => SymbolEqualityComparer.Default.Equals(a.Parameter, b.Parameter),
-            (IFieldReferenceOperation a, IFieldReferenceOperation b)
-                => SymbolEqualityComparer.Default.Equals(a.Field, b.Field) && SameReference(a.Instance, b.Instance),
-            (IPropertyReferenceOperation { Arguments.IsEmpty: true } a, IPropertyReferenceOperation { Arguments.IsEmpty: true } b)
-                => SymbolEqualityComparer.Default.Equals(a.Property, b.Property) && SameReference(a.Instance, b.Instance),
-            (IInstanceReferenceOperation a, IInstanceReferenceOperation b) => a.ReferenceKind == b.ReferenceKind,
-            (null, null) => true,
-            _ => false
-        };
+        return Unwrap(left) is { } first && Unwrap(right) is { } second
+                                         && PathOf(first) is { } firstPath && PathOf(second) is { } secondPath
+                                         && firstPath.SameAs(secondPath);
     }
 
     private static IOperation? Unwrap(IOperation? operation)
@@ -197,7 +375,8 @@ internal static class PartialUseGuards
         {
             switch (operation)
             {
-                case IConversionOperation { OperatorMethod: null } conversion:
+                // An as conversion gives null for a value of another type, so it is a value of its own.
+                case IConversionOperation { OperatorMethod: null, IsTryCast: false } conversion:
                     operation = conversion.Operand;
                     break;
                 case IParenthesizedOperation parenthesized:

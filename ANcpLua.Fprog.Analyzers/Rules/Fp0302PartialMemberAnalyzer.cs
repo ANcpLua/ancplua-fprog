@@ -111,7 +111,7 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
             };
         }
 
-        if (IsLinqOperatorClass(type, out var isEnumerable))
+        if (SystemTypes.IsLinqOperatorClass(type, out var isEnumerable))
         {
             return method.Name switch
             {
@@ -157,18 +157,6 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
         var conversion = compilation.ClassifyConversion(source, destination);
         // Floating-point results can round or become infinity. Neither outcome throws.
         return conversion.IsNumeric && (conversion.IsImplicit || to is SpecialType.System_Single or SpecialType.System_Double);
-    }
-
-    private static bool IsLinqOperatorClass(INamedTypeSymbol type, out bool isEnumerable)
-    {
-        var outermost = type;
-        while (outermost.ContainingType is { } owner)
-            outermost = owner;
-
-        isEnumerable = outermost.MetadataName == "Enumerable";
-        return (isEnumerable || outermost.MetadataName == "ImmutableArrayExtensions")
-               && outermost.ContainingNamespace is { Name: "Linq" } linq
-               && IsSystemNamespace(linq.ContainingNamespace);
     }
 
     private static void AnalyzePropertyUse(OperationAnalysisContext context, IPropertyReferenceOperation reference)
@@ -228,7 +216,7 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
                     MetadataName: "KeyedCollection`2",
                     ContainingNamespace: { Name: "ObjectModel", ContainingNamespace: { Name: "Collections" } collections }
                 }
-                && IsSystemNamespace(collections.ContainingNamespace)
+                && SystemTypes.IsSystemNamespace(collections.ContainingNamespace)
                 && SymbolEqualityComparer.Default.Equals(keyType, current.TypeArguments[0]))
                 return true;
 
@@ -243,7 +231,7 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
                    MetadataName: "IDictionary`2" or "IReadOnlyDictionary`2",
                    ContainingNamespace: { Name: "Generic", ContainingNamespace: { Name: "Collections" } collections }
                }
-               && IsSystemNamespace(collections.ContainingNamespace)
+               && SystemTypes.IsSystemNamespace(collections.ContainingNamespace)
                && SymbolEqualityComparer.Default.Equals(keyType, type.TypeArguments[0]);
     }
 
@@ -262,7 +250,7 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
     private static bool IsInSystemCollections(INamedTypeSymbol type)
     {
         for (var ns = type.ContainingNamespace; ns is { IsGlobalNamespace: false }; ns = ns.ContainingNamespace)
-            if (ns.Name == "Collections" && IsSystemNamespace(ns.ContainingNamespace))
+            if (ns.Name == "Collections" && SystemTypes.IsSystemNamespace(ns.ContainingNamespace))
                 return true;
 
         return false;
@@ -270,65 +258,46 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
 
     private static bool IsSystemType(ITypeSymbol type, string metadataName)
     {
-        return type.ContainingType is null && type.MetadataName == metadataName && IsSystemNamespace(type.ContainingNamespace);
-    }
-
-    private static bool IsSystemNamespace(INamespaceSymbol? ns)
-    {
-        return ns is { Name: "System", ContainingNamespace.IsGlobalNamespace: true };
+        return type.ContainingType is null && type.MetadataName == metadataName && SystemTypes.IsSystemNamespace(type.ContainingNamespace);
     }
 
     private static void AnalyzeDivision(OperationAnalysisContext context, BinaryOperatorKind kind, IOperation left,
         IOperation divisor, SyntaxToken token)
     {
         if (kind is BinaryOperatorKind.Divide or BinaryOperatorKind.Remainder
-            && IsIntegralOrDecimal(left.Type) && IsIntegralOrDecimal(divisor.Type)
+            && SystemTypes.HasIntegerDivision(left.Type) && SystemTypes.HasIntegerDivision(divisor.Type)
             && !IsKnownNonzero(divisor)
             && !PartialUseGuards.GuardsDivisor(context.Operation, divisor))
             Report(context, token.GetLocation(), token.ValueText);
     }
 
-    private static bool IsIntegralOrDecimal(ITypeSymbol? type)
-    {
-        var valueType = type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable
-            ? nullable.TypeArguments[0]
-            : type;
-        return valueType?.SpecialType is SpecialType.System_SByte or SpecialType.System_Byte
-                   or SpecialType.System_Int16 or SpecialType.System_UInt16 or SpecialType.System_Int32
-                   or SpecialType.System_UInt32 or SpecialType.System_Int64 or SpecialType.System_UInt64
-                   or SpecialType.System_IntPtr or SpecialType.System_UIntPtr or SpecialType.System_Decimal or SpecialType.System_Char
-               || IsWideInteger(valueType);
-    }
-
-    private static bool IsWideInteger(ITypeSymbol? type)
-    {
-        return type is not null && (IsSystemType(type, "Int128") || IsSystemType(type, "UInt128")
-                                    || type is { Name: "BigInteger", ContainingType: null, ContainingNamespace: { Name: "Numerics" } numerics }
-                                    && IsSystemNamespace(numerics.ContainingNamespace));
-    }
-
     private static bool IsKnownNonzero(IOperation value)
     {
-        if (value.ConstantValue is { HasValue: true, Value: var constant })
+        while (true)
         {
-            return constant switch
+            if (value.ConstantValue is { HasValue: true, Value: var constant })
             {
-                IntPtr signed => signed != IntPtr.Zero,
-                UIntPtr unsigned => unsigned != UIntPtr.Zero,
-                (sbyte)0 or (byte)0 or (short)0 or (ushort)0 or 0 or 0U or 0L or 0UL or 0m or '\0' => false,
-                _ => true
-            };
+                return constant switch
+                {
+                    IntPtr signed => signed != IntPtr.Zero,
+                    UIntPtr unsigned => unsigned != UIntPtr.Zero,
+                    (sbyte)0 or (byte)0 or (short)0 or (ushort)0 or 0 or 0U or 0L or 0UL or 0m or '\0' => false,
+                    _ => true
+                };
+            }
+
+            if (value is not IConversionOperation { Operand: { Type: { } operandType } operand } conversion)
+                return false;
+
+            var wrapsInNullable = conversion.Type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable
+                                  && SymbolEqualityComparer.Default.Equals(nullable.TypeArguments[0], operandType);
+            var widensToWideInteger = SystemTypes.IsWideInteger(conversion.Type) && conversion.Conversion.IsImplicit
+                                                                                 && SystemTypes.HasIntegerDivision(operandType);
+            if (!wrapsInNullable && !widensToWideInteger)
+                return false;
+
+            value = operand;
         }
-
-        if (value is not IConversionOperation { Operand: { Type: { } operandType } operand } conversion)
-            return false;
-
-        if (conversion.Type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable
-            && SymbolEqualityComparer.Default.Equals(nullable.TypeArguments[0], operandType))
-            return IsKnownNonzero(operand);
-
-        return IsWideInteger(conversion.Type) && conversion.Conversion.IsImplicit && IsIntegralOrDecimal(operandType)
-               && IsKnownNonzero(operand);
     }
 
     private static bool IsPartialCast(Compilation compilation, ITypeSymbol source, ITypeSymbol destination)

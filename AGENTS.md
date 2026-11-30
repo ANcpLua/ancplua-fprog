@@ -142,7 +142,7 @@ The list lives in one file, `ANcpLua.Fprog.Analyzers/Shared/Purity.cs`, and this
 | FP0102 | Reads a hidden input or accesses mutable static state (list below) | the name token of the member |
 | FP0103 | A `ref` or `out` parameter (`in` and `ref readonly` are allowed) | the parameter name |
 | FP0104 | Writes into memory the caller owns when the target or receiver is *reached from a parameter* (below), including through a named or positional element of a tuple local. Forms include assignment, compound assignment (including event subscription), `??=`, `++`, `--`, a deconstruction target, an argument bound to a `ref` or `out` parameter, and a *mutating call* (below) | the target or argument expression, or the method name for a mutating call |
-| FP0105 | Changes state after construction. The forms of FP0104 apply to a target or receiver *reached from a field*, including through a named or positional element of a tuple local. Event subscriptions also count on `this` and on static events | as FP0104. For an event, the event name |
+| FP0105 | Changes state after construction. The forms of FP0104 apply to a target or receiver *reached from a field*, including through a named or positional element of a tuple local. Event subscriptions also count on `this` and on static events. In a struct, `this = …` and `ref this` handed to a call count outside the struct's constructors | as FP0104. For an event, the event name. For `this`, the `this` keyword |
 | FP0106 | Depends on the current culture when formatting, parsing, comparing, sorting or searching, including LINQ to Objects `orderby` with a string key and span binary search with a string as the comparable (list below) | see list |
 | FP0107 | Uses a pointer or unsafe code: a pointer or function-pointer type, the address-of operator, a `fixed` statement, the `unsafe` modifier, an `unsafe` block, an `unsafe(…)` expression | the type syntax, the `&` token, the `fixed` keyword, the `unsafe` keyword |
 | FP0201 | A field without `readonly` or `const`, or a primary-constructor parameter that a member body writes directly or through a `ref` local | the variable declarator name or parameter name |
@@ -219,14 +219,138 @@ conversion from an integral type other than `char` to `decimal` and from a numer
 `float` or `double`. Rounding and floating-point infinity are successful results. Scalar overloads taking text,
 an object, a provider or a radix can fail and are reported.
 
-A use is **guarded** when a condition that tests the same symbol stands before it: the condition of an enclosing
-`if`, `while`, `for`, `?:` or `when`, the left side of an enclosing `&&` or `||`, or the condition of an `if`
-statement that precedes the use in the same or an enclosing block. The test is: for an element read, a read of
-`Length`, `Count`, `IsEmpty`, `IsDefaultOrEmpty` or `Any()` on the same collection, a comparison that involves the
-same index variable, or a list pattern on the collection; for a division, a comparison or pattern on the divisor;
-for `Value`, `HasValue` or a null test on the same nullable. When several case labels share a switch section,
-each label needs a qualifying `when` to guard its body. The rule accepts the conditions as written and leaves their
-logic to the author.
+A use is **guarded** when its subjects are stable and no bad state that agrees with the known facts satisfies the
+path condition. `ANcpLua.Fprog.Analyzers/Shared/PartialUseGuards*.cs` decides it.
+
+- **Subject**: what the operation can fail on. Division and remainder: the divisor `d`. A positional read `c[i]`:
+  the index `i` and the size `n` of `c`. `x.Value` on a nullable: `x`. A subject is a local, a parameter, or a
+  path of fields and properties from one of them, from `this` or from a static member, seen through parentheses
+  and conversions without an operator method. An `as` conversion is a value of its own, since it gives null for a
+  value of another type: a test on `value` says nothing about `(value as int?).Value`. An index or divisor may add
+  or subtract a constant (`c[i + 1]`, `c[c.Length - 1]`). Any other index is not understood, so the read is
+  reported: an index of a multidimensional array, an `Index` or `Range` held in a variable, an element of an
+  element (`grid[r][c]`). A `decimal` divisor is understood with a whole constant added or subtracted, and not with
+  a fractional one: `d - 0.5m` is zero for `d = 0.5`, which the search over whole numbers cannot see. With a whole
+  offset the bad state puts `d` on a whole number, where comparisons with every constant, whole or not, are read
+  exactly.
+- **Hoisted size**: a local assigned once, by its initializer `c.Length` or `c.Count`, plus or minus a
+  constant, stands for `n` plus or minus that constant wherever the size of `c` is stable from the declaration to
+  the use. After `var length = values.Length;`, `for (var i = 0; i < length; i++) sum += values[i];` is guarded.
+- **Bad state**: a value of the subjects for which the operation fails. Division and remainder: `d = 0`. `c[i]`:
+  `i < 0` or `i >= n`. `c[^k]`: `k < 1` or `k > n`. `c[a..b]`: `a < 0`, `b > n` or `a > b`, where `^k` stands for
+  `n - k`, an omitted start for `0` and an omitted end for `n`. `x.Value`: `x` is null. In a bad state of a read
+  the collection exists, and the divisor of a lifted division is `0`, not null.
+- **Path condition**: everything that must be true for control to reach the use.
+  - in the true branch of an `if`, `?:`, `while` or `for` with condition `G`: `G`; in the false branch of an `if`
+    or `?:`: not `G`. The code after a loop learns nothing from its condition;
+  - in the right operand of `G && …`: `G`; of `G || …`: not `G`;
+  - in a switch arm or section with `when G`, and in a `catch` handler with `when (G)`: `G`;
+  - in an arm or section of a switch over a value: its pattern and `when` hold, and the pattern and `when` of
+    every earlier arm or case label do not. A `default` label comes after every other label, wherever it stands;
+  - after an earlier statement `if (G) S` in the same or an enclosing block, when the end of `S` is unreachable:
+    not `G`; with an `else` whose end is unreachable: `G`. A local function can be called before the statements
+    that precede it in its own block, so they say nothing about its body.
+- **Known fact**: true without a test. A constant has its value. `n >= 0`. An unsigned index is `>= 0`. A `for`
+  variable of at least 32 bits (`int`, `uint`, `long`, `ulong`, `nint`, `nuint`, `decimal`, `Int128`, `UInt128`,
+  `BigInteger`) that starts at a constant `k` and changes by `++` or `+=` a positive constant and in no other way
+  is `>= k`. One that starts at `n - k`, with `k >= 0`, and changes by `--` or `-=` a positive constant and in no
+  other way is `<= n - k`, while
+  the size is stable from the initializer to the use. A narrower variable wraps around while it counts towards the
+  size of a collection: a `byte` counts 250, …, 255, 0, so it has no such fact.
+- **Stable**: the subject has the same value at the test and at the use. FP0302 checks what the member itself
+  does between the two. The code the member calls is held to the rules that own its effects ("Boundaries"), so a
+  call of a method, constructor, accessor or operator, a delegate call (also one without arguments), and an
+  interface or virtual call on a Pure type leave a subject stable.
+  - *Between*: an operation runs between the test and the use when it ends after the test and no later than the
+    use, outside the test and outside the subjects the use reads, so `(d = 0) / d` writes `d` between them; when
+    a loop around the use repeats it without repeating the test (a `for` initializer and a `foreach` collection
+    run once); and, for a test in a `catch` filter, when it lies in the `try` block, whose `finally` clauses run
+    after the filter and before the handler. A `for` variable's own incrementor runs after the body and is not
+    between.
+  - Nothing in the member writes the subject between: an assignment, `++`, `--`, a compound assignment, a `ref`
+    or `out` argument, and for a field of a struct also `this = …` and `ref this` handed to a call. A call of a
+    System struct's method that is not readonly writes its receiver, as `reader.Read()` moves a `Utf8JsonReader`. A
+    path of fields and properties is identified by its symbols, and a write to any of them counts.
+  - Not stable, because other code can change it through an alias: a `ref`, `out`, `in` or `ref readonly`
+    parameter and a `ref` local, for every subject and for the collection, whether its size is fixed or not; a
+    subject that a `ref` local, `&`, or a `ref` or `in` argument of a call that returns a reference or a ref struct
+    aliases (`ref var r = ref Same(ref d)`, `new Span<int>(ref d)`, `ref var self = ref this`); a subject that a
+    lambda or local function writes. A test outside a lambda or local function guards a use inside it when nothing
+    writes the subject at all, and not for shared storage, a getter or the size of a resizable collection, since
+    the lambda can run later.
+  - Storage that other code shares: a field without `readonly`, a property with a `set` accessor, a
+    primary-constructor parameter that a member reads. It is stable when the member does not *leave* between
+    (below). FP0201 and FP0202 report the code that writes such storage.
+  - A *getter*: a property declared outside the System namespaces that computes its value or that an override can
+    replace (a virtual, abstract or interface property, an extension property), and a System property of an object
+    whose size is not fixed (`list.Count`, `dict.Keys`, `cursor.Current`). It is stable when, in addition, the
+    member neither leaves nor makes a *change* (below) between the test and the use, and makes no change in a
+    lambda, local function or delegate other than the function that holds the use, since a call can run those at
+    any time. An automatic property reads its backing field and is plain storage: in source, a property with a
+    backing field and accessors without bodies; from metadata, a getter with the compiler's `[CompilerGenerated]`
+    mark. A System property of a struct reads the struct's own storage, and one of an array, `string`, span, or
+    an immutable or frozen collection other than a builder reads a size that is fixed.
+  - A static property of a System type, such as `DateTime.Now`, is not stable: each read can return a new value.
+  - The size `n` of the indexed collection: the size of an array, `string`, span, and an immutable or frozen
+    collection other than a builder is fixed; every other collection is resizable, and its size is stable under
+    the conditions of a getter.
+- **Change**: a write in the member to storage other than a plain local or by-value parameter (a field, a property,
+  an element, an event, `this`, storage behind a `ref` local or parameter), or a mutating call (`Mutators.cs`),
+  whether it shrinks or grows a collection. A delegate made from a mutating method group, as in `Run(items.Clear)`,
+  is a change wherever the member makes it. A change counts whichever reference it goes through, because a wrapper,
+  a view or another object can share the storage behind a size or a getter: `new Collection<int>(list)`,
+  `list.AsReadOnly()`, `dict.Keys`, a core object that keeps the list. It does not count when it lands in storage
+  that nothing else holds:
+  - the own storage of a value-type local or parameter, written through its fields (`pair.Left = 5`);
+  - the object that an object or collection initializer fills (`new List<int> { 1 }`), when its creation receives
+    no collection (as for a fresh local, below);
+  - a **fresh local**. Every assignment of the local, its initializer included, creates a new object (`new` of a
+    System type, an array creation, a collection expression, a static `CreateBuilder` of a
+    `System.Collections.Immutable` type, `ToBuilder()` of an immutable collection, `GetEnumerator()` of a System
+    type), and the creation receives no collection: no argument binds to a parameter of type `object`, a type
+    parameter, an array, a span or memory, an `ArraySegment<T>`, or a type that implements `IEnumerable` other than
+    `string`. Every other use of the local is the collection of a `foreach`, the value its own function returns
+    (while no lambda or local function holds the local), or the receiver of a call, property or indexer whose
+    result is discarded, a value type, a `string`, a collection of fixed size or the local's element type. So `new List<int>(items)` and
+    `new Collection<int>(items)` are not fresh, nor is a list whose `Keys`, `AsReadOnly()` or `Where(…)` the member
+    keeps.
+- **Leaving**: an `await`, including those of `await foreach` (before the first element and between elements) and
+  of `await using` (where the resource is disposed), a `yield return`, and a function pointer call. Other code runs
+  before control comes back, and the caller may hold the collection.
+
+A condition is read in three-valued logic: true, false, unknown. `false && unknown` is false, `true || unknown` is
+true, `!unknown` is unknown. The rule understands:
+
+- numeric literals and constants within ±2^40; the subjects; `n` as `Length` or `Count` of the collection, also
+  through `?.`; a hoisted size; `IsEmpty` and `IsDefaultOrEmpty` as `n == 0`; `Any()` of `Enumerable` or
+  `ImmutableArrayExtensions` without a predicate as `n > 0`; a list pattern on the collection as its length test
+  (`[]` is `n == 0`, `[_, _]` is `n == 2`, `[_, _, ..]` is `n >= 2`). `Length`, `Count`, `IsEmpty` and
+  `IsDefaultOrEmpty` stand for the size when the collection's System type declares them; an extension property and
+  a property that a derived type declares with `new` are other values;
+- `+` and `-` with a constant, read as mathematical integers, as long as the sum of the constants stays within
+  ±2^40. On `uint`, `ulong` and `nuint` they wrap below zero and are unknown; on `BigInteger`, `Int128` and
+  `UInt128` they are operator methods and unknown;
+- `==`, `!=`, `<`, `<=`, `>`, `>=`, also lifted to nullable values and on `BigInteger`, `Int128` and `UInt128`;
+  constant, relational, type, `null`, `{ }`, `var`, discard, `and`, `or` and `not` patterns, and a property pattern
+  on the collection's `Length`, `Count`, `IsEmpty` or `IsDefaultOrEmpty`; `HasValue`, `== null` and `is null` on
+  the nullable;
+- the unsigned bounds idiom: a comparison of `(uint)a` with `(uint)b`, where `a` and `b` are `int` values and at
+  most one side is a constant of the signed range instead of a cast (likewise `(ulong)` of `long` and `(nuint)` of
+  `nint`). `==` and `!=` are `a == b` and `a != b`. `(uint)a < (uint)b` holds when `a` and `b` have the same sign
+  and `a < b`, or when `a >= 0 > b`; `<=` the same with `a <= b`; `>` and `>=` swap the sides. With `n >= 0`,
+  `(uint)i < (uint)c.Length` is `0 <= i && i < n`;
+- `!`, `&&`, `||`.
+
+Everything else is unknown, and an unknown path condition counts as reachable. Every understood comparison is a
+bound on the difference of two integers, so the rule searches the bad states exactly: it applies the bounds, then
+splits each disjunction that they neither imply nor decide. The rule gives up and reports the use when the member
+holds a `goto`, when the path condition holds more than 1024 atoms, and when the search needs more than 4096
+splits. An atom is each comparison, each `HasValue`, `IsEmpty`, `IsDefaultOrEmpty`, `Any()` and `is` type test,
+each case label, each pattern other than `and`, `or` and `not`, and each other boolean operand, unknown ones
+included; `!`, `&&`, `||`, `and`, `or` and `not` join them. A switch section runs when one of its labels
+matches and no label of an earlier section does, so a section whose case labels and those of the sections before
+it number more than 1024 is reported; a `default` label in it adds every case label of the switch. A condition,
+pattern or value nested more than 100 levels deep is unknown.
 
 Use a total alternative such as `TryParse`, `FirstOrDefault`, `TryGetValue`, a list pattern or a type pattern.
 For an integer conversion that can overflow, check the range and cast the value on the in-range branch.
@@ -242,8 +366,10 @@ For an integer conversion that can overflow, check the range and cast the value 
   `ref` or `out` parameter at its signature.
 - An expression is **reached from** a parameter when it is the parameter; a field, property, indexer or element
   read from something reached; `?:`, `??` or a switch expression with a reached branch; a span or memory made from
-  something reached by `AsSpan`, `AsMemory`, slicing or an implicit conversion; something reached after a
-  conversion that keeps the reference; or a local that stands for something reached. A local stands for it when
+  something reached by `AsSpan`, `AsMemory`, slicing or an implicit conversion; a wrapper created over something
+  reached that shares its storage (`new Collection<T>(list)`, a read-only view of `System.Collections.ObjectModel`
+  over its collection, and an `ArraySegment<T>`, span or memory constructed over an array); something reached after
+  a conversion that keeps the reference; or a local that stands for something reached. A local stands for it when
   each of its assignments is such an expression: declared locals, `ref` locals, `foreach` variables, pattern
   variables at any depth, deconstruction variables. Each element of a tuple local is followed on its own, by
   its declared name or its `ItemN` position. Assigning the whole tuple supplies every element. Assigning
@@ -260,19 +386,29 @@ For an integer conversion that can overflow, check the range and cast the value 
   type, hands out one of its elements, and that element is reached: `orders.First()`, `orders.Find(…)`,
   `byId.TryGetValue(id, out var order)`.
 - Every other value that a method call returns starts fresh (`values.ToArray()`, `source.ToList()`), as do
-  `new`, `with` and a boxed copy. A local copy of a struct has its own slots, and a reference or view it
-  carries can still reach the source. A writable `ref` result used as a target designates storage reached
-  from its receiver. Tuple deconstruction follows the source of each selected element.
+  `new` other than such a wrapper (`new List<int>(source)` copies), `with` and a boxed copy. A local copy of a
+  struct has its own slots, and a reference or view it carries can still reach the source. A writable `ref`
+  result used as a target designates storage reached from its receiver. Tuple deconstruction follows the source
+  of each selected element.
 - **Reached from a field** uses the same steps with an instance field of `this`, a static field or a source
-  property of either kind with a backing field. A constructor or initializer that fills its
-  own fields is construction. Direct writes to a field's own storage are covered by the field-declaration and
-  static-state rules.
+  property of either kind with a backing field. Direct writes to a field's own storage are covered by the
+  field-declaration and static-state rules.
+- **Construction**: in a constructor or initializer of a type, and in the lambdas inside them, an own field or
+  automatic property of the instance being built (static ones in a static constructor or static initializer)
+  holds what the construction stored there: the values that constructor assigns to it and its initializer. A
+  write through it reaches what those values reach. Storage the construction created is its own and reported by
+  neither rule. A parameter's storage is the caller's, so `_items = items; _items.Clear();` is FP0104. Storage read
+  from another field or a static member was there before, so a static constructor that clears
+  `Alias = Store.Items` is FP0105. A value that the construction stores elsewhere counts as created by it: one that
+  a chained constructor (`: this(…)`) assigns, and an initializer in another file of a partial type.
 - A **mutating call** writes its receiver: an instance method, or an extension method of
   `System.Collections.Generic.CollectionExtensions`, bound to `System.Array`, `StringBuilder`, `Span<T>`, or a
   `System.Collections*` type outside `.Immutable` and `.Frozen` (their nested `Builder` types count), whose name is
-  in the shared table of mutating members in `ANcpLua.Fprog.Analyzers/Shared/Mutators.cs`. The static writers of
-  `System.Array`, `System.Buffer` and `System.MemoryExtensions` (`Sort`, `Reverse`, `Clear`, `Fill`, `Copy`,
-  `BlockCopy`, …) and every `CopyTo` or `TryCopyTo` write their destination argument.
+  in the shared table of mutating members in `ANcpLua.Fprog.Analyzers/Shared/Mutators.cs`. `MoveNext` and `Reset`
+  of a System enumerator, a type that implements `IEnumerator` or a nested `Enumerator` type, write the
+  enumerator. The static writers of `System.Array`, `System.Buffer` and `System.MemoryExtensions` (`Sort`,
+  `Reverse`, `Clear`, `Fill`, `Copy`, `BlockCopy`, …), `CollectionsMarshal.SetCount`, and every `CopyTo` or
+  `TryCopyTo` write their destination argument.
 - The record member `PrintMembers(StringBuilder)` appends to its parameter by contract and is exempt from FP0104.
 
 ### Handling a case (FP0502)
@@ -324,7 +460,10 @@ FP0601 reports `dynamic`, so a call bound at run time is already marked at its s
 
 - One analyzer per rule: `ANcpLua.Fprog.Analyzers/Rules/Fp####<Name>Analyzer.cs`. Shared models live in
   `ANcpLua.Fprog.Analyzers/Shared/`: `CoreScope`, `Purity`, `EntryRule`, `UnionModel`, `Mutators`, `LocalAliases`,
-  `MutationRoots` and `PartialUseGuards`.
+  `MutationRoots`, `PartialUseGuards` and `SystemTypes` (numeric kinds, LINQ operator classes and the System
+  namespaces). `PartialUseGuards` is one partial class in a file per concern: `PartialUseGuards.cs` (subjects, bad
+  states, known facts), `.PathCondition.cs`, `.Conditions.cs` (reading conditions), `.Stability.cs`, `.Body.cs`
+  (the index of writes and changes in a member body) and `.Search.cs` (formulas and the search for a bad state).
 - Descriptors come from `FpDescriptors.Create(id, title, messageFormat)`: category `Functional`, severity `Warning`,
   enabled by default. The message tells the reader what to write instead.
 - `AnalyzerReleases.Shipped.md` and `AnalyzerReleases.Unshipped.md` in `ANcpLua.Fprog.Analyzers/` together list exactly the
@@ -375,6 +514,14 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
 
 - Delegates, interface calls and type parameters hide their target: `Func<…>` values, `IEnumerable<T>`
   implementations and generic arguments are trusted.
+- FP0302 checks what the member itself does between the test and the use: writes, `ref` aliases, `this = …`,
+  mutating calls (`Mutators.cs`) and mutating method groups, `await`, `yield return`, and lambdas or local
+  functions of the member that write or mutate. It relies on the other rules for the code the member calls:
+  FP0102, FP0104, FP0105, FP0201 and FP0202 for core code, FP0801 and FP0802 where Shell or Async code enters,
+  FP0803 for outside types that extend core types. A guard holds as long as those rules stay silent: suppressing
+  one of their reports can leave a guarded use that fails. Delegates, interface and virtual calls on Pure types
+  (`IComparer<T>`, `IEnumerable<T>`, `object.Equals`), type parameters, the entries of `fprog_pure_apis` and other
+  threads are trusted not to change a subject between the test and the use.
 - FP0404 looks at expressions that name a union struct or receive it as their target type. Array elements and
   unassigned fields also hold the empty value when the union's `Value` is an auto-property. A hand-written union
   struct with a computed `Value` defines its own default. For a union read from emitted metadata the rule knows
@@ -391,7 +538,19 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   the write passes. The same boundary applies per tuple element. After `var p = (Items: input, Other: input);`,
   assigning a new list to `p.Item1` anywhere in the block leaves writes through `p.Items` silent, while writes
   through `p.Other` still report. Give each fresh value a local of its own when the distinction matters.
-- FP0302 guards are syntactic. FP0303 (b) relies on nullable annotations.
+- During construction, FP0104 and FP0105 follow an own field to the values that the constructor and the field's
+  initializer store in it. A value that a chained constructor (`: this(…)`) stores, or an initializer in another
+  file of a partial type, counts as created by the construction, so a write through it passes.
+- FP0302 accepts the guards its fragment can prove ("FP0302: partial members"). A condition outside the
+  fragment is no guard, so the use is reported: `i * 2 < n`, a `&` in place of `&&`, a call such as `IsValid(i)`,
+  `Count()` in place of `Count`, a test on a pattern variable or on another local that holds the same value, a test
+  that relates the index to a variable other than a subject (the two indices of a two-pointer loop), an element of
+  an element (`grid[r][c]`), a `for` loop that steps by a variable, the counter of a `while` loop, which has no
+  known fact, and a `decimal` divisor with a fractional offset (`d - 0.5m`). A path condition of more than 1024
+  atoms is no guard either. Rewrite such a test in the fragment, or use a total alternative. The rule reads `+`
+  and `-` as mathematical integers, so a test that holds because its arithmetic overflows, such as
+  `k + 1 <= c.Length` for `k = int.MaxValue` or `d - int.MinValue < 0` for `d = 0`, is at the numeric limit below.
+- FP0303 (b) relies on nullable annotations.
 - Totality stops at the numeric limit. An operation that fails only at the edge of a numeric or representable
   range is left to the author: `decimal` and `checked` arithmetic, `Math.Abs(int.MinValue)`, `int.MinValue / -1`,
   a sum that overflows, a date beyond year 9999. Reporting these would flag every `decimal` sum in money code.

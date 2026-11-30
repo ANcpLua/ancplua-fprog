@@ -1,0 +1,658 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using ancplua_fprog.Rules;
+using ancplua_fprog.Shared;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace ancplua_fprog.Tests.Shared;
+
+/// <summary>
+///     Generates conditions from the fragment that FP0302 understands (AGENTS.md, "FP0302: partial members"),
+///     places them on the way to a positional read or a division, and compares the rule's verdict with a
+///     brute-force search for a bad state that the condition, read in three-valued logic, does not rule out.
+///     The subjects are <c>int</c>, <c>long</c> and <c>decimal</c> values.
+/// </summary>
+[TestClass]
+public sealed class PartialUseGuardsTests(TestContext testContext)
+{
+    private const int Seed = 20261130;
+    private const int CasesPerKind = 200;
+
+    // Literals and offsets lie in -LiteralLimit..LiteralLimit; decimal literals are multiples of a quarter.
+    private const int LiteralLimit = 3;
+
+    // The search covers -Box..Box for the index and the divisor, and 0..Box for the size.
+    private const int Box = 150;
+
+    // Decimal divisors are searched on multiples of an eighth, finer than every decimal literal.
+    private const decimal DecimalStep = 0.125m;
+
+    private const long Unsigned32 = 1L << 32;
+
+    private enum Kind
+    {
+        IntIndex,
+        LongIndex,
+        IntDivisor,
+        LongDivisor,
+        DecimalDivisor
+    }
+
+    [TestMethod]
+    public async Task GeneratedConditionsAgreeWithBruteForceSearch()
+    {
+        var random = new Random(Seed);
+        var cases = Enum.GetValues<Kind>()
+            .SelectMany(kind => Enumerable.Range(0, CasesPerKind).Select(index => Case.Create(random, kind, $"{kind}{index}")))
+            .ToList();
+
+        // The representative values of a case lie within -bound..bound; the box is at least ten times wider.
+        foreach (var @case in cases)
+            Assert.IsGreaterThanOrEqualTo(10 * @case.RepresentativeBound, Box, @case.Name);
+
+        var compilation = TestCompilation.Create(Source(cases));
+        var diagnostics = await compilation.WithAnalyzer(new Fp0302PartialMemberAnalyzer())
+            .GetAnalyzerDiagnosticsAsync(testContext.CancellationToken);
+        var reported = diagnostics.Where(diagnostic => diagnostic.Id == "FP0302").Select(MethodName).ToHashSet();
+
+        var mismatches = cases.AsParallel().Where(@case => @case.Expected() != reported.Contains(@case.Name))
+            .OrderBy(@case => @case.Name, StringComparer.Ordinal)
+            .Select(@case => $"{@case.Name}: expected {(@case.Expected() ? "a report" : "silence")}, "
+                             + $"FP0302 {(reported.Contains(@case.Name) ? "reports" : "is silent")}: {@case.Code}")
+            .ToList();
+        Assert.IsEmpty(mismatches, string.Join(Environment.NewLine, mismatches.Take(20)));
+
+        foreach (var kind in Enum.GetValues<Kind>())
+        {
+            var ofKind = cases.Where(@case => @case.Kind == kind).ToList();
+            var guarded = ofKind.Count(@case => !reported.Contains(@case.Name));
+            Assert.IsGreaterThanOrEqualTo(ofKind.Count / 5, guarded, $"too few generated {kind} guards hold");
+            Assert.IsGreaterThanOrEqualTo(ofKind.Count / 5, ofKind.Count - guarded, $"too few generated {kind} guards fail");
+        }
+    }
+
+    /// <summary>
+    ///     The reading of <c>(uint)a &lt; (uint)b</c> in AGENTS.md agrees with the casts at the edges of the
+    ///     <c>int</c> and <c>long</c> ranges: same sign and <c>a &lt; b</c>, or <c>a &gt;= 0 &gt; b</c>.
+    /// </summary>
+    [TestMethod]
+    public void UnsignedReadingMatchesTheCastsAtTheRangeEdges()
+    {
+        int[] ints = [int.MinValue, int.MinValue + 1, -2, -1, 0, 1, 2, int.MaxValue - 1, int.MaxValue];
+        foreach (var a in ints)
+        foreach (var b in ints)
+        {
+            Assert.AreEqual((uint)a < (uint)b, Reading(a, b, false), $"{a} < {b}");
+            Assert.AreEqual((uint)a <= (uint)b, Reading(a, b, true), $"{a} <= {b}");
+            Assert.AreEqual((uint)a == (uint)b, a == b, $"{a} == {b}");
+        }
+
+        long[] longs = [long.MinValue, long.MinValue + 1, -2, -1, 0, 1, 2, long.MaxValue - 1, long.MaxValue];
+        foreach (var a in longs)
+        foreach (var b in longs)
+        {
+            Assert.AreEqual((ulong)a < (ulong)b, Reading(a, b, false), $"{a} < {b}");
+            Assert.AreEqual((ulong)a <= (ulong)b, Reading(a, b, true), $"{a} <= {b}");
+            Assert.AreEqual((ulong)a == (ulong)b, a == b, $"{a} == {b}");
+        }
+
+        static bool Reading(long a, long b, bool orEqual)
+        {
+            var ordered = orEqual ? a <= b : a < b;
+            return (a >= 0 && b >= 0 || a < 0 && b < 0) && ordered || a >= 0 && b < 0;
+        }
+    }
+
+    /// <summary>
+    ///     A switch with 5000 labels: every division is decided on a thread with a small stack, so no part of the
+    ///     guard analysis may recurse as deep as the switch is long. Up to 1024 atoms decide; beyond, the rule
+    ///     gives up and reports.
+    /// </summary>
+    [TestMethod]
+    public void LongSwitchIsDecidedWithLittleStackAndTime()
+    {
+        const int labels = 5000;
+        var source = new StringBuilder();
+        source.AppendLine("[Fprog.FunctionalCore]");
+        source.AppendLine("public static class Long");
+        source.AppendLine("{");
+        source.AppendLine("    public static int Many(int amount, int parts)");
+        source.AppendLine("    {");
+        source.AppendLine("        switch (parts)");
+        source.AppendLine("        {");
+        source.AppendLine("            case 0: return 0;");
+        for (var label = 1; label < labels; label++)
+            source.AppendLine(CultureInfo.InvariantCulture, $"            case {label}: return amount / parts + {label};");
+        source.AppendLine("            default: return amount / parts;");
+        source.AppendLine("        }");
+        source.AppendLine("    }");
+        source.AppendLine("}");
+
+        var compilation = TestCompilation.Create(source.ToString());
+        var method = compilation.GetMethodDeclaration("Many");
+        var body = compilation.GetSemanticModel(method.SyntaxTree).GetOperation(method, testContext.CancellationToken);
+        Assert.IsNotNull(body);
+        var divisions = body.DescendantsAndSelf().OfType<IBinaryOperation>()
+            .Where(static operation => operation.OperatorKind == BinaryOperatorKind.Divide).ToList();
+        Assert.HasCount(labels, divisions);
+
+        var verdicts = new bool[divisions.Count];
+        Exception? failure = null;
+        var watch = Stopwatch.StartNew();
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                for (var index = 0; index < divisions.Count; index++)
+                    verdicts[index] = PartialUseGuards.GuardsDivisor(divisions[index], divisions[index].RightOperand);
+            }
+            catch (Exception exception)
+            {
+                failure = exception;
+            }
+        }, 384 * 1024);
+        thread.Start();
+        thread.Join();
+        watch.Stop();
+
+        Assert.IsNull(failure, failure?.ToString());
+        Assert.IsLessThan(TimeSpan.FromSeconds(30), watch.Elapsed, "the guard analysis took too long");
+
+        // Section k reads its own label and the k labels before it: k + 1 atoms.
+        for (var index = 0; index < labels - 1; index++)
+            Assert.AreEqual(index + 2 <= 1024, verdicts[index], $"case {index + 1}");
+
+        Assert.IsFalse(verdicts[^1], "default");
+    }
+
+    private static string Source(IEnumerable<Case> cases)
+    {
+        var source = new StringBuilder();
+        source.AppendLine("using System.Collections.Immutable;");
+        source.AppendLine("using System.Linq;");
+        source.AppendLine("[Fprog.FunctionalCore]");
+        source.AppendLine("public static class Generated");
+        source.AppendLine("{");
+        foreach (var @case in cases)
+            source.AppendLine(@case.Code);
+        source.AppendLine("}");
+        return source.ToString();
+    }
+
+    private static string MethodName(Diagnostic diagnostic)
+    {
+        var root = diagnostic.Location.SourceTree!.GetRoot();
+        return root.FindNode(diagnostic.Location.SourceSpan).AncestorsAndSelf().OfType<MethodDeclarationSyntax>()
+            .First().Identifier.Text;
+    }
+
+    private enum Truth
+    {
+        False,
+        Unknown,
+        True
+    }
+
+    private static Truth Not(Truth value)
+    {
+        return value switch
+        {
+            Truth.False => Truth.True,
+            Truth.True => Truth.False,
+            _ => Truth.Unknown
+        };
+    }
+
+    private static Truth Of(bool value)
+    {
+        return value ? Truth.True : Truth.False;
+    }
+
+    /// <summary>
+    ///     A generated method: a condition, the path form that places the use behind it, and the use with its bad
+    ///     states. The variables are the index i and the size n, or the divisor d; j and flag are unknown.
+    /// </summary>
+    private sealed class Case
+    {
+        private readonly Node _condition;
+        private readonly bool _negated;
+        private readonly Func<decimal?, decimal, bool> _bad;
+        private readonly bool _indexed;
+        private readonly bool _understood;
+
+        private Case(Kind kind, string name, string code, Node condition, bool negated, Func<decimal?, decimal, bool> bad,
+            bool indexed, bool understood, decimal largestLiteral)
+        {
+            Kind = kind;
+            Name = name;
+            Code = code;
+            _condition = condition;
+            _negated = negated;
+            _bad = bad;
+            _indexed = indexed;
+            _understood = understood;
+            RepresentativeBound = (int)Math.Ceiling(2 * (2 * largestLiteral) + 2);
+        }
+
+        public Kind Kind { get; }
+        public string Name { get; }
+        public string Code { get; }
+
+        /// <summary>
+        ///     Every threshold of an atom is a literal minus an offset, at most twice the largest literal. The
+        ///     representatives are the values next to each threshold and the pairs whose difference sits next to
+        ///     each offset, so none is farther from zero than this bound.
+        /// </summary>
+        public int RepresentativeBound { get; }
+
+        private bool Division => Kind is Kind.IntDivisor or Kind.LongDivisor or Kind.DecimalDivisor;
+
+        public static Case Create(Random random, Kind kind, string name)
+        {
+            var literals = new Literals(random, kind == Kind.DecimalDivisor);
+            var generator = new Generator(random, literals, kind);
+            switch (kind)
+            {
+                case Kind.IntIndex or Kind.LongIndex:
+                {
+                    var (use, bad, indexed) = PositionUse(random, literals, kind);
+                    var parameters = kind == Kind.IntIndex
+                        ? "ImmutableArray<int> xs, int i, int j, bool flag"
+                        : "int[] xs, long i, long j, bool flag";
+                    return Create(random, generator, kind, name, parameters, use, bad, indexed, true, literals);
+                }
+                default:
+                {
+                    var type = kind switch { Kind.IntDivisor => "int", Kind.LongDivisor => "long", _ => "decimal" };
+                    var offset = random.Next(3) == 0 ? 0 : literals.Positive();
+                    var divisor = offset == 0 ? "d" : $"(d {(random.Next(2) == 0 ? "+" : "-")} {literals.Text(offset)})";
+                    var sign = divisor.Contains('-', StringComparison.Ordinal) ? -1 : 1;
+                    var use = random.Next(2) == 0 ? $"a / {divisor}" : $"a % {divisor}";
+                    var understood = offset == decimal.Truncate(offset) || kind != Kind.DecimalDivisor;
+                    var returns = type == "decimal" ? "decimal" : "long";
+                    return Create(random, generator, kind, name, $"{type} a, {type} d, {type} j, bool flag", use,
+                        (d, _) => d + sign * offset == 0, true, understood, literals, returns);
+                }
+            }
+        }
+
+        // Half of the conditions also carry a range test on the subjects, which may or may not be enough.
+        private static Case Create(Random random, Generator generator, Kind kind, string name, string parameters, string use,
+            Func<decimal?, decimal, bool> bad, bool indexed, bool understood, Literals literals, string returns = "int")
+        {
+            var condition = generator.Condition(3);
+            var shape = random.Next(6);
+            var negated = shape % 2 == 1;
+            if (random.Next(2) == 0)
+            {
+                var range = generator.Range();
+                condition = negated ? new Junction(new Negation(range), condition, false) : new Junction(range, condition, true);
+            }
+
+            var test = condition.Code;
+            var zero = returns == "decimal" ? "0m" : "0";
+            var code = shape switch
+            {
+                0 => $"public static {returns} {name}({parameters}) => ({test}) ? {use} : {zero};",
+                1 => $"public static {returns} {name}({parameters}) => ({test}) ? {zero} : {use};",
+                2 => $"public static {returns} {name}({parameters}) {{ if ({test}) return {use}; return {zero}; }}",
+                3 => $"public static {returns} {name}({parameters}) {{ if ({test}) return {zero}; return {use}; }}",
+                4 => $"public static bool {name}({parameters}) => ({test}) && {use} > 0;",
+                _ => $"public static bool {name}({parameters}) => ({test}) || {use} > 0;"
+            };
+            return new Case(kind, name, code, condition, negated, bad, indexed, understood, literals.Largest);
+        }
+
+        // A use whose index is a constant or a size has no index variable, so i is no subject there.
+        private static (string Use, Func<decimal?, decimal, bool> Bad, bool Indexed) PositionUse(Random random, Literals literals,
+            Kind kind)
+        {
+            var offset = literals.PositiveWhole();
+            var constant = literals.NonNegative();
+            return random.Next(kind == Kind.IntIndex ? 7 : 6) switch
+            {
+                0 => ("xs[i]", static (i, n) => i < 0 || i >= n, true),
+                1 => ($"xs[i + {offset}]", (i, n) => i + offset < 0 || i + offset >= n, true),
+                2 => ($"xs[i - {offset}]", (i, n) => i - offset < 0 || i - offset >= n, true),
+                3 => ($"xs[{constant}]", (_, n) => constant >= n, false),
+                4 => ($"xs[^{offset}]", (_, n) => offset > n, false),
+                5 => ($"xs[xs.Length - {offset}]", (_, n) => n - offset < 0, false),
+                _ => ("xs[^i]", static (i, n) => i < 1 || i > n, true)
+            };
+        }
+
+        /// <summary>A report is expected when the use is not understood, or when a bad state can reach it.</summary>
+        public bool Expected()
+        {
+            return !_understood || BadStateReachable();
+        }
+
+        /// <summary>
+        ///     Searches the box for a bad state that agrees with n &gt;= 0 and that the path does not rule out. Without
+        ///     an index variable, i is unknown.
+        /// </summary>
+        private bool BadStateReachable()
+        {
+            var step = Kind == Kind.DecimalDivisor ? DecimalStep : 1m;
+            var sizes = Division ? 0 : Box;
+            for (var first = _indexed ? -Box : 0m; first <= (_indexed ? Box : 0); first += step)
+            for (var n = 0; n <= sizes; n++)
+            {
+                decimal? subject = _indexed ? first : null;
+                if (!_bad(subject, n))
+                    continue;
+
+                var test = _condition.Evaluate(subject, n);
+                if ((_negated ? Not(test) : test) != Truth.False)
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
+    private sealed class Literals(Random random, bool quarters)
+    {
+        public decimal Largest { get; private set; }
+
+        public decimal Any()
+        {
+            return Track(Scaled(-LiteralLimit, LiteralLimit));
+        }
+
+        public decimal Positive()
+        {
+            var value = Scaled(0, LiteralLimit);
+            return Track(value == 0 ? 1 : value);
+        }
+
+        public int PositiveWhole()
+        {
+            return (int)Track(random.Next(1, LiteralLimit + 1));
+        }
+
+        public int NonNegative()
+        {
+            return (int)Track(random.Next(0, LiteralLimit + 1));
+        }
+
+        /// <summary>The literal as C# text: a decimal literal for decimal cases, in parentheses when negative.</summary>
+        public string Text(decimal value)
+        {
+            var text = quarters
+                ? value.ToString("0.##", CultureInfo.InvariantCulture) + "m"
+                : ((long)value).ToString(CultureInfo.InvariantCulture);
+            return value < 0 ? $"({text})" : text;
+        }
+
+        private decimal Scaled(int low, int high)
+        {
+            return quarters ? random.Next(4 * low, 4 * high + 1) / 4m : random.Next(low, high + 1);
+        }
+
+        private decimal Track(decimal value)
+        {
+            Largest = Math.Max(Largest, Math.Abs(value));
+            return value;
+        }
+    }
+
+    /// <summary>A condition: its C# text and its three-valued value at (i, n), or at d for a division.</summary>
+    private abstract class Node
+    {
+        public abstract string Code { get; }
+
+        public abstract Truth Evaluate(decimal? first, decimal size);
+    }
+
+    private sealed class Atom(string code, Func<decimal?, decimal, Truth> evaluate) : Node
+    {
+        public override string Code { get; } = code;
+
+        public override Truth Evaluate(decimal? first, decimal size)
+        {
+            return evaluate(first, size);
+        }
+    }
+
+    private sealed class Negation(Node operand) : Node
+    {
+        public override string Code => $"!({operand.Code})";
+
+        public override Truth Evaluate(decimal? first, decimal size)
+        {
+            return Not(operand.Evaluate(first, size));
+        }
+    }
+
+    private sealed class Junction(Node left, Node right, bool conjunction) : Node
+    {
+        public override string Code => $"({left.Code}) {(conjunction ? "&&" : "||")} ({right.Code})";
+
+        public override Truth Evaluate(decimal? first, decimal size)
+        {
+            var a = left.Evaluate(first, size);
+            var b = right.Evaluate(first, size);
+            return conjunction
+                ? a == Truth.False || b == Truth.False ? Truth.False : a == Truth.True && b == Truth.True ? Truth.True : Truth.Unknown
+                : a == Truth.True || b == Truth.True ? Truth.True : a == Truth.False && b == Truth.False ? Truth.False : Truth.Unknown;
+        }
+    }
+
+    /// <summary>A term of a comparison: its text and its value, or null for a value the fragment does not know.</summary>
+    private sealed class Term(string code, Func<decimal?, decimal, decimal?> value, bool variable)
+    {
+        public string Code { get; } = code;
+        public Func<decimal?, decimal, decimal?> Value { get; } = value;
+        public bool Variable { get; } = variable;
+    }
+
+    private sealed class Generator(Random random, Literals literals, Kind kind)
+    {
+        private static readonly string[] Operators = ["==", "!=", "<", "<=", ">", ">="];
+
+        private bool Division => kind is Kind.IntDivisor or Kind.LongDivisor or Kind.DecimalDivisor;
+
+        public Node Condition(int depth)
+        {
+            if (depth == 0 || random.Next(3) == 0)
+                return Division ? DivisionAtom() : PositionAtom();
+
+            return random.Next(5) switch
+            {
+                0 => new Negation(Condition(depth - 1)),
+                1 or 2 => new Junction(Condition(depth - 1), Condition(depth - 1), true),
+                _ => new Junction(Condition(depth - 1), Condition(depth - 1), false)
+            };
+        }
+
+        /// <summary>A conjunction of bounds on the index and the size, or a test that excludes some divisors.</summary>
+        public Node Range()
+        {
+            if (Division)
+            {
+                var value = literals.Any();
+                var op = random.Next(3) switch { 0 => "!=", 1 => ">", _ => "<" };
+                return Compared($"d {op} {literals.Text(value)}", op, static (d, _) => d, (_, _) => value);
+            }
+
+            var low = literals.Any();
+            var offset = literals.NonNegative();
+            var size = literals.NonNegative();
+            Node lower = Compared($"i >= {literals.Text(low)}", ">=", static (i, _) => i, (_, _) => low);
+            Node upper = random.Next(3) switch
+            {
+                0 => Compared($"i + {offset} < xs.Length", "<", (i, _) => i + offset, static (_, n) => n),
+                1 => Compared($"i < xs.Length - {offset}", "<", static (i, _) => i, (_, n) => n - offset),
+                _ => Compared($"i <= xs.Length - {offset}", "<=", static (i, _) => i, (_, n) => n - offset)
+            };
+            Node length = Compared($"xs.Length > {size}", ">", static (_, n) => n, (_, _) => size);
+            return random.Next(3) switch
+            {
+                0 => new Junction(lower, upper, true),
+                1 => new Junction(new Junction(lower, upper, true), length, true),
+                _ => new Junction(lower, length, true)
+            };
+        }
+
+        private static Node Compared(string code, string op, Func<decimal?, decimal, decimal?> left, Func<decimal?, decimal, decimal?> right)
+        {
+            return new Atom(code, (x, n) => left(x, n) is { } l && right(x, n) is { } r ? Of(Holds(l, op, r)) : Truth.Unknown);
+        }
+
+        private static bool Holds(decimal left, string op, decimal right)
+        {
+            return op switch
+            {
+                "==" => left == right,
+                "!=" => left != right,
+                "<" => left < right,
+                "<=" => left <= right,
+                ">" => left > right,
+                _ => left >= right
+            };
+        }
+
+        private Node PositionAtom()
+        {
+            var a = literals.NonNegative();
+            var b = literals.NonNegative();
+            var (low, high) = (Math.Min(a, b), Math.Max(a, b));
+            var signed = literals.Any();
+            var other = literals.Any();
+            var immutable = kind == Kind.IntIndex;
+            return random.Next(18) switch
+            {
+                < 6 => Comparison(),
+                6 => immutable ? new Atom("xs.IsEmpty", static (_, n) => Of(n == 0)) : new Atom("xs.Length == 0", static (_, n) => Of(n == 0)),
+                7 => immutable ? new Atom("xs.IsDefaultOrEmpty", static (_, n) => Of(n == 0)) : Comparison(),
+                8 => new Atom("xs.Any()", static (_, n) => Of(n > 0)),
+                9 => ListPattern(),
+                10 => random.Next(2) == 0
+                    ? new Atom($"xs is {{ Length: > {a} }}", (_, n) => Of(n > a))
+                    : new Atom($"xs is {{ Length: {a} }}", (_, n) => Of(n == a)),
+                11 => new Atom($"xs.Length is >= {low} and <= {high}", (_, n) => Of(n >= low && n <= high)),
+                12 => Range("i", signed, other),
+                13 => new Atom(random.Next(2) == 0 ? "flag" : "xs.Length == j", static (_, _) => Truth.Unknown),
+                14 => new Atom(random.Next(2) == 0 ? "j > 0" : "i == j", static (_, _) => Truth.Unknown),
+                15 or 16 when immutable => Unsigned(),
+                _ => new Atom($"i is not {literals.Text(signed)}", (i, _) => i is { } value ? Of(value != signed) : Truth.Unknown)
+            };
+        }
+
+        // (uint)x OP (uint)y over int values: the unsigned value of a negative x is x + 2^32.
+        private Node Unsigned()
+        {
+            Term left, right;
+            do
+            {
+                left = UnsignedTerm();
+                right = UnsignedTerm();
+            } while (!left.Variable && !right.Variable);
+
+            var op = Operators[random.Next(Operators.Length)];
+            return Compared($"{left.Code} {op} {right.Code}", op, left.Value, right.Value);
+        }
+
+        private Term UnsignedTerm()
+        {
+            var offset = literals.PositiveWhole();
+            var constant = literals.NonNegative();
+            return random.Next(6) switch
+            {
+                0 => new Term("(uint)i", static (i, _) => AsUnsigned(i), true),
+                1 => new Term($"(uint)(i + {offset})", (i, _) => AsUnsigned(i + offset), true),
+                2 => new Term($"(uint)(i - {offset})", (i, _) => AsUnsigned(i - offset), true),
+                3 => new Term("(uint)xs.Length", static (_, n) => n, true),
+                4 => new Term($"{constant}u", (_, _) => constant, false),
+                _ => new Term("(uint)j", static (_, _) => null, true)
+            };
+
+            static decimal? AsUnsigned(decimal? value)
+            {
+                return value is { } signed && signed < 0 ? signed + Unsigned32 : value;
+            }
+        }
+
+        private Node DivisionAtom()
+        {
+            var signed = literals.Any();
+            var other = literals.Any();
+            return random.Next(8) switch
+            {
+                < 4 => Comparison(),
+                4 => Range("d", signed, other),
+                5 => new Atom($"d is {literals.Text(signed)}", (d, _) => d is { } value ? Of(value == signed) : Truth.Unknown),
+                6 => new Atom($"d is not {literals.Text(signed)}", (d, _) => d is { } value ? Of(value != signed) : Truth.Unknown),
+                _ => new Atom(random.Next(2) == 0 ? "flag" : "j != 0", static (_, _) => Truth.Unknown)
+            };
+        }
+
+        private Node Range(string variable, decimal first, decimal second)
+        {
+            var (low, high) = (Math.Min(first, second), Math.Max(first, second));
+            return first <= second
+                ? new Atom($"{variable} is >= {literals.Text(low)} and <= {literals.Text(high)}",
+                    (x, _) => x is { } value ? Of(value >= low && value <= high) : Truth.Unknown)
+                : new Atom($"{variable} is < {literals.Text(low)} or > {literals.Text(high)}",
+                    (x, _) => x is { } value ? Of(value < low || value > high) : Truth.Unknown);
+        }
+
+        private Node ListPattern()
+        {
+            var (code, size, open) = random.Next(6) switch
+            {
+                0 => ("[]", 0, false),
+                1 => ("[_]", 1, false),
+                2 => ("[_, _]", 2, false),
+                3 => ("[_, ..]", 1, true),
+                4 => ("[_, _, ..]", 2, true),
+                _ => ("[.., _, _, _]", 3, true)
+            };
+            return random.Next(3) == 0
+                ? new Atom($"xs is not {code}", (_, n) => Of(!(open ? n >= size : n == size)))
+                : new Atom($"xs is {code}", (_, n) => Of(open ? n >= size : n == size));
+        }
+
+        private Node Comparison()
+        {
+            Term left, right;
+            do
+            {
+                left = RandomTerm();
+                right = RandomTerm();
+            } while (!left.Variable && !right.Variable);
+
+            var op = Operators[random.Next(Operators.Length)];
+            return Compared($"{left.Code} {op} {right.Code}", op, left.Value, right.Value);
+        }
+
+        private Term RandomTerm()
+        {
+            var subject = Division ? "d" : "i";
+            var offset = Division ? literals.Positive() : literals.PositiveWhole();
+            var constant = literals.Any();
+            var choice = random.Next(Division ? 5 : 8);
+            return choice switch
+            {
+                0 => new Term(subject, static (x, _) => x, true),
+                1 => new Term($"{subject} + {literals.Text(offset)}", (x, _) => x + offset, true),
+                2 => new Term($"{subject} - {literals.Text(offset)}", (x, _) => x - offset, true),
+                3 => new Term(literals.Text(constant), (_, _) => constant, false),
+                4 => new Term("j", static (_, _) => null, true),
+                5 => new Term("xs.Length", static (_, n) => n, true),
+                6 => new Term($"xs.Length - {offset}", (_, n) => n - offset, true),
+                _ => new Term($"xs.Length + {offset}", (_, n) => n + offset, true)
+            };
+        }
+    }
+}

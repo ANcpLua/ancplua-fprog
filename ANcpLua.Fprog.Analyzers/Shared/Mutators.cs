@@ -34,6 +34,9 @@ internal static class Mutators
         "Set", "SetAll", "And", "Or", "Xor", "Not", "LeftShift", "RightShift", "SetValue",
         "Fill", "Append", "AppendLine", "AppendFormat", "AppendJoin");
 
+    // An enumerator's own position, which Current reads.
+    private static readonly ImmutableHashSet<string> EnumeratorSteps = ImmutableHashSet.Create(StringComparer.Ordinal, "MoveNext", "Reset");
+
     private static readonly ImmutableArray<OperationKind> WriteKinds =
     [
         OperationKind.SimpleAssignment,
@@ -55,7 +58,7 @@ internal static class Mutators
                 return;
 
             var aliases = new LocalAliases(start.OperationBlocks, start.CancellationToken);
-            var roots = new MutationRoots(aliases, owner, start.OwningSymbol, start.CancellationToken);
+            var roots = new MutationRoots(aliases, owner, start.OwningSymbol, start.OperationBlocks, start.CancellationToken);
             start.RegisterOperationAction(operation => Analyze(operation, rule, owner, roots), WriteKinds);
         });
     }
@@ -146,7 +149,7 @@ internal static class Mutators
         };
     }
 
-    private static IEnumerable<IOperation> WrittenValues(IInvocationOperation invocation)
+    public static IEnumerable<IOperation> WrittenValues(IInvocationOperation invocation)
     {
         var method = invocation.TargetMethod;
         if (method.Name is "CopyTo" or "TryCopyTo")
@@ -157,13 +160,47 @@ internal static class Mutators
             yield break;
         }
 
-        if ((IsInstanceWriter(method) || IsCollectionExtensionWriter(method))
+        if ((IsInstanceWriter(method) || IsCollectionExtensionWriter(method) || IsEnumeratorStep(method))
             && CallReceiver(invocation) is { } receiver)
             yield return receiver;
 
         foreach (var argument in invocation.Arguments)
             if (argument.Parameter is { } parameter && IsStaticWriter(method, parameter))
                 yield return argument.Value;
+    }
+
+    /// <summary>True when a call of <paramref name="method" /> writes its receiver or an argument, as in a method group.</summary>
+    public static bool IsMutatingMember(IMethodSymbol method)
+    {
+        method = method.ReducedFrom ?? method;
+        if (method.Name is "CopyTo" or "TryCopyTo" || IsInstanceWriter(method) || IsCollectionExtensionWriter(method)
+            || IsEnumeratorStep(method))
+            return true;
+
+        foreach (var parameter in method.Parameters)
+            if (IsStaticWriter(method, parameter))
+                return true;
+
+        return false;
+    }
+
+    /// <summary>
+    ///     The collection that a new wrapper shares its storage with: the collection of a <c>Collection&lt;T&gt;</c> or of
+    ///     a read-only view in <c>System.Collections.ObjectModel</c>, and the array of an <c>ArraySegment&lt;T&gt;</c>, a
+    ///     span or a memory. Null for any other creation, whose object starts fresh.
+    /// </summary>
+    public static IOperation? WrappedStorage(IObjectCreationOperation creation)
+    {
+        if (creation.Arguments.IsEmpty || creation.Type is not INamedTypeSymbol type)
+            return null;
+
+        var first = creation.Arguments[0];
+        var wraps = IsCollectionsChild(type.ContainingNamespace, "ObjectModel")
+                    && type is { ContainingType: null, Name: "Collection" or "ReadOnlyCollection" or "ReadOnlyDictionary" or "ReadOnlySet"
+                        or "ReadOnlyObservableCollection" }
+                    || (IsView(type) || IsSystemType(type, "ArraySegment", 1))
+                    && first.Parameter is { RefKind: RefKind.None, Type: IArrayTypeSymbol };
+        return wraps ? first.Value : null;
     }
 
     private static IOperation? CopyDestination(IInvocationOperation invocation)
@@ -195,6 +232,28 @@ internal static class Mutators
                && InstanceWriters.Contains(method.Name)
                && (method.Name != "Reverse" || method.ReturnsVoid)
                && IsMutableReceiver(method.ContainingType);
+    }
+
+    // MoveNext and Reset of a System enumerator: a type that implements IEnumerator, or a nested Enumerator type.
+    private static bool IsEnumeratorStep(IMethodSymbol method)
+    {
+        if (method.IsStatic || !EnumeratorSteps.Contains(method.Name) || !SystemTypes.IsDeclaredInSystem(method.ContainingType))
+            return false;
+
+        var type = method.ContainingType;
+        if (type is { Name: "Enumerator", ContainingType: not null } || IsNonGenericEnumerator(type))
+            return true;
+
+        foreach (var implemented in type.AllInterfaces)
+            if (IsNonGenericEnumerator(implemented))
+                return true;
+
+        return false;
+
+        static bool IsNonGenericEnumerator(INamedTypeSymbol candidate)
+        {
+            return candidate is { Name: "IEnumerator", Arity: 0, ContainingType: null } && IsCollectionsNamespace(candidate.ContainingNamespace);
+        }
     }
 
     private static bool IsCollectionExtensionWriter(IMethodSymbol method)
@@ -230,6 +289,14 @@ internal static class Mutators
                 "SetByte" => parameter.Name == "array",
                 _ => false
             };
+
+        if (type is
+            {
+                Name: "CollectionsMarshal", ContainingType: null,
+                ContainingNamespace: { Name: "InteropServices", ContainingNamespace: { Name: "Runtime" } runtime }
+            }
+            && SystemTypes.IsSystemNamespace(runtime.ContainingNamespace))
+            return method.Name == "SetCount" && parameter.Name == "list";
 
         return IsSystemType(type, "MemoryExtensions")
                && method.Name is "Sort" or "Reverse" or "Fill" or "Clear" or "Replace" or "ReplaceAny" or "ReplaceAnyExcept"

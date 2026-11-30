@@ -19,7 +19,7 @@ Generated from `python3 demo/count.py --json`.
 | Project | Errors | Warnings | Infos |
 | --- | --- | --- | --- |
 | HappyPath | 0 | 0 | 0 |
-| UnhappyPath | 0 | 155 | 0 |
+| UnhappyPath | 0 | 164 | 0 |
 | KnownGaps | 0 | 0 | 0 |
 
 | UnhappyPath file | Warnings | IDs |
@@ -31,6 +31,7 @@ Generated from `python3 demo/count.py --json`.
 | `Fp0103_OutputParameter.cs` | 1 | FP0103 x1 |
 | `Fp0104_AliasOfParameter.cs` | 8 | FP0104 x4, FP0201 x3, FP0601 x1 |
 | `Fp0104_ConditionalReceiver.cs` | 4 | FP0104 x3, FP0201 x1 |
+| `Fp0104_ConstructorKeepsParameter.cs` | 2 | FP0104 x2 |
 | `Fp0104_ConvertedBranches.cs` | 1 | FP0104 x1 |
 | `Fp0104_ElementHandedOutByCall.cs` | 2 | FP0104 x2 |
 | `Fp0104_MutatingCallOnParameter.cs` | 3 | FP0104 x3 |
@@ -42,6 +43,7 @@ Generated from `python3 demo/count.py --json`.
 | `Fp0105_FieldBehindAlias.cs` | 3 | FP0105 x2, FP0202 x1 |
 | `Fp0105_NamedTupleSlot.cs` | 1 | FP0105 x1 |
 | `Fp0105_StateHeldInAField.cs` | 3 | FP0105 x3 |
+| `Fp0105_StructReplacesItself.cs` | 1 | FP0105 x1 |
 | `Fp0106_FormattingByCulture.cs` | 2 | FP0106 x2 |
 | `Fp0106_QueryOrdersText.cs` | 2 | FP0106 x2 |
 | `Fp0106_SortingStringsByCulture.cs` | 1 | FP0106 x1 |
@@ -53,11 +55,13 @@ Generated from `python3 demo/count.py --json`.
 | `Fp0203_BuilderInRecord.cs` | 5 | FP0203 x5 |
 | `Fp0301_DoesNotReturn.cs` | 2 | FP0301 x2 |
 | `Fp0301_ThrowHelper.cs` | 4 | FP0301 x4 |
+| `Fp0302_ChangeBetweenTestAndUse.cs` | 1 | FP0302 x1 |
 | `Fp0302_DictionaryIndexer.cs` | 5 | FP0302 x5 |
 | `Fp0302_Division.cs` | 2 | FP0302 x2 |
 | `Fp0302_Downcast.cs` | 1 | FP0302 x1 |
 | `Fp0302_ElementByPosition.cs` | 1 | FP0302 x1 |
 | `Fp0302_EmptySequence.cs` | 2 | FP0302 x2 |
+| `Fp0302_GuardThatProvesNothing.cs` | 5 | FP0302 x5 |
 | `Fp0302_MethodGroup.cs` | 3 | FP0302 x3 |
 | `Fp0302_ParseExactAndConvert.cs` | 2 | FP0302 x2 |
 | `Fp0302_ScalarConvertOverloads.cs` | 2 | FP0302 x2 |

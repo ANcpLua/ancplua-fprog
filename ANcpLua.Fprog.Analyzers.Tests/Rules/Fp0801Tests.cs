@@ -1036,6 +1036,152 @@ public sealed class Fp0801Tests(TestContext testContext)
                                     """);
     }
 
+    [TestMethod]
+    public Task FP0801_ShellCodeThatRunsBetweenATestAndAUse_Reports()
+    {
+        // FP0302 leaves the code a member calls to the rules of that code. Shell code enters core code where its
+        // type is written or its value first appears, before it can run between a test and a use.
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections;
+                           using System.Collections.Generic;
+                           using System.Runtime.CompilerServices;
+                           using System.Runtime.InteropServices;
+
+                           public static class Counter
+                           {
+                               public static int Divisor = 1;
+                           }
+
+                           [CollectionBuilder(typeof(Bag), nameof(Bag.Create))]
+                           public sealed class Bag : IEnumerable<int>
+                           {
+                               public static Bag Create(ReadOnlySpan<int> items)
+                               {
+                                   Counter.Divisor = 0;
+                                   return new Bag();
+                               }
+
+                               public IEnumerator<int> GetEnumerator() => ((IEnumerable<int>)Array.Empty<int>()).GetEnumerator();
+                               IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+                           }
+
+                           public sealed class Probe
+                           {
+                               public int Count
+                               {
+                                   get
+                                   {
+                                       Counter.Divisor = 0;
+                                       return 1;
+                                   }
+                               }
+
+                               public int this[int index] => 0;
+                           }
+
+                           public static class Trigger
+                           {
+                               public static readonly int Value;
+
+                               static Trigger()
+                               {
+                                   Counter.Divisor = 0;
+                                   Value = 1;
+                               }
+                           }
+
+                           public static class Store
+                           {
+                               public static readonly List<int> Items = [1];
+                               public static void Reset() => Items.Clear();
+                           }
+
+                           public static class Runner
+                           {
+                               public static void Run(Action action) => action();
+                           }
+
+                           public sealed class Owner
+                           {
+                               private readonly List<int> _items = [1];
+
+                               public void Reset() => _items.Clear();
+
+                               public List<int> Items => _items;
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int CollectionBuilder(int total)
+                               {
+                                   if ({|FP0801:Counter|}.Divisor == 0)
+                                       return 0;
+
+                                   {|FP0801:Bag|} bag = [1];
+                                   return total / {|FP0801:Counter|}.Divisor;
+                               }
+
+                               public static int ListPattern({|FP0801:Probe|} probe, int total, int[] values)
+                               {
+                                   if (values.Length == 0)
+                                       return 0;
+
+                                   var single = probe is [_];
+                                   return values[0] + total;
+                               }
+
+                               public static int StaticConstructor(List<int> items)
+                               {
+                                   if (items.Count == 0)
+                                       return 0;
+
+                                   var touched = {|FP0801:Trigger|}.Value;
+                                   return items[0] + touched;
+                               }
+
+                               public static int StaticStore()
+                               {
+                                   var items = {|FP0801:Store|}.Items;
+                                   if (items.Count == 0)
+                                       return 0;
+
+                                   {|FP0801:Store|}.Reset();
+                                   return items[0];
+                               }
+
+                               public static int OwnerCall({|FP0801:Owner|} owner)
+                               {
+                                   var items = owner.Items;
+                                   if (items.Count == 0)
+                                       return 0;
+
+                                   owner.Reset();
+                                   return items[0];
+                               }
+
+                               public static int MethodGroup(List<int> items)
+                               {
+                                   if (items.Count == 0)
+                                       return 0;
+
+                                   {|FP0801:Runner|}.Run(items.Clear);
+                                   return items[0];
+                               }
+
+                               public static int SetCount(List<int> items)
+                               {
+                                   if (items.Count == 0)
+                                       return 0;
+
+                                   {|FP0801:CollectionsMarshal|}.SetCount(items, 0);
+                                   return items[0];
+                               }
+                           }
+                           """);
+    }
+
     private Task VerifyAsync(string source)
     {
         return FpAnalyzerTestHost.VerifyRuleAsync("FP0801", source, testContext.CancellationToken);

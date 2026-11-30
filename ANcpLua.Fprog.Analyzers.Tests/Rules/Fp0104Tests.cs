@@ -2742,6 +2742,160 @@ public sealed class Fp0104Tests(TestContext testContext)
                            """);
     }
 
+    [TestMethod]
+    public Task FP0104_ConstructorWritesThroughOwnFieldHoldingParameter_Reports()
+    {
+        // During construction an own field holds what the constructor stored there; a parameter's storage is the
+        // caller's.
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Clearer
+                           {
+                               private readonly List<int> _items;
+
+                               public Clearer(List<int> items)
+                               {
+                                   _items = items;
+                                   _items.{|FP0104:Clear|}();
+                               }
+
+                               public Clearer(List<int> first, List<int> second) : this(first)
+                               {
+                                   Others = second;
+                                   Others.{|FP0104:Add|}(1);
+                               }
+
+                               public List<int> Others { get; } = [];
+
+                               public int Size => _items.Count;
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Primary(List<int> items)
+                           {
+                               private readonly List<int> _items = items;
+
+                               public Primary(List<int> items, int first) : this(items) => _items.{|FP0104:Add|}(first);
+
+                               public int Size => _items.Count;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0104_ConstructorWritesThroughOwnFieldItCreated_NoReport()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+                           using System.Linq;
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Filler
+                           {
+                               private readonly List<int> _created = [];
+                               private readonly List<int> _copied;
+                               private readonly Dictionary<string, int> _lengths;
+
+                               public Filler(List<int> items, IEnumerable<string> keys)
+                               {
+                                   _copied = items.ToList();
+                                   _lengths = new Dictionary<string, int>();
+                                   _created.Add(items.Count);
+                                   _copied.Clear();
+                                   foreach (var key in keys)
+                                       _lengths[key] = key.Length;
+                               }
+
+                               public int Size => _created.Count + _copied.Count + _lengths.Count;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0104_WriteThroughWrapperOfParameter_Reports()
+    {
+        // Collection<T> and a span made from an array share the storage they receive.
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Collections.ObjectModel;
+
+                           [Fprog.FunctionalCore]
+                           public static class Wrappers
+                           {
+                               public static int Cleared(IList<int> items)
+                               {
+                                   var view = new Collection<int>(items);
+                                   view.{|FP0104:Clear|}();
+                                   return 0;
+                               }
+
+                               public static int Filled(int[] values)
+                               {
+                                   var span = new Span<int>(values);
+                                   span.{|FP0104:Fill|}(0);
+                                   return 0;
+                               }
+
+                               public static int Segment(int[] values)
+                               {
+                                   var segment = new ArraySegment<int>(values, 0, 1);
+                                   {|FP0104:segment[0]|} = 0;
+                                   return segment.Count;
+                               }
+
+                               public static int OwnSegment(int length)
+                               {
+                                   var segment = new ArraySegment<int>(new int[length]);
+                                   segment[0] = 1;
+                                   return segment.Count;
+                               }
+
+                               public static int Copied(List<int> items)
+                               {
+                                   var copy = new List<int>(items);
+                                   copy.Clear();
+                                   return copy.Count;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0104_EnumeratorAndSetCountOnParameter_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+                           using System.Runtime.InteropServices;
+
+                           [Fprog.FunctionalCore]
+                           public static class Cursors
+                           {
+                               public static bool Advanced(IEnumerator<int> cursor) => cursor.{|FP0104:MoveNext|}();
+
+                               public static int Rewound(IEnumerator<int> cursor)
+                               {
+                                   cursor.{|FP0104:Reset|}();
+                                   return cursor.Current;
+                               }
+
+                               public static int Truncated(List<int> items)
+                               {
+                                   CollectionsMarshal.{|FP0104:SetCount|}(items, 0);
+                                   return items.Count;
+                               }
+
+                               public static int OwnEnumerator(List<int> items)
+                               {
+                                   var cursor = items.GetEnumerator();
+                                   return cursor.MoveNext() ? cursor.Current : 0;
+                               }
+                           }
+                           """);
+    }
+
     private Task VerifyAsync(string source)
     {
         return FpAnalyzerTestHost.VerifyRuleAsync("FP0104", source + Types, testContext.CancellationToken);

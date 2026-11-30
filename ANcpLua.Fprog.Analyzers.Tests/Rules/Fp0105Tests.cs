@@ -960,6 +960,188 @@ public sealed class Fp0105Tests(TestContext testContext)
                            """);
     }
 
+    [TestMethod]
+    public Task FP0105_ConstructorWritesThroughFieldHoldingOtherState_Reports()
+    {
+        // During construction an own field holds what the construction stored there. Storage read from another
+        // field or a static member was there before the construction.
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public static class Store
+                           {
+                               public static readonly List<int> Items = [1];
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public static class Trigger
+                           {
+                               private static readonly List<int> Alias = Store.Items;
+                               public static readonly int Value;
+
+                               static Trigger()
+                               {
+                                   Alias.{|FP0105:Clear|}();
+                                   Value = 1;
+                               }
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Borrower
+                           {
+                               private readonly List<int> _shared;
+
+                               public Borrower()
+                               {
+                                   _shared = Store.Items;
+                                   _shared.{|FP0105:Add|}(1);
+                               }
+
+                               public int Size => _shared.Count;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0105_ThisReplacedOutsideConstructor_Reports()
+    {
+        return VerifyAsync("""
+                           public static class Resetter
+                           {
+                               public static void Reset(ref Split value) => value = default;
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public struct Split
+                           {
+                               private readonly int _divisor;
+
+                               public Split(int divisor) => _divisor = divisor;
+
+                               public int Divisor => _divisor;
+
+                               private int Reset()
+                               {
+                                   {|FP0105:this|} = default;
+                                   return 0;
+                               }
+
+                               public int HandOver()
+                               {
+                                   Resetter.Reset(ref {|FP0105:this|});
+                                   return _divisor;
+                               }
+
+                               public int Replace(Split other)
+                               {
+                                   {|FP0105:this|} = other;
+                                   return Reset();
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0105_ThisAssignedInStructConstructor_NoReport()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public struct Split
+                           {
+                               private readonly int _divisor;
+
+                               public Split(int divisor)
+                               {
+                                   this = default;
+                                   _divisor = divisor;
+                               }
+
+                               public Split(Split other) => this = other;
+
+                               public int Divisor => _divisor;
+
+                               public Split With(int divisor) => new(divisor);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0105_ChangesThatCalledCoreCodeMakes_Reports()
+    {
+        // FP0302 leaves the code a member calls to the rules of that code; these are the changes it relies on.
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Store
+                           {
+                               private readonly List<int> _values = [1];
+
+                               private int Drained
+                               {
+                                   get
+                                   {
+                                       _values.{|FP0105:Clear|}();
+                                       return 0;
+                                   }
+                               }
+
+                               public int Getter() => _values.Count > 0 ? _values[0] + Drained : 0;
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public static class StaticStore
+                           {
+                               public static readonly List<int> Items = [1];
+
+                               public static int Reset()
+                               {
+                                   Items.{|FP0105:Clear|}();
+                                   return 0;
+                               }
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Owner
+                           {
+                               private readonly List<int> _items = [1];
+
+                               public List<int> Items => _items;
+
+                               public int Reset()
+                               {
+                                   _items.{|FP0105:Clear|}();
+                                   return 0;
+                               }
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public static class Callers
+                           {
+                               public static int FromStaticStore()
+                               {
+                                   var items = StaticStore.Items;
+                                   if (items.Count == 0)
+                                       return 0;
+
+                                   var reset = StaticStore.Reset();
+                                   return items[0] + reset;
+                               }
+
+                               public static int FromOwner(Owner owner)
+                               {
+                                   var items = owner.Items;
+                                   if (items.Count == 0)
+                                       return 0;
+
+                                   var reset = owner.Reset();
+                                   return items[0] + reset;
+                               }
+                           }
+                           """);
+    }
+
     private Task VerifyAsync(string source)
     {
         return FpAnalyzerTestHost.VerifyRuleAsync("FP0105", source + Types, testContext.CancellationToken);

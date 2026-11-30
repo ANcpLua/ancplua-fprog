@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -1904,7 +1905,7 @@ public sealed class Fp0302Tests(TestContext testContext)
                            {
                                public static int Select(int[] values, int index, int divisor)
                                {
-                                   if ((uint)index >= (uint)values.Length)
+                                   if (index < 0 || index >= values.Length)
                                        return 0;
 
                                    {
@@ -2020,11 +2021,11 @@ public sealed class Fp0302Tests(TestContext testContext)
                            [Fprog.FunctionalCore]
                            public static class Reads
                            {
-                               public static int Last(int[] values, int fromEnd, int length)
-                                   => 0 < fromEnd && fromEnd <= length ? values[^fromEnd] : 0;
+                               public static int Last(int[] values, int fromEnd)
+                                   => 0 < fromEnd && fromEnd <= values.Length ? values[^fromEnd] : 0;
 
-                               public static int[] Slice(int[] values, int start, int length)
-                                   => 0 <= start && start <= length ? values[start..] : [];
+                               public static int[] Slice(int[] values, int start)
+                                   => 0 <= start && start <= values.Length ? values[start..] : [];
 
                                public static int Shared(int choice, int[] values)
                                {
@@ -2058,6 +2059,2640 @@ public sealed class Fp0302Tests(TestContext testContext)
                                        default:
                                            return 0;
                                    }
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_DivisionOnTheBranchWhereTheDivisorIsZero_Reports()
+    {
+        // A1
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int Share(int amount, int parts) => parts == 0 ? amount {|FP0302:/|} parts : 0;
+
+                               public static int Rest(int amount, int parts) => parts != 0 ? 0 : amount {|FP0302:%|} parts;
+
+                               public static int Below(int amount, int parts) => parts < 1 ? amount {|FP0302:/|} parts : 0;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_EarlierIfWhoseBodyFallsThrough_Reports()
+    {
+        // A2
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int Empty(int amount, int parts)
+                               {
+                                   if (parts > 100) { }
+                                   return amount {|FP0302:/|} parts;
+                               }
+
+                               public static int Sometimes(int amount, int parts)
+                               {
+                                   if (parts == 0)
+                                   {
+                                       if (amount > 0)
+                                           return 0;
+                                   }
+
+                                   return amount {|FP0302:/|} parts;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ReadOnTheOutOfRangeBranch_Reports()
+    {
+        // A3
+        return VerifyAsync("""
+                           using System.Collections.Immutable;
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int Beyond(ImmutableArray<int> values, int index)
+                                   => index >= values.Length ? {|FP0302:values[index]|} : 0;
+
+                               public static int Negative(int[] values, int index) => index < 0 ? {|FP0302:values[index]|} : 0;
+
+                               public static int UpperOnly(int[] values, int index)
+                                   => index < values.Length ? {|FP0302:values[index]|} : 0;
+
+                               public static int OneTooFar(int[] values, int index)
+                                   => index >= 0 && index <= values.Length ? {|FP0302:values[index]|} : 0;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ElementReadOnTheEmptyBranch_Reports()
+    {
+        // A4
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int First(ImmutableArray<int> values) => values.IsEmpty ? {|FP0302:values[0]|} : 0;
+
+                               public static int Last(int[] values) => values.Length == 0 ? {|FP0302:values[^1]|} : 0;
+
+                               public static int Second(List<int> values) => values.Count > 0 ? {|FP0302:values[1]|} : 0;
+
+                               public static int Pattern(int[] values) => values is [] ? {|FP0302:values[0]|} : 0;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_TestOnAnotherSubject_Reports()
+    {
+        // A5
+        return VerifyAsync("""
+                           using System.Collections.Immutable;
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int OtherIndex(ImmutableArray<int> values, int checkedIndex, int usedIndex)
+                                   => checkedIndex >= 0 && checkedIndex < values.Length ? {|FP0302:values[usedIndex]|} : 0;
+
+                               public static int OtherCollection(int[] values, int[] others, int index)
+                                   => index >= 0 && index < others.Length ? {|FP0302:values[index]|} : 0;
+
+                               public static int OtherDivisor(int amount, int parts, int count)
+                                   => count != 0 ? amount {|FP0302:/|} parts : 0;
+
+                               public static int OtherNullable(int? first, int? second) => first.HasValue ? second.{|FP0302:Value|} : 0;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_LiteralsConstantsAndShiftedTerms_NoReport()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               private const int Margin = 2;
+
+                               public static int Constant(int[] values) => values.Length > Margin ? values[Margin] : 0;
+
+                               public static int Neighbours(int[] values, int index)
+                                   => index >= 1 && index + 1 < values.Length ? values[index - 1] + values[index + 1] : 0;
+
+                               public static int Last(int[] values) => values.Length - 1 >= 0 ? values[values.Length - 1] : 0;
+
+                               public static int Shifted(int amount, int parts) => parts - 1 != -1 ? amount / parts : 0;
+
+                               public static int Before(int[] values, int index) => 2 - index > 0 && index >= 0 && values.Length > 2 ? values[index] : 0;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_EveryComparisonOperator_NoReport()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int Equal(int amount, int parts) => parts == 0 ? 0 : amount / parts;
+
+                               public static int NotEqual(int amount, int parts) => parts != 0 ? amount / parts : 0;
+
+                               public static int Less(int amount, int parts) => parts < 0 ? amount / parts : 0;
+
+                               public static int LessOrEqual(int amount, int parts) => parts <= -1 ? amount / parts : 0;
+
+                               public static int Greater(int amount, int parts) => parts > 0 ? amount / parts : 0;
+
+                               public static int GreaterOrEqual(int amount, int parts) => parts >= 1 ? amount / parts : 0;
+
+                               public static int Reversed(int[] values, int index) => 0 <= index && values.Length > index ? values[index] : 0;
+
+                               public static long Widened(long amount, int parts) => parts > 0 ? amount / parts : 0;
+
+                               public static decimal Money(decimal amount, decimal parts) => parts > 0.5m ? amount / parts : 0m;
+
+                               public static System.Numerics.BigInteger Big(System.Numerics.BigInteger amount, System.Numerics.BigInteger parts)
+                                   => parts != 0 ? amount / parts : 0;
+
+                               public static System.Int128 Wide(System.Int128 amount, System.Int128 parts) => parts > 0 ? amount % parts : 0;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_SizeAsLengthCountIsEmptyIsDefaultOrEmptyAndAny_NoReport()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+                           using System.Linq;
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int Length(int[] values) => values.Length > 0 ? values[0] : 0;
+
+                               public static int Count(List<int> values) => values.Count >= 2 ? values[1] : 0;
+
+                               public static int ReadOnlyCount(IReadOnlyList<int> values) => values.Count != 0 ? values[0] : 0;
+
+                               public static int Empty(ImmutableArray<int> values) => values.IsEmpty ? 0 : values[0];
+
+                               public static int SpanEmpty(ReadOnlySpan<int> values) => !values.IsEmpty ? values[0] : 0;
+
+                               public static int DefaultOrEmpty(ImmutableArray<int> values) => values.IsDefaultOrEmpty ? 0 : values[^1];
+
+                               public static int Any(int[] values) => values.Any() ? values[0] : 0;
+
+                               public static int AnyImmutable(ImmutableArray<int> values) => values.Any() ? values[0] : 0;
+
+                               public static char Text(string text) => text.Length > 0 ? text[0] : ' ';
+
+                               public static int Conditional(int[]? values) => values?.Length > 0 ? values[0] : 0;
+
+                               public static int Compared(ImmutableArray<int> values) => values.IsEmpty == false ? values[0] : 0;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ListPatternsAsLengthTests_NoReport()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int Empty(int[] values) => values is [] ? 0 : values[0];
+
+                               public static int Pair(int[] values) => values is [_, _] ? values[1] : 0;
+
+                               public static int AtLeastTwo(int[] values) => values is [_, _, ..] ? values[1] + values[^2] : 0;
+
+                               public static int Ends(int[] values) => values is [.., _] ? values[^1] : 0;
+
+                               public static int Bound(ImmutableArray<int> values) => values is [var first, ..] ? first + values[0] : 0;
+
+                               public static int NotEmpty(List<int> values) => values is not [] ? values[0] : 0;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_PatternsOnTheSubject_NoReport()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int Constant(int amount, int parts) => parts is 0 ? 0 : amount / parts;
+
+                               public static int Relational(int[] values, int index)
+                                   => index is >= 0 and < 3 && values.Length > 3 ? values[index] : 0;
+
+                               public static int Either(int amount, int parts) => parts is < 0 or > 0 ? amount / parts : 0;
+
+                               public static int Negated(int amount, int parts) => parts is not 0 ? amount / parts : 0;
+
+                               public static int Property(int[] values) => values is { Length: > 1 } ? values[1] : 0;
+
+                               public static int Count(System.Collections.Generic.List<int> values) => values is { Count: not 0 } ? values[0] : 0;
+
+                               public static int Filled(System.Collections.Immutable.ImmutableArray<int> values)
+                                   => values is { IsDefaultOrEmpty: false } ? values[0] : 0;
+
+                               public static int Blank(System.Collections.Immutable.ImmutableArray<int> values)
+                                   => values is { IsEmpty: true } ? 0 : values[0];
+
+                               public static int OnSize(int[] values) => values.Length is not 0 ? values[0] : 0;
+
+                               public static int Type(int? number) => number is int ? number.Value : 0;
+
+                               public static int Declaration(int? number) => number is int value ? number.Value + value : 0;
+
+                               public static int NotNull(int? number) => number is not null ? number.Value : 0;
+
+                               public static int Empty(int? number) => number is { } ? number.Value : 0;
+
+                               public static int Null(int? number) => number is null ? 0 : number.Value;
+
+                               public static int Range(int? number) => number is > 0 ? number.Value : 0;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_NullTestsHasValueAndLiftedComparisons_NoReport()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int Missing(int? number) => !number.HasValue ? 0 : number.Value;
+
+                               public static int Unequal(int? number) => number != null && number.Value > 0 ? number.Value : 0;
+
+                               public static int Lifted(int? number) => number > 0 ? number.Value : 0;
+
+                               public static int Matches(int? number) => number == 3 ? number.Value : 0;
+
+                               public static int Lifted(int amount, int? parts) => parts.HasValue && parts != 0 ? amount / parts.Value : 0;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_NotAndOrWithUnknownOperands_NoReport()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int Not(int amount, int parts) => !(parts == 0) ? amount / parts : 0;
+
+                               public static int And(int[] values, int index) => index >= 0 && index < values.Length ? values[index] : 0;
+
+                               public static int Or(int[] values, int index) => index < 0 || index >= values.Length ? 0 : values[index];
+
+                               public static int Nested(int[] values, int index, bool flag)
+                                   => (flag || index > 0) && index < values.Length && !(index < 0) ? values[index] : 0;
+
+                               public static int UnknownAnd(int amount, int parts, bool flag) => flag && parts != 0 ? amount / parts : 0;
+
+                               public static int UnknownOr(int amount, int parts, bool flag) => parts == 0 || flag ? 0 : amount / parts;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_SwitchArmsAndSectionsOverTheSubject_NoReport()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int Expression(int amount, int parts) => parts switch { 0 => 0, _ => amount / parts };
+
+                               public static int OnSize(int[] values) => values.Length switch { 0 => 0, 1 => values[0], _ => values[0] + values[1] };
+
+                               public static int Guarded(int[] values, int index)
+                                   => index switch { < 0 => 0, _ when index >= values.Length => 0, _ => values[index] };
+
+                               public static int Statement(int amount, int parts)
+                               {
+                                   switch (parts)
+                                   {
+                                       case 0:
+                                           return 0;
+                                       default:
+                                           return amount / parts;
+                                   }
+                               }
+
+                               public static int DefaultFirst(int amount, int parts)
+                               {
+                                   switch (parts)
+                                   {
+                                       default:
+                                           return amount / parts;
+                                       case 0:
+                                           return 0;
+                                   }
+                               }
+
+                               public static int Sections(int[] values)
+                               {
+                                   switch (values.Length)
+                                   {
+                                       case 0:
+                                           return 0;
+                                       case > 2:
+                                           return values[2];
+                                       case 1 or 2:
+                                           return values[0];
+                                       default:
+                                           return 0;
+                                   }
+                               }
+
+                               public static int PrecedingIfInSection(int choice, int amount, int parts)
+                               {
+                                   switch (choice)
+                                   {
+                                       case 0:
+                                           if (parts == 0)
+                                               return 0;
+
+                                           return amount / parts;
+                                       default:
+                                           return 0;
+                                   }
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_EarlierIfThatLeavesOnEitherBranch_NoReport()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int Else(int amount, int parts)
+                               {
+                                   if (parts != 0) { }
+                                   else return 0;
+
+                                   return amount / parts;
+                               }
+
+                               public static int Thrown(int[] values, int index)
+                               {
+                                   if (index < 0 || index >= values.Length)
+                                       throw new System.ArgumentOutOfRangeException(nameof(index));
+
+                                   return values[index];
+                               }
+
+                               public static int Skipped(int[] values, int[] indices)
+                               {
+                                   var sum = 0;
+                                   foreach (var index in indices)
+                                   {
+                                       if (index < 0)
+                                           continue;
+
+                                       if (index >= values.Length)
+                                           break;
+
+                                       sum += values[index];
+                                   }
+
+                                   return sum;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_KnownFacts_NoReport()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Immutable;
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int SizeIsNotNegative(int[] values) => values.Length != 0 ? values[0] : 0;
+
+                               public static int Unsigned(int[] values, uint index) => index < values.Length ? values[index] : 0;
+
+                               public static int Byte(int[] values, byte index) => index < values.Length ? values[index] : 0;
+
+                               public static int Ascending(int[] values)
+                               {
+                                   var sum = 0;
+                                   for (var index = 0; index < values.Length; index++)
+                                       sum += values[index];
+                                   return sum;
+                               }
+
+                               public static int Stride(int[] values)
+                               {
+                                   var sum = 0;
+                                   for (var index = 1; index < values.Length; index += 2)
+                                       sum += values[index - 1];
+                                   return sum;
+                               }
+
+                               public static int Descending(int[] values)
+                               {
+                                   var sum = 0;
+                                   for (var index = values.Length - 1; index >= 0; index--)
+                                       sum += values[index];
+                                   return sum;
+                               }
+
+                               public static int DescendingStride(ImmutableArray<int> values)
+                               {
+                                   var sum = 0;
+                                   for (var index = values.Length - 2; index >= 0; index -= 2)
+                                       sum += values[index + 1];
+                                   return sum;
+                               }
+
+                               public static int ConstantIndex(int[] values)
+                               {
+                                   const int last = 3;
+                                   return values.Length > last ? values[last] : 0;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_LoopVariableWithoutTheKnownForm_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int FromParameter(int[] values, int start)
+                               {
+                                   var sum = 0;
+                                   for (var index = start; index < values.Length; index++)
+                                       sum += {|FP0302:values[index]|};
+                                   return sum;
+                               }
+
+                               public static int WrongDirection(int[] values)
+                               {
+                                   var sum = 0;
+                                   for (var index = 0; index < values.Length; index--)
+                                       sum += {|FP0302:values[index]|};
+                                   return sum;
+                               }
+
+                               public static int OtherWrite(int[] values)
+                               {
+                                   var sum = 0;
+                                   for (var index = 0; index < values.Length; index++)
+                                   {
+                                       sum += {|FP0302:values[index]|};
+                                       index = sum;
+                                   }
+
+                                   return sum;
+                               }
+
+                               public static int FromLength(int[] values)
+                               {
+                                   var sum = 0;
+                                   for (var index = values.Length; index >= 0; index--)
+                                       sum += {|FP0302:values[index]|};
+                                   return sum;
+                               }
+
+                               public static int Shrinking(List<int> values)
+                               {
+                                   var sum = 0;
+                                   for (var index = values.Count - 1; index >= 0; index--)
+                                   {
+                                       sum += {|FP0302:values[index]|};
+                                       values.RemoveAt(0);
+                                   }
+
+                                   return sum;
+                               }
+
+                               public static int DoWhile(int[] values)
+                               {
+                                   var sum = 0;
+                                   var index = 0;
+                                   do
+                                   {
+                                       sum += {|FP0302:values[index]|};
+                                       index++;
+                                   } while (index < values.Length);
+
+                                   return sum;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_SubjectChangedBetweenTestAndUse_Reports()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int Assigned(int amount, int parts)
+                               {
+                                   if (parts == 0)
+                                       return 0;
+
+                                   parts = parts - 1;
+                                   return amount {|FP0302:/|} parts;
+                               }
+
+                               public static int Incremented(int[] values, int index)
+                               {
+                                   if (index < 0 || index >= values.Length)
+                                       return 0;
+
+                                   index++;
+                                   return {|FP0302:values[index]|};
+                               }
+
+                               public static int Reassigned(int[] values, int[] others)
+                               {
+                                   if (values.Length == 0)
+                                       return 0;
+
+                                   values = others;
+                                   return {|FP0302:values[0]|};
+                               }
+
+                               public static int Cleared(List<int> values)
+                               {
+                                   if (values.Count == 0)
+                                       return 0;
+
+                                   values.Clear();
+                                   return {|FP0302:values[0]|};
+                               }
+
+                               public static int ClearedThroughAlias(List<int> values)
+                               {
+                                   var alias = values;
+                                   if (values.Count == 0)
+                                       return 0;
+
+                                   alias.Clear();
+                                   return {|FP0302:values[0]|};
+                               }
+
+                               public static int ClearedByCall(List<int> values)
+                               {
+                                   if (values.Count == 0)
+                                       return 0;
+
+                                   var cleared = Empty(values);
+                                   return {|FP0302:values[cleared]|};
+                               }
+
+                               public static int InLoop(int[] values, int index)
+                               {
+                                   var sum = 0;
+                                   if (index < 0 || index >= values.Length)
+                                       return 0;
+
+                                   while (sum < 10)
+                                   {
+                                       sum += {|FP0302:values[index]|};
+                                       index++;
+                                   }
+
+                                   return sum;
+                               }
+
+                               public static int Captured(int amount, int parts)
+                               {
+                                   Func<int> next = () => parts++;
+                                   if (parts == 0)
+                                       return 0;
+
+                                   return next() + amount {|FP0302:/|} parts;
+                               }
+
+                               public static int OutArgument(int amount, int parts)
+                               {
+                                   if (parts == 0)
+                                       return 0;
+
+                                   Reset(out parts);
+                                   return amount {|FP0302:/|} parts;
+                               }
+
+                               public static int RefLocal(int amount, int parts)
+                               {
+                                   ref var alias = ref parts;
+                                   if (parts == 0)
+                                       return 0;
+
+                                   alias = 0;
+                                   return amount {|FP0302:/|} parts;
+                               }
+
+                               public static int Deferred(int amount, int parts)
+                               {
+                                   if (parts == 0)
+                                       return 0;
+
+                                   Func<int> share = () => amount {|FP0302:/|} parts;
+                                   parts = 0;
+                                   return share();
+                               }
+
+                               public static int NullAgain(int? number)
+                               {
+                                   if (!number.HasValue)
+                                       return 0;
+
+                                   number = null;
+                                   return number.{|FP0302:Value|};
+                               }
+
+                               private static int Empty(List<int> values)
+                               {
+                                   values.Clear();
+                                   return 0;
+                               }
+
+                               private static int Reset(out int value)
+                               {
+                                   value = 0;
+                                   return 0;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_WritesBeforeTheTestOrAfterTheUse_NoReport()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int Before(int amount, int parts)
+                               {
+                                   parts = parts * 2;
+                                   if (parts == 0)
+                                       return 0;
+
+                                   return amount / parts;
+                               }
+
+                               public static int After(int[] values)
+                               {
+                                   var sum = 0;
+                                   var index = 0;
+                                   while (index >= 0 && index < values.Length)
+                                   {
+                                       sum += values[index];
+                                       index++;
+                                   }
+
+                                   return sum;
+                               }
+
+                               public static int InClosure(int[] values, int index)
+                                   => index >= 0 && index < values.Length ? Use(() => values[index]) : 0;
+
+                               public static int FixedSize(ImmutableArray<int> values, int index)
+                               {
+                                   if (index < 0 || index >= values.Length)
+                                       return 0;
+
+                                   var longer = values.Add(1);
+                                   return values[index] + longer.Length;
+                               }
+
+                               public static int FrameworkQuery(List<int> values)
+                               {
+                                   if (values.Count == 0)
+                                       return 0;
+
+                                   var found = values.Contains(3);
+                                   return found ? 1 : values[0];
+                               }
+
+                               private static int Use(Func<int> read) => read();
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ConditionOutsideTheFragment_Reports()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int OtherBound(int[] values, int fromEnd, int length)
+                                   => 0 < fromEnd && fromEnd <= length ? {|FP0302:values[^fromEnd]|} : 0;
+
+                               public static int[] OtherSliceBound(int[] values, int start, int length)
+                                   => 0 <= start && start <= length ? {|FP0302:values[start..]|} : [];
+
+                               public static int Call(int amount, int parts) => IsPositive(parts) ? amount {|FP0302:/|} parts : 0;
+
+                               public static int NonShortCircuit(int[] values, int index)
+                                   => index >= 0 & index < values.Length ? {|FP0302:values[index]|} : 0;
+
+                               public static int PatternVariable(int amount, int parts)
+                                   => parts switch { var p when p != 0 => amount {|FP0302:/|} parts, _ => 0 };
+
+                               public static int Multiplied(int amount, int parts) => parts * 2 != 0 ? amount {|FP0302:/|} parts : 0;
+
+                               public static int Copy(int[] values, int index)
+                               {
+                                   var copy = index;
+                                   return copy >= 0 && copy < values.Length ? {|FP0302:values[index]|} : 0;
+                               }
+
+                               public static int Unsigned(int[] values, uint index)
+                                   => index >= 1 && index - 1 < values.Length ? {|FP0302:values[index - 1]|} : 0;
+
+                               public static int Narrowed(int amount, long parts) => parts != 0 ? amount {|FP0302:/|} (int)parts : 0;
+
+                               public static int TwoPointers(int[] values)
+                               {
+                                   var sum = 0;
+                                   for (int low = 0, high = values.Length - 1; low < high; low++, high--)
+                                       sum += {|FP0302:values[low]|} - {|FP0302:values[high]|};
+                                   return sum;
+                               }
+
+                               public static int Jagged(int[][] grid, int row, int column)
+                                   => row >= 0 && row < grid.Length && column >= 0 && column < grid[row].Length
+                                       ? {|FP0302:grid[row][column]|}
+                                       : 0;
+
+                               public static int VariableStep(int[] values, int step)
+                               {
+                                   var sum = 0;
+                                   if (step <= 0)
+                                       return 0;
+
+                                   for (var index = 0; index < values.Length; index += step)
+                                       sum += {|FP0302:values[index]|};
+                                   return sum;
+                               }
+
+                               public static int WhileCounter(int[] values)
+                               {
+                                   var sum = 0;
+                                   var index = 0;
+                                   while (true)
+                                   {
+                                       if (index >= values.Length)
+                                           break;
+
+                                       sum += {|FP0302:values[index]|};
+                                       index++;
+                                   }
+
+                                   return sum;
+                               }
+
+                               public static int OtherCount(int[] values) => System.Linq.Enumerable.Count(values) > 0 ? {|FP0302:values[0]|} : 0;
+
+                               private static bool IsPositive(int value) => value > 0;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_EarlierArmWithWhenClauseExcludesNothing_Reports()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int Arm(int amount, int parts, bool flag)
+                                   => parts switch { 0 when flag => 0, _ => amount {|FP0302:/|} parts };
+
+                               public static int Label(int amount, int parts, bool flag)
+                               {
+                                   switch (parts)
+                                   {
+                                       case 0 when flag:
+                                           return 0;
+                                       default:
+                                           return amount {|FP0302:/|} parts;
+                                   }
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_GotoInTheMember_Reports()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int Again(int amount, int parts)
+                               {
+                                   if (parts == 0)
+                                       return 0;
+
+                                   again:
+                                   var share = amount {|FP0302:/|} parts;
+                                   parts = 0;
+                                   if (share > 1)
+                                       goto again;
+
+                                   return share;
+                               }
+
+                               public static int GotoCase(int amount, int parts)
+                               {
+                                   switch (parts)
+                                   {
+                                       case 0:
+                                           goto default;
+                                       default:
+                                           return amount {|FP0302:/|} parts;
+                                   }
+                               }
+
+                               public static int GotoCaseLabel(int amount, int parts)
+                               {
+                                   switch (parts)
+                                   {
+                                       case 0:
+                                           goto case 1;
+                                       case 1:
+                                           return amount {|FP0302:/|} parts;
+                                       default:
+                                           return 0;
+                                   }
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_RangesAndFromEndIndices_NoReport()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int[] Window(int[] values, int start, int end)
+                                   => 0 <= start && start <= end && end <= values.Length ? values[start..end] : [];
+
+                               public static string Trim(string text) => text.Length >= 2 ? text[1..^1] : text;
+
+                               public static int[] Tail(int[] values) => values is [_, ..] ? values[1..] : [];
+
+                               public static int[] Head(int[] values, int count) => count >= 0 && count <= values.Length ? values[..count] : [];
+
+                               public static int FromEnd(System.Collections.Generic.List<int> values) => values.Count > 1 ? values[^2] : 0;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_RangeEndpointsThatCanCross_Reports()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int[] Window(int[] values, int start, int end)
+                                   => 0 <= start && end <= values.Length ? {|FP0302:values[start..end]|} : [];
+
+                               public static string Trim(string text) => text.Length >= 1 ? {|FP0302:text[1..^1]|} : text;
+
+                               public static int FromEnd(int[] values, int fromEnd)
+                                   => fromEnd <= values.Length ? {|FP0302:values[^fromEnd]|} : 0;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_LocalFunctionCalledBeforeTheTest_Reports()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int Early(int amount, int parts)
+                               {
+                                   var early = Share();
+                                   if (parts == 0)
+                                       return 0;
+
+                                   return early + Share();
+
+                                   int Share() => amount {|FP0302:/|} parts;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_LocalFunctionInsideTheGuardedBranch_NoReport()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int Inside(int amount, int parts)
+                               {
+                                   if (parts != 0)
+                                   {
+                                       return Share();
+
+                                       int Share() => amount / parts;
+                                   }
+
+                                   return 0;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_SearchBeyondTheSplitLimit_Reports()
+    {
+        // Both conditions rule out every bad state. In the first, the two halves of the chain each take 2^16 ways
+        // through their disjunctions before the test in the middle decides, whichever end the search starts from,
+        // which passes the limit of 4096 splits; the second needs two splits.
+        var bounds = Enumerable.Range(5, 16).Select(bound => $"(index <= {bound} || values.Length <= {bound})").ToList();
+        var descending = string.Join(" && ", Enumerable.Reverse(bounds));
+        var ascending = string.Join(" && ", bounds);
+        return VerifyAsync($$"""
+                             [Fprog.FunctionalCore]
+                             public static class Guards
+                             {
+                                 public static int Hard(int[] values, int index)
+                                     => {{descending}}
+                                        && ((index >= 21 && values.Length >= 21) || (index >= 22 && values.Length >= 22))
+                                        && {{ascending}}
+                                         ? {|FP0302:values[index]|}
+                                         : 0;
+
+                                 public static int Easy(int[] values, int index)
+                                     => ((index >= 21 && values.Length >= 21) || (index >= 22 && values.Length >= 22))
+                                        && (index <= 20 || values.Length <= 20)
+                                         ? values[index]
+                                         : 0;
+                             }
+                             """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ManyDisjunctionsClosedByPlainBounds_NoReport()
+    {
+        var disjunctions = string.Join(" && ", Enumerable.Range(0, 200)
+            .Select(bound => $"(index != {bound} || values.Length > {bound})"));
+        return VerifyAsync($$"""
+                             [Fprog.FunctionalCore]
+                             public static class Guards
+                             {
+                                 public static int Many(int[] values, int index)
+                                     => index >= 0 && {{disjunctions}} && index < values.Length ? values[index] : 0;
+                             }
+                             """);
+    }
+
+    [TestMethod]
+    public Task FP0302_UnknownOperandWeakensTheGuard_Reports()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int MaybeDivide(int amount, int parts, bool enabled)
+                                   => parts != 0 || enabled ? amount {|FP0302:/|} parts : 0;
+
+                               public static int PartialExit(int value, int divisor, bool stop)
+                               {
+                                   if (divisor == 0 && stop)
+                                       return 0;
+
+                                   return value {|FP0302:/|} divisor;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_DecimalDivisorWithFractionalOffset_Reports()
+    {
+        // parts - 0.5m is zero for parts = 0.5, which no search over whole numbers finds, so the term is not
+        // understood; the guard on the last one would hold, and the rule still reports it.
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static decimal Half(decimal amount, decimal parts) => amount {|FP0302:/|} (parts - 0.5m);
+
+                               public static decimal Quarter(decimal amount, decimal parts) => amount {|FP0302:%|} (parts + 0.25m);
+
+                               public static decimal NotUnderstood(decimal amount, decimal parts)
+                                   => parts > 1m ? amount {|FP0302:/|} (parts - 0.5m) : 0m;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_DecimalDivisorComparedWithFractionalConstants_NoReport()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static decimal Outside(decimal amount, decimal parts)
+                                   => parts >= 0.5m || parts <= -0.5m ? amount / parts : 0m;
+
+                               public static decimal Exactly(decimal amount, decimal parts) => parts == 0.5m ? amount / parts : 0m;
+
+                               public static decimal WholeOffset(decimal amount, decimal parts) => parts != 1m ? amount / (parts - 1m) : 0m;
+
+                               public static decimal FromInteger(decimal amount, int count) => amount / (count - 0.5m);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_SizeOfAResizedCollectionAsSubject_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int Cleared(List<int> values, int sum)
+                               {
+                                   if (values.Count == 0)
+                                       return 0;
+
+                                   values.Clear();
+                                   return sum {|FP0302:/|} values.Count;
+                               }
+
+                               public static int Filtered(List<int> values, int sum)
+                               {
+                                   if (values.Count == 0)
+                                       return 0;
+
+                                   values.RemoveAll(value => value < 0);
+                                   return sum {|FP0302:/|} values.Count;
+                               }
+
+                               public static int LastOfOther(int[] values, List<int> marks)
+                               {
+                                   if (marks.Count < 1 || marks.Count > values.Length)
+                                       return 0;
+
+                                   marks.Clear();
+                                   return {|FP0302:values[marks.Count - 1]|};
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_SizeOfAnUnchangedCollectionAsSubject_NoReport()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int Average(IReadOnlyList<int> values, int sum) => values.Count == 0 ? 0 : sum / values.Count;
+
+                               public static int LastOfOther(int[] values, List<int> marks)
+                                   => marks.Count >= 1 && marks.Count <= values.Length ? values[marks.Count - 1] : 0;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_SizePropertyAssignedBetweenTestAndUse_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Collections;
+                           using System.Collections.Immutable;
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static bool Truncated(BitArray bits, int index)
+                               {
+                                   if (index < 0 || index >= bits.Length)
+                                       return false;
+
+                                   bits.Length = 0;
+                                   return {|FP0302:bits[index]|};
+                               }
+
+                               public static bool Shortened(BitArray bits, int index)
+                               {
+                                   if (index < 0 || index >= bits.Length)
+                                       return false;
+
+                                   bits.Length--;
+                                   return {|FP0302:bits[index]|};
+                               }
+
+                               public static int Emptied(ImmutableArray<int>.Builder builder, int index)
+                               {
+                                   if (index < 0 || index >= builder.Count)
+                                       return 0;
+
+                                   builder.Count = 0;
+                                   return {|FP0302:builder[index]|};
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_PathConditionWithinTheAtomLimit_NoReport()
+    {
+        // The default section is reached when none of the labels case 0 to case 1023 matches: 1024 atoms.
+        return VerifyAsync(SwitchWithLabels(1024, "/"));
+    }
+
+    [TestMethod]
+    public Task FP0302_PathConditionBeyondTheAtomLimit_Reports()
+    {
+        // 1025 atoms: the rule gives up, although case 0 alone keeps the zero divisor away.
+        return VerifyAsync(SwitchWithLabels(1025, "{|FP0302:/|}"));
+    }
+
+    [TestMethod]
+    public Task FP0302_SectionWithManyLabels_NoReport()
+    {
+        // One section with 600 labels after case 0: 601 atoms, one for each label.
+        var labels = string.Join("\n", Enumerable.Range(1, 600).Select(label => $"            case {label}:"));
+        return VerifyAsync($$"""
+                             [Fprog.FunctionalCore]
+                             public static class Guards
+                             {
+                                 public static int Many(int amount, int parts)
+                                 {
+                                     switch (parts)
+                                     {
+                                         case 0:
+                                             return 0;
+                             {{labels}}
+                                             return amount / parts;
+                                         default:
+                                             return 1;
+                                     }
+                                 }
+                             }
+                             """);
+    }
+
+    private static string SwitchWithLabels(int count, string divide)
+    {
+        var labels = string.Join("\n", Enumerable.Range(0, count).Select(label => $"            case {label}: return {label};"));
+        return $$"""
+                 [Fprog.FunctionalCore]
+                 public static class Guards
+                 {
+                     public static int Many(int amount, int parts)
+                     {
+                         switch (parts)
+                         {
+                 {{labels}}
+                             default:
+                                 return amount {{divide}} parts;
+                         }
+                     }
+                 }
+                 """;
+    }
+
+    [TestMethod]
+    public Task FP0302_StateChangesThatCannotResizeTheCollection_NoReport()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+                           using System.Text;
+
+                           [Fprog.FunctionalCore]
+                           public sealed record Point(int X, int Y);
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static ImmutableArray<int> FreshBuilder(IReadOnlyList<int> values)
+                               {
+                                   var builder = ImmutableArray.CreateBuilder<int>();
+                                   for (var index = 0; index < values.Count; index++)
+                                   {
+                                       builder.Add(values[index]);
+                                       builder.Add(values[index] * 2);
+                                   }
+
+                                   return builder.ToImmutable();
+                               }
+
+                               public static int FreshCopy(List<int> values)
+                               {
+                                   var copy = ImmutableList.Create(1).ToBuilder();
+                                   var other = new List<int> { 1 };
+                                   if (values.Count == 0)
+                                       return 0;
+
+                                   copy.Add(2);
+                                   other.Clear();
+                                   return values[0] + copy.Count;
+                               }
+
+                               public static int DelegateCall(IReadOnlyList<int> values, Func<int, int> map)
+                               {
+                                   var sum = 0;
+                                   for (var index = 0; index < values.Count; index++)
+                                   {
+                                       sum += map(values[index]);
+                                       sum += values[index];
+                                   }
+
+                                   return sum;
+                               }
+
+                               public static int CoreCallWithoutTheCollection(IReadOnlyList<int> values, int index)
+                               {
+                                   if (index < 0 || index >= values.Count)
+                                       return 0;
+
+                                   var weight = Weight(index);
+                                   var point = new Point(1, 2);
+                                   return values[index] * weight + point.X;
+                               }
+
+                               public static string UnrelatedBuilder(List<string> names)
+                               {
+                                   var text = new StringBuilder();
+                                   if (names.Count == 0)
+                                       return "";
+
+                                   text.Append('x');
+                                   return names[0] + text.Length;
+                               }
+
+                               public static int OrdinalSet(List<string> names)
+                               {
+                                   var seen = new HashSet<string>(StringComparer.Ordinal);
+                                   if (names.Count == 0)
+                                       return 0;
+
+                                   seen.Add("x");
+                                   return names[0].Length + seen.Count;
+                               }
+
+                               public static List<int> ReturnedAtTheEnd(List<int> values)
+                               {
+                                   var result = new List<int>();
+                                   for (var index = 0; index < values.Count; index++)
+                                   {
+                                       result.Add(1);
+                                       result.Add(values[index]);
+                                   }
+
+                                   return result;
+                               }
+
+                               public static int WrittenByKey(List<string> names)
+                               {
+                                   var counts = new Dictionary<string, int>();
+                                   if (names.Count == 0)
+                                       return 0;
+
+                                   counts["x"] = 1;
+                                   return names[0].Length + counts.Count;
+                               }
+
+                               public static int OwnEnumerator(List<int> values, List<int> other)
+                               {
+                                   var cursor = other.GetEnumerator();
+                                   if (values.Count == 0)
+                                       return 0;
+
+                                   cursor.MoveNext();
+                                   return values[0] + cursor.Current;
+                               }
+
+                               public static int InitializersBetween(List<int> values)
+                               {
+                                   if (values.Count == 0)
+                                       return 0;
+
+                                   var other = new List<int> { 1, 2 };
+                                   var byName = new Dictionary<string, int> { ["a"] = 1 };
+                                   Func<List<int>> make = () => new List<int> { 3 };
+                                   return values[0] + other.Count + byName.Count + make().Count;
+                               }
+
+                               public static int StructLocal(List<int> values)
+                               {
+                                   var pair = (Left: 1, Right: 2);
+                                   if (values.Count == 0)
+                                       return 0;
+
+                                   pair.Left = 5;
+                                   return values[0] + pair.Left;
+                               }
+
+                               private static int Weight(int index) => index + 1;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ChangesThatMayResizeTheCollection_Reports()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Threading.Tasks;
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int SameType(List<int> values, List<int> other)
+                               {
+                                   if (values.Count == 0)
+                                       return 0;
+
+                                   other.Clear();
+                                   return {|FP0302:values[0]|};
+                               }
+
+                               public static int Grown(List<int> values, int index)
+                               {
+                                   if (index < 0 || index >= values.Count)
+                                       return 0;
+
+                                   values.Add(1);
+                                   return {|FP0302:values[index]|};
+                               }
+
+                               public static int ThroughInterface(IList<int> values, List<int> other)
+                               {
+                                   if (values.Count == 0)
+                                       return 0;
+
+                                   other.Clear();
+                                   return {|FP0302:values[0]|};
+                               }
+
+                               public static int FreshButShared()
+                               {
+                                   var created = new List<int> { 1 };
+                                   var values = created;
+                                   if (values.Count == 0)
+                                       return 0;
+
+                                   created.Clear();
+                                   return {|FP0302:values[0]|};
+                               }
+
+                               public static int AnyOtherCollection(List<int> values, HashSet<string> names)
+                               {
+                                   if (values.Count == 0)
+                                       return 0;
+
+                                   names.Clear();
+                                   return {|FP0302:values[0]|};
+                               }
+
+                               public static int AnyStorageWrite(List<int> values, int[] marks)
+                               {
+                                   if (values.Count == 0)
+                                       return 0;
+
+                                   marks[0] = 1;
+                                   return {|FP0302:values[0]|};
+                               }
+
+                               public static int ClosureOutlivesItsReturn()
+                               {
+                                   Action clear = () => { };
+                                   var items = Make();
+                                   if (items.Count == 0)
+                                       return 0;
+
+                                   clear();
+                                   return {|FP0302:items[0]|};
+
+                                   List<int> Make()
+                                   {
+                                       var made = new List<int>();
+                                       made.Add(1);
+                                       clear = () => made.Clear();
+                                       return made;
+                                   }
+                               }
+
+                               public static int LocalFunctionThatClears(List<int> values)
+                               {
+                                   if (values.Count == 0)
+                                       return 0;
+
+                                   var cleared = Clear();
+                                   return {|FP0302:values[0]|} + cleared;
+
+                                   int Clear()
+                                   {
+                                       values.Clear();
+                                       return 0;
+                                   }
+                               }
+
+                               public static int LambdaThatClears(List<int> values, List<int> others)
+                               {
+                                   Action<int> clear = _ => values.Clear();
+                                   if (values.Count == 0)
+                                       return 0;
+
+                                   others.ForEach(clear);
+                                   return {|FP0302:values[0]|};
+                               }
+
+                               public static int TestOutsideTheLambda(IReadOnlyList<int> values)
+                                   => values.Count > 0 ? Use(() => {|FP0302:values[0]|}) : 0;
+
+                               public static IEnumerable<int> AfterYield(List<int> values)
+                               {
+                                   if (values.Count > 0)
+                                   {
+                                       yield return 0;
+                                       yield return {|FP0302:values[0]|};
+                                   }
+                               }
+
+                               public static async Task<int> AfterAwait(List<int> values, Task gate)
+                               {
+                                   if (values.Count == 0)
+                                       return 0;
+
+                                   await gate;
+                                   return {|FP0302:values[0]|};
+                               }
+
+                               private static int Use(Func<int> read) => read();
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_CallsBetweenTestAndUse_NoReport()
+    {
+        // FP0302 checks what the member itself does. The code it calls is held to the other core rules: FP0105
+        // reports the clear in Drained (FP0105_ChangesThatCalledCoreCodeMakes_Reports), and FP0201 and FP0202
+        // report the storage that Reset writes (FP0201_StorageThatCalledCoreCodeWrites_Reports,
+        // FP0202_SettablePropertyThatCalledCoreCodeWrites_Reports). Delegate, interface and virtual calls on Pure
+        // types are trusted.
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Store
+                           {
+                               private readonly List<int> _values = [1];
+
+                               private int Drained
+                               {
+                                   get
+                                   {
+                                       _values.Clear();
+                                       return 0;
+                                   }
+                               }
+
+                               public int Getter()
+                               {
+                                   if (_values.Count == 0)
+                                       return 0;
+
+                                   var drained = Drained;
+                                   return _values[0] + drained;
+                               }
+
+                               public int AnyCoreCall()
+                               {
+                                   if (_values.Count == 0)
+                                       return 0;
+
+                                   var one = One();
+                                   return _values[0] + one;
+                               }
+
+                               public int NothingBetween() => _values.Count > 0 ? _values[0] : 0;
+
+                               private static int One() => 1;
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Box(int parts, int[] items)
+                           {
+                               private int _mutable = parts;
+                               private readonly List<int> _list = [1, 2];
+
+                               private int Total => _list.Count;
+
+                               public int Settable { get; set; } = parts;
+
+                               public int CapturedParameter(int amount)
+                               {
+                                   if (parts == 0)
+                                       return 0;
+
+                                   Reset();
+                                   return amount / parts;
+                               }
+
+                               public int CapturedArray(int index)
+                               {
+                                   if (index < 0 || index >= items.Length)
+                                       return 0;
+
+                                   Reset();
+                                   return items[index];
+                               }
+
+                               public int MutableField(int amount)
+                               {
+                                   if (_mutable == 0)
+                                       return 0;
+
+                                   Reset();
+                                   return amount / _mutable;
+                               }
+
+                               public int SettableProperty(int amount)
+                               {
+                                   if (Settable == 0)
+                                       return 0;
+
+                                   Reset();
+                                   return amount / Settable;
+                               }
+
+                               public int ComputedProperty(int amount)
+                               {
+                                   if (Total == 0)
+                                       return 0;
+
+                                   var one = One();
+                                   return amount / Total + one;
+                               }
+
+                               private static int One() => 1;
+
+                               private void Reset()
+                               {
+                                   _mutable = 0;
+                                   Settable = 0;
+                                   parts = 0;
+                                   items = [];
+                                   _list.Clear();
+                               }
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int HandedOver(List<int> values)
+                               {
+                                   if (values.Count == 0)
+                                       return 0;
+
+                                   var counted = Count(values);
+                                   return values[0] + counted;
+                               }
+
+                               public static int InsideATuple(List<int> values)
+                               {
+                                   if (values.Count == 0)
+                                       return 0;
+
+                                   var kind = KindOf((values, 1));
+                                   return values[0] + kind;
+                               }
+
+                               public static int AsObject(List<int> values, object other)
+                               {
+                                   if (values.Count == 0)
+                                       return 0;
+
+                                   var seen = Inspect(other);
+                                   return values[0] + seen;
+                               }
+
+                               public static int ByComparer(List<int> items, IComparer<int> order)
+                               {
+                                   if (items.Count == 0)
+                                       return 0;
+
+                                   var compared = order.Compare(1, 2);
+                                   return items[0] + compared;
+                               }
+
+                               public static int ByDelegate(List<int> items, Func<int> step)
+                               {
+                                   if (items.Count == 0)
+                                       return 0;
+
+                                   var stepped = step();
+                                   return items[0] + stepped;
+                               }
+
+                               public static int ByVirtualCall(List<int> items, object other)
+                               {
+                                   if (items.Count == 0)
+                                       return 0;
+
+                                   var same = other.Equals(items);
+                                   return same ? items[0] : 0;
+                               }
+
+                               private static int Count(List<int> values) => values.Count;
+
+                               private static int KindOf((List<int> Values, int Kind) pair) => pair.Kind;
+
+                               private static int Inspect(object value) => 0;
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public struct Money(decimal amount, int parts)
+                           {
+                               private readonly decimal _amount = amount;
+                               private readonly int _parts = parts;
+
+                               public decimal Share()
+                               {
+                                   if (_parts == 0)
+                                       return 0m;
+
+                                   var weight = Weight();
+                                   return _amount / _parts * weight;
+                               }
+
+                               private int Weight() => 1;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_SystemStructMethodBetween_Reports()
+    {
+        // A System struct method that is not readonly can change its receiver.
+        return VerifyAsync("""
+                           using System;
+                           using System.Text.Json;
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int Depth(ReadOnlySpan<byte> json, int total)
+                               {
+                                   var reader = new Utf8JsonReader(json);
+                                   if (reader.CurrentDepth == 0)
+                                       return 0;
+
+                                   reader.Read();
+                                   return total {|FP0302:/|} reader.CurrentDepth;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_InAndRefReadonlyParameters_Reports()
+    {
+        // A reference parameter shares its storage with the caller's variable, so a test on it proves nothing,
+        // also for a collection whose size is fixed.
+        return VerifyAsync("""
+                           using System.Collections.Immutable;
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int InCollection(in ImmutableArray<int> values, int index)
+                                   => index >= 0 && index < values.Length ? {|FP0302:values[index]|} : 0;
+
+                               public static int InIndex(int[] values, in int index)
+                                   => index >= 0 && index < values.Length ? {|FP0302:values[index]|} : 0;
+
+                               public static int ReadonlyReference(ref readonly int[] values) => values.Length > 0 ? {|FP0302:values[0]|} : 0;
+
+                               public static int InDivisor(int amount, in int parts) => parts != 0 ? amount {|FP0302:/|} parts : 0;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_UnsignedBoundsIdiom_NoReport()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int Below(int[] values, int index) => (uint)index < (uint)values.Length ? values[index] : 0;
+
+                               public static int EarlyExit(List<int> values, int index)
+                               {
+                                   if ((uint)index >= (uint)values.Count)
+                                       return 0;
+
+                                   return values[index];
+                               }
+
+                               public static int[] Tail(int[] values, int start) => (uint)start <= (uint)values.Length ? values[start..] : [];
+
+                               public static int Mirrored(int[] values, int index) => (uint)values.Length > (uint)index ? values[index] : 0;
+
+                               public static int Shifted(int[] values, int index) => (uint)(index - 1) < (uint)values.Length ? values[index - 1] : 0;
+
+                               public static int Constant(int[] values, int index) => (uint)index < 3u && values.Length > 3 ? values[index] : 0;
+
+                               public static int Long(int[] values, long index)
+                               {
+                                   long length = values.Length;
+                                   return (ulong)index < (ulong)length ? values[index] : 0;
+                               }
+
+                               public static int Native(int[] values, nint index)
+                               {
+                                   nint length = values.Length;
+                                   return (nuint)index < (nuint)length ? values[index] : 0;
+                               }
+
+                               public static int Equality(int amount, int parts) => (uint)parts != 0u ? amount / parts : 0;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_UnsignedComparisonThatLetsABadIndexThrough_Reports()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int OneTooFar(int[] values, int index) => (uint)index <= (uint)values.Length ? {|FP0302:values[index]|} : 0;
+
+                               public static int OtherBound(int[] values, int index, int bound)
+                                   => (uint)index < (uint)bound ? {|FP0302:values[index]|} : 0;
+
+                               public static int Reversed(int[] values, int index) => (uint)index > (uint)values.Length ? {|FP0302:values[index]|} : 0;
+
+                               public static int Huge(int[] values, int index) => (uint)index < 3_000_000_000u ? {|FP0302:values[index]|} : 0;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_HoistedSize_NoReport()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int Ascending(int[] values)
+                               {
+                                   var length = values.Length;
+                                   var sum = 0;
+                                   for (var index = 0; index < length; index++)
+                                       sum += values[index];
+                                   return sum;
+                               }
+
+                               public static int Descending(int[] values)
+                               {
+                                   var length = values.Length;
+                                   var sum = 0;
+                                   for (var index = length - 1; index >= 0; index--)
+                                       sum += values[index];
+                                   return sum;
+                               }
+
+                               public static int Last(int[] values)
+                               {
+                                   var last = values.Length - 1;
+                                   return last >= 0 ? values[last] : 0;
+                               }
+
+                               public static int Unchanged(List<int> values)
+                               {
+                                   var count = values.Count;
+                                   return count > 0 ? values[count - 1] : 0;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_HoistedSizeThatNoLongerHolds_Reports()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int Written(int[] values)
+                               {
+                                   var length = values.Length;
+                                   length++;
+                                   var sum = 0;
+                                   for (var index = 0; index < length; index++)
+                                       sum += {|FP0302:values[index]|};
+                                   return sum;
+                               }
+
+                               public static int Reassigned(int[] values, int[] others)
+                               {
+                                   var length = values.Length;
+                                   values = others;
+                                   var sum = 0;
+                                   for (var index = 0; index < length; index++)
+                                       sum += {|FP0302:values[index]|};
+                                   return sum;
+                               }
+
+                               public static int Resized(List<int> values)
+                               {
+                                   var count = values.Count;
+                                   values.Clear();
+                                   return count > 0 ? {|FP0302:values[count - 1]|} : 0;
+                               }
+
+                               public static int GrowsInTheLoop(List<int> values)
+                               {
+                                   var count = values.Count;
+                                   var sum = 0;
+                                   for (var index = 0; index < count; index++)
+                                   {
+                                       sum += {|FP0302:values[index]|};
+                                       values.RemoveAt(0);
+                                   }
+
+                                   return sum;
+                               }
+
+                               public static int OtherCollection(int[] values, int[] others)
+                               {
+                                   var length = others.Length;
+                                   return length > 0 ? {|FP0302:values[length - 1]|} : 0;
+                               }
+
+                               public static int InALambda(List<int> values)
+                               {
+                                   var count = values.Count;
+                                   Func<int> last = () => count > 0 ? {|FP0302:values[count - 1]|} : 0;
+                                   return last();
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_WriteInsideTheOperationBeforeItFails_Reports()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int AssignedInTheLeftOperand(int parts)
+                               {
+                                   if (parts != 0)
+                                       return (parts = 0) {|FP0302:/|} parts;
+
+                                   return 0;
+                               }
+
+                               public static int DecrementedInTheLeftOperand(int parts)
+                               {
+                                   if (parts != 0)
+                                       return parts-- {|FP0302:/|} parts;
+
+                                   return 0;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_FinallyBetweenCatchFilterAndHandler_Reports()
+    {
+        // The filter runs before the inner finally; the handler runs after it.
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int Divisor(int amount, int parts)
+                               {
+                                   try
+                                   {
+                                       try
+                                       {
+                                           return Fail();
+                                       }
+                                       finally
+                                       {
+                                           parts = 0;
+                                       }
+                                   }
+                                   catch (InvalidOperationException) when (parts != 0)
+                                   {
+                                       return amount {|FP0302:/|} parts;
+                                   }
+                               }
+
+                               public static int Element(List<int> values)
+                               {
+                                   try
+                                   {
+                                       try
+                                       {
+                                           return Fail();
+                                       }
+                                       finally
+                                       {
+                                           values.Clear();
+                                       }
+                                   }
+                                   catch (InvalidOperationException) when (values.Count > 0)
+                                   {
+                                       return {|FP0302:values[0]|};
+                                   }
+                               }
+
+                               private static int Fail() => throw new InvalidOperationException();
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_StateBehindAGetterChangedBetween_Reports()
+    {
+        // A computed property or a System property of an object reads state that a write or a mutating call in the
+        // member can change, whichever reference the member writes it through.
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Box
+                           {
+                               private readonly List<int> _list = [1, 2];
+                               private readonly int[] _cells = [1];
+
+                               private int Total => _list.Count;
+
+                               private int First => _cells.Length > 0 ? _cells[0] : 0;
+
+                               public int ComputedProperty(int amount)
+                               {
+                                   if (Total == 0)
+                                       return 0;
+
+                                   _list.Clear();
+                                   return amount {|FP0302:/|} Total;
+                               }
+
+                               public int ComputedOverAnElement(int amount)
+                               {
+                                   if (First == 0)
+                                       return 0;
+
+                                   _cells[0] = 0;
+                                   return amount {|FP0302:/|} First;
+                               }
+
+                               public static int Clock(int amount)
+                                   => System.DateTime.Now.Second != 0 ? amount {|FP0302:/|} System.DateTime.Now.Second : 0;
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Window(List<int> source)
+                           {
+                               public int Size => source.Count;
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public static class Views
+                           {
+                               public static int CorePropertyOverAClearedList(int total)
+                               {
+                                   var list = new List<int> { 1 };
+                                   var window = new Window(list);
+                                   if (window.Size == 0)
+                                       return 0;
+
+                                   list.Clear();
+                                   return total {|FP0302:/|} window.Size;
+                               }
+
+                               public static int KeysOfAClearedDictionary(int total)
+                               {
+                                   var byId = new Dictionary<int, int> { [1] = 1 };
+                                   var keys = byId.Keys;
+                                   if (keys.Count == 0)
+                                       return 0;
+
+                                   byId.Clear();
+                                   return total {|FP0302:/|} keys.Count;
+                               }
+
+                               public static int KeysOfAClearedSortedList()
+                               {
+                                   var sorted = new SortedList<int, int> { [1] = 1 };
+                                   var keys = sorted.Keys;
+                                   if (keys.Count == 0)
+                                       return 0;
+
+                                   sorted.Clear();
+                                   return {|FP0302:keys[0]|};
+                               }
+
+                               public static int ReadOnlyViewOfAClearedList(int total)
+                               {
+                                   var list = new List<int> { 1 };
+                                   var view = list.AsReadOnly();
+                                   if (view.Count == 0)
+                                       return 0;
+
+                                   list.Clear();
+                                   return total {|FP0302:/|} view.Count;
+                               }
+
+                               public static int WrapperClearsTheParameter(IList<int> items)
+                               {
+                                   if (items.Count == 0)
+                                       return 0;
+
+                                   var view = new System.Collections.ObjectModel.Collection<int>(items);
+                                   view.Clear();
+                                   return {|FP0302:items[0]|};
+                               }
+
+                               public static int InitializerFillsAWrapper(List<int> items)
+                               {
+                                   if (items.Count == 0)
+                                       return 0;
+
+                                   var view = new System.Collections.ObjectModel.Collection<int>(items) { 1 };
+                                   return {|FP0302:items[0]|} + view.Count;
+                               }
+
+                               public static int WrapperClearsAFreshList()
+                               {
+                                   var list = new List<int> { 1 };
+                                   var view = new System.Collections.ObjectModel.Collection<int>(list);
+                                   if (list.Count == 0)
+                                       return 0;
+
+                                   view.Clear();
+                                   return {|FP0302:list[0]|};
+                               }
+
+                               public static int MovedEnumerator(IEnumerator<int> cursor, int total)
+                               {
+                                   if (cursor.Current == 0)
+                                       return 0;
+
+                                   cursor.MoveNext();
+                                   return total {|FP0302:/|} cursor.Current;
+                               }
+                           }
+
+                           public class Base
+                           {
+                               public virtual int Divisor { get; } = 1;
+                           }
+
+                           public sealed class Derived : Base
+                           {
+                               public int Current = 1;
+                               public override int Divisor => Current;
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public static class Overrides
+                           {
+                               public static int VirtualAutomaticProperty(Base shape, Derived other, int total)
+                               {
+                                   if (shape.Divisor == 0)
+                                       return 0;
+
+                                   other.Current = 0;
+                                   return total {|FP0302:/|} shape.Divisor;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_SharedStorageOrGetterWhileOtherCodeRuns_Reports()
+    {
+        // Other code runs across an await or a yield return, and a lambda can run after the test.
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Threading.Tasks;
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Box(int parts)
+                           {
+                               private int _mutable = parts;
+                               private readonly List<int> _list = [1];
+
+                               private int Total => _list.Count;
+
+                               public int Settable { get; set; } = parts;
+
+                               public async Task<int> MutableFieldAcrossAwait(int amount, Task gate)
+                               {
+                                   if (_mutable == 0)
+                                       return 0;
+
+                                   await gate;
+                                   return amount {|FP0302:/|} _mutable;
+                               }
+
+                               public IEnumerable<int> SettablePropertyAcrossYield(int amount)
+                               {
+                                   if (Settable == 0)
+                                       yield break;
+
+                                   yield return 0;
+                                   yield return amount {|FP0302:/|} Settable;
+                               }
+
+                               public async Task<int> CapturedParameterAcrossAwait(int amount, Task gate)
+                               {
+                                   if (parts == 0)
+                                       return 0;
+
+                                   await gate;
+                                   return amount {|FP0302:/|} parts;
+                               }
+
+                               public int GetterReadInALambda(int amount) => Total != 0 ? Apply(() => amount {|FP0302:/|} Total) : 0;
+
+                               public int MutableFieldReadInALambda(int amount) => _mutable != 0 ? Apply(() => amount {|FP0302:/|} _mutable) : 0;
+
+                               private static int Apply(Func<int> read) => read();
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_StorageThatNothingBetweenChanges_NoReport()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Box(int parts)
+                           {
+                               private readonly int _parts = parts;
+                               private readonly List<int> _list = [1, 2];
+
+                               private int Total => _list.Count;
+
+                               public int Fixed { get; } = parts;
+
+                               public int ReadonlyField(int amount)
+                               {
+                                   if (_parts == 0)
+                                       return 0;
+
+                                   var one = One();
+                                   return amount / _parts + one;
+                               }
+
+                               public int AutomaticProperty(int amount)
+                               {
+                                   if (Fixed == 0)
+                                       return 0;
+
+                                   var one = One();
+                                   return amount / Fixed + one;
+                               }
+
+                               public int ComputedProperty(int amount) => Total != 0 ? amount / Total : 0;
+
+                               public int CapturedParameter(int amount) => parts != 0 ? amount / parts : 0;
+
+                               private static int One() => 1;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ReferenceHandedBackByACall_Reports()
+    {
+        return VerifyAsync("""
+                           using System;
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int RefResult(int amount, int parts)
+                               {
+                                   ref var alias = ref Same(ref parts);
+                                   if (parts == 0)
+                                       return 0;
+
+                                   alias = 0;
+                                   return amount {|FP0302:/|} parts;
+                               }
+
+                               public static int SpanOverTheDivisor(int amount, int parts)
+                               {
+                                   var view = new Span<int>(ref parts);
+                                   if (parts == 0)
+                                       return 0;
+
+                                   view.Clear();
+                                   return amount {|FP0302:/|} parts;
+                               }
+
+                               private static ref int Same(ref int value) => ref value;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ReferencePassedToACallThatKeepsNone_NoReport()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int Swapped(int amount, int parts, int other)
+                               {
+                                   Swap(ref parts, ref other);
+                                   if (parts == 0)
+                                       return 0;
+
+                                   return amount / parts;
+                               }
+
+                               private static int Swap(ref int first, ref int second)
+                               {
+                                   (first, second) = (second, first);
+                                   return 0;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_NarrowLoopVariableWraps_Reports()
+    {
+        // A byte counts 250, ..., 255, 0, 1, ... while the array has more than 255 elements.
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int FromOffset(int[] values)
+                               {
+                                   var sum = 0;
+                                   for (byte index = 250; index < values.Length; index++)
+                                       sum += {|FP0302:values[index - 250]|};
+                                   return sum;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_WideOrUnsignedLoopVariable_NoReport()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int Long(int[] values)
+                               {
+                                   var sum = 0;
+                                   for (long index = 1; index < values.Length; index++)
+                                       sum += values[index - 1];
+                                   return sum;
+                               }
+
+                               public static int Byte(int[] values)
+                               {
+                                   var sum = 0;
+                                   for (byte index = 0; index < values.Length; index++)
+                                       sum += values[index];
+                                   return sum;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_AsConversionAsTheNullableSubject_Reports()
+    {
+        // value as int? is null for a value of another type, so a null test on value says nothing about it.
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int Read(System.IComparable value) => value is not null ? (value as int?).{|FP0302:Value|} : 0;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_SizeFromAnExtensionOrHidingProperty_Reports()
+    {
+        // Only the collection's own System property is its size.
+        return VerifyAsync("""
+                           public static class SizeExtensions
+                           {
+                               extension(int[] values)
+                               {
+                                   public int Count => values.Length + 1;
+                                   public bool IsEmpty => false;
+                               }
+                           }
+
+                           public sealed class Padded : System.Collections.Generic.List<int>
+                           {
+                               public new int Count => base.Count + 1;
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int Extension(int[] values, int i) => i >= 0 && i < values.Count ? {|FP0302:values[i]|} : 0;
+
+                               public static int ExtensionIsEmpty(int[] values) => !values.IsEmpty ? {|FP0302:values[0]|} : 0;
+
+                               public static int Hidden(Padded list, int i) => i >= 0 && i < list.Count ? {|FP0302:list[i]|} : 0;
+
+                               public static int HiddenInAPattern(Padded list) => list is { Count: > 0 } ? {|FP0302:list[0]|} : 0;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_SizeFromTheOwnSystemProperty_NoReport()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           public sealed class Numbers : List<int>;
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int Inherited(Numbers list, int i) => i >= 0 && i < list.Count ? list[i] : 0;
+
+                               public static int InAPattern(Numbers list) => list is { Count: > 0 } ? list[0] : 0;
+
+                               public static int ThroughAnInterface(IReadOnlyList<int> list) => list.Count > 0 ? list[0] : 0;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_StructReplacedThroughThis_Reports()
+    {
+        return VerifyAsync("""
+                           public static class Resetter
+                           {
+                               public static void Reset(ref Split value) => value = default;
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public struct Split
+                           {
+                               private readonly int _divisor;
+
+                               public Split(int divisor) => _divisor = divisor;
+
+                               public int Assigned(int total)
+                               {
+                                   if (_divisor == 0)
+                                       return 0;
+
+                                   this = default;
+                                   return total {|FP0302:/|} _divisor;
+                               }
+
+                               public int HandedByReference(int total)
+                               {
+                                   if (_divisor == 0)
+                                       return 0;
+
+                                   Resetter.Reset(ref this);
+                                   return total {|FP0302:/|} _divisor;
+                               }
+
+                               public int Aliased(int total)
+                               {
+                                   ref var self = ref this;
+                                   if (_divisor == 0)
+                                       return 0;
+
+                                   self = default;
+                                   return total {|FP0302:/|} _divisor;
+                               }
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public struct Kept(int divisor)
+                           {
+                               public int Assigned(int total)
+                               {
+                                   if (divisor == 0)
+                                       return 0;
+
+                                   this = default;
+                                   return total {|FP0302:/|} divisor;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_AwaitForeachAndAwaitUsingBetween_Reports()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Threading.Tasks;
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static async Task<int> AfterAwaitForeach(List<int> items, IAsyncEnumerable<int> ticks)
+                               {
+                                   if (items.Count == 0)
+                                       return 0;
+
+                                   await foreach (var tick in ticks)
+                                   {
+                                   }
+
+                                   return {|FP0302:items[0]|};
+                               }
+
+                               public static async Task<int> InsideAwaitForeach(List<int> items, IAsyncEnumerable<int> ticks)
+                               {
+                                   var sum = 0;
+                                   if (items.Count == 0)
+                                       return 0;
+
+                                   await foreach (var tick in ticks)
+                                       sum += {|FP0302:items[0]|} + tick;
+
+                                   return sum;
+                               }
+
+                               public static async Task<int> AfterAwaitUsing(List<int> items, IAsyncDisposable resource)
+                               {
+                                   if (items.Count == 0)
+                                       return 0;
+
+                                   await using (resource)
+                                   {
+                                   }
+
+                                   return {|FP0302:items[0]|};
+                               }
+
+                               public static async Task<int> AfterAwaitUsingDeclaration(List<int> items, IAsyncDisposable resource)
+                               {
+                                   if (items.Count == 0)
+                                       return 0;
+
+                                   {
+                                       await using var held = resource;
+                                   }
+
+                                   return {|FP0302:items[0]|};
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_MutatingMethodGroupInTheMember_Reports()
+    {
+        // A delegate made from a mutating method group runs whenever it is invoked.
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int HandedToACall(List<int> items)
+                               {
+                                   if (items.Count == 0)
+                                       return 0;
+
+                                   Run(items.Clear);
+                                   return {|FP0302:items[0]|};
+                               }
+
+                               public static int MadeBeforeTheTest(List<int> items)
+                               {
+                                   Action clear = items.Clear;
+                                   if (items.Count == 0)
+                                       return 0;
+
+                                   clear();
+                                   return {|FP0302:items[0]|};
+                               }
+
+                               private static int Run(Action action) => 0;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_CollectionsMarshalSetCountBetween_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+                           using System.Runtime.InteropServices;
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int First(List<int> items)
+                               {
+                                   if (items.Count == 0)
+                                       return 0;
+
+                                   CollectionsMarshal.SetCount(items, 0);
+                                   return {|FP0302:items[0]|};
                                }
                            }
                            """);

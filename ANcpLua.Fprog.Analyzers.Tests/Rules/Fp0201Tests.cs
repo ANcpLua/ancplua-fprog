@@ -1117,6 +1117,68 @@ public sealed class Fp0201Tests(TestContext testContext)
                            """);
     }
 
+    [TestMethod]
+    public Task FP0201_StorageThatCalledCoreCodeWrites_Reports()
+    {
+        // FP0302 leaves the code a member calls to the rules of that code; these are the writes it relies on.
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Box(int {|FP0201:parts|}, int[] {|FP0201:items|})
+                           {
+                               private int {|FP0201:_mutable|} = parts;
+
+                               public int CapturedParameter(int amount)
+                               {
+                                   if (parts == 0)
+                                       return 0;
+
+                                   var reset = Reset();
+                                   return amount / parts + reset + items.Length;
+                               }
+
+                               public int MutableField(int amount) => _mutable != 0 ? amount / _mutable : 0;
+
+                               private int Reset()
+                               {
+                                   _mutable = 0;
+                                   parts = 0;
+                                   items = [];
+                                   return 0;
+                               }
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Countdown
+                           {
+                               private int {|FP0201:_left|} = 1;
+
+                               private int Divisor => _left--;
+
+                               public int Split(int total) => Divisor != 0 ? total / Divisor : 0;
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public static class Counter
+                           {
+                               public static int {|FP0201:Divisor|} = 1;
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public static class Trigger
+                           {
+                               public static readonly int Value;
+
+                               static Trigger()
+                               {
+                                   Counter.Divisor = 0;
+                                   Value = 1;
+                               }
+                           }
+                           """);
+    }
+
     private Task VerifyAsync(string source)
     {
         return FpAnalyzerTestHost.VerifyRuleAsync("FP0201", source, testContext.CancellationToken);
