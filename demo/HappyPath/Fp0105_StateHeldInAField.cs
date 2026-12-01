@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 
 namespace Demo.Fp0105_StateHeldInAField;
 
@@ -14,19 +15,17 @@ public static class Pricing
         => Rates.TryGetValue(kind, out var rate) ? basePrice * rate : basePrice;
 }
 
-// Correct: Add returns a new basket; the array is filled while the object is built and never afterwards.
+// Correct: Add returns a new basket; the lengths are computed while the object is built and never change.
 [Fprog.FunctionalCore]
 public sealed class Basket
 {
     private readonly ImmutableList<string> _items;
-    private readonly int[] _lengths;
+    private readonly ImmutableArray<int> _lengths;
 
     public Basket(ImmutableList<string> items)
     {
         _items = items;
-        _lengths = new int[items.Count];
-        for (var index = 0; index < items.Count; index++)
-            _lengths[index] = items[index].Length;
+        _lengths = [.. items.Select(static item => item.Length)];
     }
 
     public int Count => _items.Count;

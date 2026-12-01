@@ -7,7 +7,7 @@ namespace Demo.Fp0105_DerivedConstructorChangesBaseState;
 [Fprog.FunctionalCore]
 public closed class Order
 {
-    protected readonly List<int> Lines;
+    protected readonly List<int> Lines; // expect: FP0203
 
     protected Order(List<int> lines) => Lines = lines;
 

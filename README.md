@@ -171,7 +171,7 @@ All rules have category `Functional`. FP0901 has severity `Error` and the tag `N
 | FP0107 | a pointer or `unsafe` code | `Span<T>`, `ReadOnlySpan<T>`, `Memory<T>` |
 | FP0201 | a field without `readonly` or `const` | `readonly`, and a new instance for a new value |
 | FP0202 | a property with a `set` accessor | `init` or get-only, and a `with` copy |
-| FP0203 | a mutable collection in a record or readonly struct | `ImmutableArray<T>`, `ImmutableList<T>`, `ImmutableDictionary<TKey, TValue>`, a frozen collection |
+| FP0203 | a mutable collection or writable memory in a field or property of a core type: record, class, struct, interface or static class, instance or static | `ImmutableArray<T>`, `ImmutableList<T>`, `ImmutableDictionary<TKey, TValue>`, a frozen collection; an `ImmutableSortedSet` or `ImmutableSortedDictionary` with `StringComparer.Ordinal` when the order leaves the collection |
 | FP0301 | `throw`, a `Throw…` helper, a `[DoesNotReturn]` call | return `Fprog.Result<T, TError>` or `Fprog.Option<T>`, or an error case of a union of your own |
 | FP0302 | partial operations: a framework member that fails for ordinary input, such as `Parse`, `Convert.ToInt32(long)`, `First`, `Single`, `new DateTime(y, m, d)`, `new Uri(text)`, `Math.Clamp(v, lo, hi)` with unchecked bounds, `text.Substring(start)` without a length test, `list.Sort()` over a type without `IComparable`, a format from a variable; a dictionary indexer, an unguarded index or integer division, or a downcast | return `Fprog.Option<T>` or `Fprog.Result<T, TError>` for the failing inputs, and reach them with `TryParse`, `TryGetValue`, a list pattern, or a test that rules out the failing arguments, such as `lo <= hi`; the message names the alternative. Constant arguments that work stay silent: `new DateTime(2026, 1, 1)`, `value.ToString("D4", CultureInfo.InvariantCulture)`, distinct constant keys in a dictionary initializer, and so do `Encoding.UTF8.GetString(bytes)` and `path.Substring(path.LastIndexOf('/') + 1)`. For a narrowing integer conversion, check the range before casting |
 | FP0303 | `null` or `default` as a result, `T?` in a return type, the `!` operator | `Fprog.Option<T>`, `Fprog.Result<T, TError>`, or a union of your own with an empty case |
@@ -215,7 +215,7 @@ them after an agent has worked on the repository.
 
 FP0302 accepts a guarded division or index when the code between the test and the use leaves its subjects as they
 are, and for the code that a member calls it relies on the rules that report the effects: FP0102, FP0104, FP0105,
-FP0201, FP0202, FP0801, FP0802 and FP0803. Switching one of them off can leave a guarded use that fails. FP0901 makes
+FP0201, FP0202, FP0203, FP0801, FP0802 and FP0803. Switching one of them off can leave a guarded use that fails. FP0901 makes
 such a switch in the source visible in the core; in `.editorconfig` it is the owner's decision.
 
 `[assembly: SuppressMessage("Functional", "FP0901")]` switches FP0901 off for the whole compilation. This CI step

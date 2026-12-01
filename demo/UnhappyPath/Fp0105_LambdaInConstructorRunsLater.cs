@@ -8,7 +8,7 @@ namespace Demo.Fp0105_LambdaInConstructorRunsLater;
 [Fprog.FunctionalCore]
 public sealed class Ledger
 {
-    private readonly List<int> _entries = [1, 2, 3];
+    private readonly List<int> _entries = [1, 2, 3]; // expect: FP0203
     private readonly Lazy<int> _trimmed;
 
     public Ledger()

@@ -243,7 +243,7 @@ analyzer DLL, so the DLL carries the table as data and reads no resource.
 | FP0107 | Uses a pointer or unsafe code: a pointer or function-pointer type, the address-of operator, a `fixed` statement, the `unsafe` modifier, an `unsafe` block, an `unsafe(…)` expression | the type syntax, the `&` token, the `fixed` keyword, the `unsafe` keyword |
 | FP0201 | A field without `readonly` or `const`, or a primary-constructor parameter that a member body writes directly or through a `ref` local | the variable declarator name or parameter name |
 | FP0202 | A property with a `set` accessor (`init` is allowed) | the `set` keyword |
-| FP0203 | A record or readonly struct has a field or property whose type is an array (including `System.Array`), `StringBuilder`, `Memory<T>`, `ArraySegment<T>`, any type declared directly in `System.Collections`, `System.Collections.Generic` or `System.Collections.ObjectModel` (interfaces included), or a nested `Builder` type of an immutable collection. The other types of `System.Collections.Immutable` and `.Frozen` are the collections to use | the member name (for positional records: the parameter name) |
+| FP0203 | A field or property of a core type (record, class, struct, interface or static class; instance or static; computed properties included) whose type is an array (including `System.Array`), `StringBuilder`, `Memory<T>`, `ArraySegment<T>`, any type declared directly in `System.Collections`, `System.Collections.Generic` or `System.Collections.ObjectModel` (interfaces included), or a nested `Builder` type of an immutable collection. The other types of `System.Collections.Immutable` and `.Frozen` are the collections to use, a sorted one with an explicit comparer when its order leaves the collection ("Hash order") | the member name (for positional records: the parameter name) |
 | FP0301 | A `throw` statement or `throw` expression, including `throw;`; a call to a static `Throw…` helper of an exception type; a call to a member annotated `[DoesNotReturn]` | the `throw` keyword; the method name |
 | FP0302 | Uses a member whose row in the member table is `partial` without meeting its precondition, or a partial operation in the list below. A row applies to the overload selected for a call or method group | see list |
 | FP0303 | (a) A method, local function, lambda, getter or operator returns `null` or `default` through a result type that can hold null, including async results, yielded values, pointers and unconstrained type parameters. (b) A method, local function or operator writes `T?` anywhere in its return type, including tuple elements and type arguments. (c) The null-forgiving operator `!` | (a) the literal or `default` expression; (b) each such `?` token; (c) the `!` token |
@@ -833,13 +833,15 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   the fresh object is written (`Copy(list).Add(1)`, `new Snapshot(list).Items.Add(2)`, `Computed.Add(1)` for
   `Computed => new()`). Write to a local that the member itself fills, or make a member that needs no state
   `static`.
-- A static member can hand out static state that FP0105 does not see: `Shared().Clear()` for
-  `static List<int> Shared() => Items;` over a `static readonly` list passes, and so does a static computed
-  property over it. `demo/KnownGaps/Fp0105_StaticMemberHandsOutStaticState.cs` holds the case.
+- FP0105 does not follow a static member that hands out static state: `Shared().Clear()` for
+  `static List<int> Shared() => Items;` over a `static readonly` list passes FP0105, and so does a static computed
+  property over it. FP0203 reports the mutable list where it is declared
+  (`demo/UnhappyPath/Fp0203_StaticMemberHandsOutStaticState.cs`); an immutable collection in its place leaves nothing
+  to change.
 - FP0302 checks what the member itself does between the test and the use: writes, `ref` aliases, `this = …`,
   mutating calls (`Mutators.cs`) and mutating method groups, `await`, `yield return`, and lambdas or local
   functions of the member that write or mutate. It relies on the other rules for the code the member calls:
-  FP0102, FP0104, FP0105, FP0201 and FP0202 for core code, FP0801 and FP0802 where Shell or Async code enters,
+  FP0102, FP0104, FP0105, FP0201, FP0202 and FP0203 for core code, FP0801 and FP0802 where Shell or Async code enters,
   FP0803 for outside types that extend core types. A guard holds as long as those rules stay silent: suppressing
   one of their reports can leave a guarded use that fails. FP0901 reports such a suppression in source for core
   code; switching one of these rules off in `.editorconfig` is the owner's decision and opens the same gap.
@@ -921,7 +923,7 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   `IComparable<T>` constraint; the code that supplies the type argument is trusted, as for every type parameter.
 - FP0102 knows a hash-ordered collection by its static type. Behind an interface such as `IImmutableSet<T>`,
   `IReadOnlySet<T>` or `IReadOnlyDictionary<TKey, TValue>` it is unknown, so the rule reports the conversion to the
-  interface, also when the code that receives it only tests membership: `Has(names)` for
+  interface, also when the code that receives it tests membership alone: `Has(names)` for
   `bool Has(IReadOnlySet<string> set)`. Type such a parameter as the collection. A `foreach` reports whatever its body
   does with the elements, a sum included; `Sum` itself is order-free. The rule judges a key by its type and trusts the
   comparers: an equality comparer passed to the collection can hash by a seed, and a comparer that treats distinct

@@ -8,7 +8,7 @@ public static class OrderChanges
 {
     public sealed class Order(List<int> lines)
     {
-        public List<int> Lines { get; } = lines;
+        public List<int> Lines { get; } = lines; // expect: FP0203
     }
 
     public static ImmutableArray<Order> AddToFirst(ImmutableArray<Order> orders, int line)

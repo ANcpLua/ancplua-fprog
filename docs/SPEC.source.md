@@ -28,6 +28,7 @@
 * **C# Semantic Violations (Analyzer Rules):**
   * **Flache Mutabilität:** Felder ohne `readonly` sowie Properties mit `set` statt `init` (oder reinem `get`).
   * **Gebrochene transitive Unveränderlichkeit:** Ein `record` oder `readonly struct`, der auf ein Array (`T[]`), eine `List<T>`, ein `Dictionary<TKey, TValue>` oder eine veränderliche Klasse verweist, verletzt sowohl die Unveränderlichkeit als auch die strukturelle Wertgleichheit (`Equals`/`GetHashCode` auf Arrays prüft in C# nur die Referenz, nicht den Inhalt).
+  * **Geteilter veränderlicher Zustand:** Dasselbe gilt für jede Klasse, jede Struktur, jedes Interface und jede statische Klasse des Kerns. Ein `static readonly` Feld mit einer `List<T>` ist schreibgeschützt, die Liste dahinter nicht: Jeder Code, der sie erreicht, ändert, was der Kern liest.
   * **Erlaubte Typen:** Primitive Werttypen, `string`, `readonly record struct`, `sealed record` (sofern alle Felder transitiv unveränderlich sind) sowie persistente/unveränderliche Sammlungen (`ImmutableArray<T>`, `ImmutableList<T>`, `FrozenSet<T>`).
 
 ---

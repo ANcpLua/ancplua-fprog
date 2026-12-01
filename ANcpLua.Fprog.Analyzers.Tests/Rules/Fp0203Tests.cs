@@ -314,7 +314,7 @@ public sealed class Fp0203Tests(TestContext testContext)
     }
 
     [TestMethod]
-    public Task FP0203_PlainClassAndMutableStructInCore_NoReport()
+    public Task FP0203_PlainClassAndMutableStructInCore_Reports()
     {
         return VerifyAsync("""
                            using System.Collections.Generic;
@@ -322,8 +322,8 @@ public sealed class Fp0203Tests(TestContext testContext)
                            [Fprog.FunctionalCore]
                            public sealed class Service
                            {
-                               private readonly List<int> items = [];
-                               public int[] Values { get; } = [];
+                               private readonly List<int> {|FP0203:items|} = [];
+                               public int[] {|FP0203:Values|} { get; } = [];
 
                                public int Count() => items.Count + Values.Length;
                            }
@@ -331,7 +331,128 @@ public sealed class Fp0203Tests(TestContext testContext)
                            [Fprog.FunctionalCore]
                            public struct Buffer
                            {
-                               public List<int> Items { get; init; }
+                               public List<int> {|FP0203:Items|} { get; init; }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0203_ClassKeepsTheCallersList_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Cart(List<int> items)
+                           {
+                               public List<int> {|FP0203:Items|} { get; } = items;
+                               public IReadOnlyList<int> {|FP0203:View|} => Items;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0203_StaticFieldsAndPropertiesOfStaticClass_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+                           using System.Text;
+
+                           [Fprog.FunctionalCore]
+                           public static class Registry
+                           {
+                               public static readonly List<int> {|FP0203:Shared|} = new();
+                               public static readonly Dictionary<string, int> {|FP0203:Prices|} = new();
+                               private static readonly string[] {|FP0203:Names|} = ["a", "b"];
+                               private static readonly StringBuilder {|FP0203:Log|} = new();
+                               public static IEnumerable<int> {|FP0203:Evens|} => [2, 4];
+
+                               public static int SharedCount() => Shared.Count + Names.Length + Log.Length;
+                               public static int Price(string name) => Prices.TryGetValue(name, out var price) ? price : 0;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0203_StaticMemberHandsOutStaticState_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public static class Registry
+                           {
+                               private static readonly List<int> {|FP0203:Items|} = [1, 2, 3];
+
+                               private static List<int> Shared() => Items;
+
+                               public static int Reset()
+                               {
+                                   Shared().Clear();
+                                   return 0;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0203_InterfaceAndInstanceMembersOfClasses_Reports()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Collections.ObjectModel;
+
+                           [Fprog.FunctionalCore]
+                           public interface IShop
+                           {
+                               List<int> {|FP0203:Items|} { get; }
+                               static readonly int[] {|FP0203:Sizes|} = [1, 2];
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Shop
+                           {
+                               private readonly HashSet<string> {|FP0203:seen|} = [];
+                               private readonly Memory<byte> {|FP0203:buffer|} = new byte[4];
+                               private readonly ReadOnlyCollection<int> {|FP0203:view|} = new([1]);
+                               public Queue<int> {|FP0203:Pending|} { get; } = new();
+
+                               public int Count() => seen.Count + buffer.Length + view.Count + Pending.Count;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0203_ImmutableMembersOfClassesAndStaticClasses_NoReport()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Frozen;
+                           using System.Collections.Immutable;
+
+                           [Fprog.FunctionalCore]
+                           public static class Registry
+                           {
+                               public static readonly ImmutableArray<int> Shared = [];
+                               public static readonly ImmutableDictionary<string, int> Prices = ImmutableDictionary<string, int>.Empty;
+                               private static readonly FrozenSet<string> Names = FrozenSet<string>.Empty;
+                               private const string Title = "registry";
+
+                               public static int Size() => Shared.Length + Prices.Count + Names.Count + Title.Length;
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Cart(ImmutableArray<int> items)
+                           {
+                               public ImmutableArray<int> Items { get; } = items;
+                               public ImmutableSortedSet<string> Tags { get; } = ImmutableSortedSet.Create<string>(System.StringComparer.Ordinal);
+                               public int Count => Items.Length;
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public interface ICart
+                           {
+                               ImmutableArray<int> Items { get; }
                            }
                            """);
     }
@@ -541,7 +662,7 @@ public sealed class Fp0203Tests(TestContext testContext)
     }
 
     [TestMethod]
-    public Task FP0203_PlainTypesNestedInRecord_NoReport()
+    public Task FP0203_PlainTypesNestedInRecord_Reports()
     {
         return VerifyAsync("""
                            using System.Collections.Generic;
@@ -551,13 +672,13 @@ public sealed class Fp0203Tests(TestContext testContext)
                            {
                                public sealed class Cache
                                {
-                                   private readonly List<int> items = [];
+                                   private readonly List<int> {|FP0203:items|} = [];
                                    public int Count => items.Count;
                                }
 
                                public struct Scratch
                                {
-                                   public int[] Buffer;
+                                   public int[] {|FP0203:Buffer|};
                                }
                            }
                            """);
@@ -715,7 +836,7 @@ public sealed class Fp0203Tests(TestContext testContext)
     }
 
     [TestMethod]
-    public Task FP0203_ExtensionPropertyOnRecord_NoReport()
+    public Task FP0203_DecidedExtensionPropertyInCoreClassCounts_Reports()
     {
         return VerifyAsync("""
                            using System.Collections.Generic;
@@ -728,7 +849,7 @@ public sealed class Fp0203Tests(TestContext testContext)
                            {
                                extension(Order order)
                                {
-                                   public List<int> Ids => [order.Id];
+                                   public List<int> {|FP0203:Ids|} => [order.Id];
                                }
                            }
                            """);

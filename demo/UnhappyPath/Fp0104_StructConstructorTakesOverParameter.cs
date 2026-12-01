@@ -6,7 +6,7 @@ namespace Demo.Fp0104_StructConstructorTakesOverParameter;
 [Fprog.FunctionalCore]
 public struct Cart
 {
-    public readonly List<int> Items;
+    public readonly List<int> Items; // expect: FP0203
 
     public Cart(List<int> items) => Items = items;
 

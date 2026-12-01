@@ -8,7 +8,7 @@ namespace Demo.Fp0104_ConstructorKeepsParameter;
 [Fprog.FunctionalCore]
 public sealed class Ranking
 {
-    private readonly List<int> _scores;
+    private readonly List<int> _scores; // expect: FP0203
 
     public Ranking(List<int> scores)
     {

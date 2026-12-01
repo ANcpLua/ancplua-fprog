@@ -1,18 +1,17 @@
-using System.Collections.Generic;
+using System.Collections.Immutable;
 
 namespace Demo.Fp0104_StructConstructorTakesOverParameter;
 
-// Correct: the new cart starts from a copy of other's items, so the extra item stays in the new cart.
+// Correct: the new cart holds other's items and the extra one; the cart the caller passed in keeps its own items.
 [Fprog.FunctionalCore]
 public struct Cart
 {
-    public readonly List<int> Items;
+    public readonly ImmutableArray<int> Items;
 
-    public Cart(List<int> items) => Items = items;
+    public Cart(ImmutableArray<int> items) => Items = items;
 
     public Cart(Cart other, int extra)
     {
-        this = new Cart([.. other.Items]);
-        Items.Add(extra);
+        this = new Cart(other.Items.Add(extra));
     }
 }

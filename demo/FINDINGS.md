@@ -15,42 +15,12 @@ The member table closed B2 to B9, B12 to B15 and C1 to C7 on 2026-12-01. Their f
 `HappyPath` under the same names. FP0405 closed D1 on 2026-12-01: `Fp0303_FlagTuple.cs` became the pair
 `Fp0405_FlagTuple.cs`. FP0901 closed D3 and D4 on 2026-12-01: `Fp0302_SilencedByPragma.cs` and
 `Fp0301_SilencedBySuppressMessage.cs` became the pairs `Fp0901_SilencedByPragma.cs` and
-`Fp0901_SilencedBySuppressMessage.cs`. FP0102 closed C9 and C10 on 2026-12-01: `Fp0102_HashOrder.cs` became a pair. FP0106 closed S1 to S3 on
-2026-12-01: `Fp0106_SortedCollectionDefaultComparer.cs` became a pair. FP0304 closed B16 and B17 on 2026-12-01:
-`Fp0302_DefaultImmutableArray.cs` became the pair `Fp0304_DefaultImmutableArray.cs`.
-
-## Immutability (FP0203)
-
-### `Fp0203_MutableStaticCollection.cs` (C0, C8, E2, E3)
-
-- **Happens:** any code outside the core can add to the list or the dictionary, and the core reads the result.
-- **Silent because:** FP0203 checks records and readonly structs. The fields are `readonly`, so FP0201 and the
-  static-state check of FP0102 pass them.
-- **Closes it:** FP0203 applies to the fields and properties of every core type, static ones included.
-
-### `Fp0203_MutableCollectionInClass.cs` (E1)
-
-- **Happens:** the caller keeps the list it passed to the constructor and can change it afterwards.
-- **Silent because:** FP0203 checks records and readonly structs, and `Cart` is a sealed class.
-- **Closes it:** the same widening of FP0203.
-
-## State after construction (FP0105)
-
-This case comes from hardening commit `8052881` on 2026-12-01, after a third adversarial review of FP0302's
-reliance on the other rules.
-
-### `Fp0105_StaticMemberHandsOutStaticState.cs` (G1)
-
-- **Happens:** ran on 2026-12-01 with SDK 11.0.100 on osx-arm64. `Registry.First()` throws
-  `ArgumentOutOfRangeException`: `Reset` clears the static list through `Shared()` after `First` tested its count.
-- **Silent because:** FP0104 and FP0105 judge a call by what it receives (AGENTS.md, "Reached from a parameter,
-  reached from a field, mutating call"). A static method receives nothing, so its result counts as fresh, although
-  it can return a static field's object; a static computed property behaves the same. FP0203 checks records and
-  readonly structs, and FP0302 relies on FP0105 for the call to `Reset`.
-- **Closes it:** FP0203 applied to every core type, which reports the mutable static collection where it is
-  declared (work order 5, part 4, planned next). A model of the static fields followed through the static members
-  that return them would close it inside FP0104/FP0105 as well. Taking every static member's result as reached
-  would also report every static factory such as `Make().Add(1)`.
+`Fp0901_SilencedBySuppressMessage.cs`. FP0102 closed C9 and C10 on 2026-12-01: `Fp0102_HashOrder.cs` became a pair.
+FP0106 closed S1 to S3 on 2026-12-01: `Fp0106_SortedCollectionDefaultComparer.cs` became a pair. FP0304 closed B16 and
+B17 on 2026-12-01: `Fp0302_DefaultImmutableArray.cs` became the pair `Fp0304_DefaultImmutableArray.cs`. FP0203,
+applied to every core type, closed C0, C8, E1 to E3 and G1 on 2026-12-01: `Fp0203_MutableStaticCollection.cs` and
+`Fp0203_MutableCollectionInClass.cs` became pairs, and `Fp0105_StaticMemberHandsOutStaticState.cs` became the pair
+`Fp0203_StaticMemberHandsOutStaticState.cs`.
 
 ## Effects without an owner (FP0104, FP0105)
 

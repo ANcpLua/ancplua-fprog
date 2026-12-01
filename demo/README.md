@@ -27,7 +27,7 @@ Generated from `python3 demo/count.py --json`.
 | Project | Errors | Warnings | Infos |
 | --- | --- | --- | --- |
 | HappyPath | 0 | 0 | 0 |
-| UnhappyPath | 3 | 224 | 0 |
+| UnhappyPath | 3 | 242 | 0 |
 | KnownGaps | 0 | 0 | 0 |
 
 | UnhappyPath file | Errors | Warnings | IDs |
@@ -40,26 +40,26 @@ Generated from `python3 demo/count.py --json`.
 | `Fp0102_PlatformConstant.cs` | 0 | 1 | FP0102 x1 |
 | `Fp0102_TimeZoneBehindConversion.cs` | 0 | 7 | FP0102 x5, FP0302 x2 |
 | `Fp0103_OutputParameter.cs` | 0 | 1 | FP0103 x1 |
-| `Fp0104_AliasOfParameter.cs` | 0 | 8 | FP0104 x4, FP0201 x3, FP0601 x1 |
+| `Fp0104_AliasOfParameter.cs` | 0 | 9 | FP0104 x4, FP0201 x3, FP0203 x1, FP0601 x1 |
 | `Fp0104_CallHandsBackParameter.cs` | 0 | 4 | FP0104 x3, FP0302 x1 |
 | `Fp0104_ConditionalReceiver.cs` | 0 | 4 | FP0104 x3, FP0201 x1 |
-| `Fp0104_ConstructorKeepsParameter.cs` | 0 | 3 | FP0104 x2, FP0302 x1 |
+| `Fp0104_ConstructorKeepsParameter.cs` | 0 | 4 | FP0104 x2, FP0203 x1, FP0302 x1 |
 | `Fp0104_ConvertedBranches.cs` | 0 | 1 | FP0104 x1 |
 | `Fp0104_ElementHandedOutByCall.cs` | 0 | 2 | FP0104 x2 |
 | `Fp0104_MutatingCallOnParameter.cs` | 0 | 3 | FP0104 x3 |
 | `Fp0104_NamedTupleSlot.cs` | 0 | 1 | FP0104 x1 |
-| `Fp0104_OutArgument.cs` | 0 | 5 | FP0104 x3, FP0201 x1, FP0801 x1 |
-| `Fp0104_ReferenceInsideValueParameter.cs` | 0 | 1 | FP0104 x1 |
+| `Fp0104_OutArgument.cs` | 0 | 6 | FP0104 x3, FP0201 x1, FP0203 x1, FP0801 x1 |
+| `Fp0104_ReferenceInsideValueParameter.cs` | 0 | 2 | FP0104 x1, FP0203 x1 |
 | `Fp0104_SpanOverParameter.cs` | 0 | 2 | FP0104 x2 |
-| `Fp0104_StructConstructorTakesOverParameter.cs` | 0 | 1 | FP0104 x1 |
+| `Fp0104_StructConstructorTakesOverParameter.cs` | 0 | 2 | FP0104 x1, FP0203 x1 |
 | `Fp0105_CollectionSubclassChangesItself.cs` | 0 | 1 | FP0105 x1 |
-| `Fp0105_DerivedConstructorChangesBaseState.cs` | 0 | 1 | FP0105 x1 |
+| `Fp0105_DerivedConstructorChangesBaseState.cs` | 0 | 2 | FP0105 x1, FP0203 x1 |
 | `Fp0105_EventSubscription.cs` | 0 | 2 | FP0105 x2 |
-| `Fp0105_FieldBehindAlias.cs` | 0 | 3 | FP0105 x2, FP0202 x1 |
+| `Fp0105_FieldBehindAlias.cs` | 0 | 5 | FP0105 x2, FP0202 x1, FP0203 x2 |
 | `Fp0105_FieldKeywordInGetter.cs` | 0 | 1 | FP0105 x1 |
-| `Fp0105_LambdaInConstructorRunsLater.cs` | 0 | 2 | FP0105 x1, FP0302 x1 |
-| `Fp0105_NamedTupleSlot.cs` | 0 | 1 | FP0105 x1 |
-| `Fp0105_StateHeldInAField.cs` | 0 | 3 | FP0105 x3 |
+| `Fp0105_LambdaInConstructorRunsLater.cs` | 0 | 3 | FP0105 x1, FP0203 x1, FP0302 x1 |
+| `Fp0105_NamedTupleSlot.cs` | 0 | 2 | FP0105 x1, FP0203 x1 |
+| `Fp0105_StateHeldInAField.cs` | 0 | 6 | FP0105 x3, FP0203 x3 |
 | `Fp0105_StructReplacesItself.cs` | 0 | 1 | FP0105 x1 |
 | `Fp0106_FormattingByCulture.cs` | 0 | 2 | FP0106 x2 |
 | `Fp0106_QueryOrdersText.cs` | 0 | 2 | FP0106 x2 |
@@ -71,6 +71,9 @@ Generated from `python3 demo/count.py --json`.
 | `Fp0201_PrimaryConstructorParameter.cs` | 0 | 2 | FP0201 x2 |
 | `Fp0202_SetAccessor.cs` | 0 | 1 | FP0202 x1 |
 | `Fp0203_BuilderInRecord.cs` | 0 | 5 | FP0203 x5 |
+| `Fp0203_MutableCollectionInClass.cs` | 0 | 2 | FP0203 x2 |
+| `Fp0203_MutableStaticCollection.cs` | 0 | 2 | FP0203 x2 |
+| `Fp0203_StaticMemberHandsOutStaticState.cs` | 0 | 1 | FP0203 x1 |
 | `Fp0301_DoesNotReturn.cs` | 0 | 2 | FP0301 x2 |
 | `Fp0301_ThrowHelper.cs` | 0 | 5 | FP0301 x4, FP0302 x1 |
 | `Fp0302_ChangeBetweenTestAndUse.cs` | 0 | 1 | FP0302 x1 |

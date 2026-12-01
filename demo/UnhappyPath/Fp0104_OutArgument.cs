@@ -6,7 +6,7 @@ namespace Demo.Fp0104_OutArgument;
 public sealed class Counter
 {
     public int Value; // expect: FP0201
-    public readonly int[] History = new int[4];
+    public readonly int[] History = new int[4]; // expect: FP0203
 }
 
 // Bug: the "pure" function overwrites a field of the caller's object through an out argument. Called twice with

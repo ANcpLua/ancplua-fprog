@@ -5,14 +5,14 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace ancplua_fprog.Rules;
 
-/// <summary>FP0203 reports mutable collections and writable memory held by a record or readonly struct in core.</summary>
+/// <summary>FP0203 reports mutable collections and writable memory held in a field or property of a core type.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class Fp0203MutableCollectionMemberAnalyzer : DiagnosticAnalyzer
 {
     private static readonly DiagnosticDescriptor Rule = FpDescriptors.Create(
         "FP0203",
-        "Do not store mutable collections or memory in records or readonly structs",
-        "Hold an immutable collection instead: ImmutableArray<T>, ImmutableList<T>, ImmutableDictionary<TKey, TValue> or a frozen collection, and string in place of StringBuilder");
+        "Do not store mutable collections or memory in the functional core",
+        "Hold an immutable collection instead: ImmutableArray<T>, ImmutableList<T>, ImmutableDictionary<TKey, TValue> or a frozen collection, sorted with an explicit comparer when its order leaves the collection, and string in place of StringBuilder");
 
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [Rule];
@@ -36,7 +36,6 @@ public sealed class Fp0203MutableCollectionMemberAnalyzer : DiagnosticAnalyzer
         };
 
         if (type is null
-            || !IsRecordOrReadOnlyStruct(symbol.ContainingType)
             || !CoreScope.IsDeclaredInSource(symbol)
             || !CoreScope.IsInCore(symbol)
             || !HasMutableType(type))
@@ -45,11 +44,6 @@ public sealed class Fp0203MutableCollectionMemberAnalyzer : DiagnosticAnalyzer
         var location = symbol.Locations.IsEmpty ? null : symbol.Locations[0];
         if (location is { IsInSource: true })
             context.ReportDiagnostic(Diagnostic.Create(Rule, location));
-    }
-
-    private static bool IsRecordOrReadOnlyStruct(INamedTypeSymbol? type)
-    {
-        return type is { IsRecord: true } or { TypeKind: TypeKind.Struct, IsReadOnly: true };
     }
 
     private static bool HasMutableType(ITypeSymbol type)

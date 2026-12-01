@@ -72,7 +72,7 @@ rule catalog in [AGENTS.md](AGENTS.md).
   `Any`, `All`, `Count`, `Contains`, `Min`, `Max`, an integral or `decimal` `Sum`, `Order(StringComparer.Ordinal)`,
   conversion to another hash-ordered collection or to a sorted one with a comparer, and `Select`, `Where`,
   `SelectMany`, `OfType`, `Cast` and `Distinct` chains that end in one of these stay silent (AGENTS.md, "Hash order").
-  A helper that takes `IReadOnlySet<T>` and only tests membership reports at its call; type the parameter as the
+  A helper that takes `IReadOnlySet<T>` to test membership reports at its call; type the parameter as the
   collection.
 * Newly reported by FP0106: creating a sorted collection of strings that sorts by the current culture, because its
   comparer is missing, a null constant or `Comparer<string>.Default`: `ToImmutableSortedSet()`,
@@ -85,6 +85,14 @@ rule catalog in [AGENTS.md](AGENTS.md).
   `default(ImmutableArray<T>)`, `new ImmutableArray<T>()`, target-typed `new()` or a parameter's default value. It wraps
   no array, so `Length`, the indexer and a list pattern throw `NullReferenceException`. Write `[]` or
   `ImmutableArray<T>.Empty`; `IsDefault` and `IsDefaultOrEmpty` test a value that came from outside the core.
+* FP0203 checks the fields and properties of every core type: besides records and readonly structs also classes,
+  structs, interfaces and static classes, instance and static members. Newly reported:
+  `public static readonly List<int> Shared = new();`, a `Dictionary` in a `static readonly` field,
+  `public List<int> Items { get; }` in a sealed class, `private static readonly string[] Names = ["a", "b"];`, and a
+  mutable list in a static field that a static member hands out, which FP0105 does not follow. Reported as in records
+  before, although the code can be correct: a computed property of type `IEnumerable<T>` or `IReadOnlyList<T>` and a
+  `KeyValuePair<TKey, TValue>` field, since the rule reads the declared type. The message adds: sorted with an explicit
+  comparer when the order leaves the collection.
 * No longer reported: `GetHashCode` of `int`, `long`, `char`, `bool`, `double`, enums, `Guid`, `DateTime`,
   `TimeSpan` and `decimal` (FP0102: the hash comes from the value); `Parse` and `ParseExact` of a type named in
   `fprog_pure_apis` and of a non-framework interface through a type parameter (FP0302: members outside the table
@@ -100,7 +108,7 @@ rule catalog in [AGENTS.md](AGENTS.md).
   use. The unsigned bounds idiom
   `(uint)i < (uint)xs.Length` and a size held in a local (`var n = xs.Length;`) still guard. FP0302 checks what the
   member itself does between the test and the use, and leaves the code it calls to the rules that own its effects
-  (FP0102, FP0104, FP0105, FP0201, FP0202, FP0801, FP0802, FP0803), so a call between the test and the use keeps
+  (FP0102, FP0104, FP0105, FP0201, FP0202, FP0203, FP0801, FP0802, FP0803), so a call between the test and the use keeps
   the guard.
 * Newly reported, as the bugs they are: `d == 0 ? a / d : 0`, `i >= xs.Length ? xs[i] : 0`,
   `xs.IsEmpty ? xs[0] : 0`, a test on another index, an earlier `if` whose body falls through, `a / (d - 0.5m)`

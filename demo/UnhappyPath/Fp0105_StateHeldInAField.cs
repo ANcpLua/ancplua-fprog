@@ -7,7 +7,7 @@ namespace Demo.Fp0105_StateHeldInAField;
 [Fprog.FunctionalCore]
 public static class Pricing
 {
-    private static readonly Dictionary<string, decimal> Cache = new();
+    private static readonly Dictionary<string, decimal> Cache = new(); // expect: FP0203
 
     public static decimal Price(string sku, decimal basePrice)
     {
@@ -22,8 +22,8 @@ public static class Pricing
 [Fprog.FunctionalCore]
 public sealed class Basket
 {
-    private readonly List<string> _items = new();
-    private readonly int[] _totals = new int[1];
+    private readonly List<string> _items = new(); // expect: FP0203
+    private readonly int[] _totals = new int[1]; // expect: FP0203
 
     public int Add(string item)
     {

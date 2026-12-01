@@ -13,7 +13,7 @@ public sealed class Order
 {
     public int Total; // expect: FP0201
     public Line? First; // expect: FP0201
-    public readonly List<Line> Lines = new();
+    public readonly List<Line> Lines = new(); // expect: FP0203
 }
 
 // Bug: each write goes to the caller's objects, only through another name.
