@@ -6,6 +6,7 @@ Usage:  python3 -B scripts/eval.py run [--rules FP0302,FP0103] [--cases Fp0302_D
         python3 -B scripts/eval.py selftest [--model sonnet]    gates 1 to 3 on hand-written files, no trial agent
         python3 -B scripts/eval.py probe [--model sonnet]       one session with the trial options lists what it sees
         python3 -B scripts/eval.py rescore RESULTS WORK_COPY    the current gates over a run whose work folder was kept
+        python3 -B scripts/eval.py rejudge RESULTS [--rubric F] gate 3 again over a finished run, from its artifacts
         python3 -B scripts/eval.py report artifacts/eval/<run>/results.json
 
 `make eval` runs `run` with the Makefile's parameters. It stays outside `make check`: every trial spends tokens and
@@ -644,6 +645,59 @@ def command_rescore(arguments):
     print(f"results: {os.path.join(output, 'results.json')}")
 
 
+def command_rejudge(arguments):
+    """Gate 3 again over the trials of a finished run that passed gates 1 and 2, rebuilt from its artifacts (the result
+    file and the C# files the fix added), for a changed rubric, judge or EvalTool. Gates 1 and 2 keep their verdicts."""
+    global RUBRIC
+    if arguments.rubric:
+        RUBRIC = os.path.realpath(arguments.rubric)
+    results = json.load(open(arguments.results, encoding="utf-8"))
+    run_dir = os.path.dirname(os.path.realpath(arguments.results))
+    run_id = results["run"]["id"] + "-rejudged" + (f"-{arguments.label}" if arguments.label else "")
+    output = os.path.join(ARTIFACTS, run_id)
+    judge_model = arguments.judge_model or results["run"].get("judge_model") or results["run"]["model"]
+    workspace = Workspace(tempfile.mkdtemp(prefix="eval-", dir=os.path.realpath(tempfile.gettempdir())))
+    rejudged = {"run": {**results["run"], "id": run_id, "rejudged_from": results["run"]["id"], "rubric": RUBRIC,
+                        "rejudged_commit": git("rev-parse", "HEAD"), "judge_model": judge_model,
+                        "date": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")},
+                "cases": results["cases"], "trials": []}
+    try:
+        workspace.prepare()
+        prepared = {}
+        for index, trial in enumerate(results["trials"], start=1):
+            if not (trial["gate1"]["passed"] and trial["gate2"]["passed"]):
+                rejudged["trials"].append(trial)
+                continue
+            case, arm, file_name = trial["case"], trial["arm"], trial["case"] + ".cs"
+            if case not in prepared:
+                prepared[case] = prepare_twin(workspace, case)
+            keep = os.path.join(run_dir, "trials", case, f"{arm}-{trial['trial']}")
+            directory = workspace.project(os.path.join(workspace.root, f"t{index:04d}"), file_name,
+                                          read(os.path.join(keep, "result.cs")), arm)
+            added = []
+            for current, _, files in os.walk(os.path.join(keep, "added")):
+                for name in files:
+                    path = os.path.relpath(os.path.join(current, name), os.path.join(keep, "added"))
+                    write(os.path.join(directory, path), read(os.path.join(current, name)))
+                    added.append(path)
+            build = gate1(directory)
+            if not build["passed"]:
+                rejudged["trials"].append({**trial, "rejudge_error": "the rebuilt trial is not silent: " + build["output"][-600:]})
+                continue
+            third = gate3(workspace, directory, file_name, prepared[case], judge_model, arguments.force_judge, sorted(added))
+            rejudged["trials"].append({**trial, "gate3": third, "previous_gate3": trial["gate3"]})
+            before, after = (trial["gate3"] or {}).get("passed"), third["passed"]
+            print(f"  {case} {arm}{trial['trial']}: same job {before} -> {after} ({third['method']})", flush=True)
+            save(output, rejudged)
+    finally:
+        save(output, rejudged)
+        run(["dotnet", "build-server", "shutdown"], REPO, 120)
+        shutil.rmtree(workspace.root, ignore_errors=True)
+    write(os.path.join(output, "table.md"), table(rejudged))
+    print(table(rejudged))
+    print(f"results: {os.path.join(output, 'results.json')}")
+
+
 def finish(workspace, arguments):
     """Removes a work folder that this run created; the artifacts keep each trial's prompt, transcript and result."""
     if arguments.work is None and not arguments.keep_work:
@@ -855,6 +909,12 @@ def main():
     rescore_parser.add_argument("results")
     rescore_parser.add_argument("work_copy")
     rescore_parser.add_argument("--judge-model", default=None)
+    rejudge_parser = commands.add_parser("rejudge", help="gate 3 again over a finished run, from its artifacts")
+    rejudge_parser.add_argument("results")
+    rejudge_parser.add_argument("--rubric", default=None, help="another rubric file, for example the previous one")
+    rejudge_parser.add_argument("--judge-model", default=None)
+    rejudge_parser.add_argument("--force-judge", action="store_true", help="ask the judge also where execution agrees")
+    rejudge_parser.add_argument("--label", default="", help="appended to the output folder's name")
     report_parser = commands.add_parser("report", help="tables of a results.json")
     report_parser.add_argument("results")
     arguments = parser.parse_args()
@@ -867,6 +927,8 @@ def main():
         command_probe(arguments)
     elif arguments.command == "rescore":
         command_rescore(arguments)
+    elif arguments.command == "rejudge":
+        command_rejudge(arguments)
     else:
         command_report(arguments)
 

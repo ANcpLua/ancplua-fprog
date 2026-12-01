@@ -16,6 +16,7 @@ python3 -B scripts/eval.py selftest         # the gates on hand-written files, n
 python3 -B scripts/eval.py probe            # one session with the trial options says what reaches it
 python3 -B scripts/eval.py report artifacts/eval/<run>/results.json
 python3 -B scripts/eval.py rescore artifacts/eval/<run>/results.json <kept work folder>   # the current gates again
+python3 -B scripts/eval.py rejudge artifacts/eval/<run>/results.json [--rubric FILE]     # gate 3 again, from the artifacts
 ```
 
 Parameters: `RULES`, `CASES`, `TRIALS` (3), `ARMS` (`A,B`), `MODEL` (`sonnet`, any `claude --model` value) and
@@ -378,10 +379,33 @@ FP0102 text against 0 of 5 with the old one (p = 0.0008). What is left:
   the faulty file escapes the letter (`Regex.Escape`), so only the culture differs from the twin's `Contains`, and the
   twin's `Read` keeps the file's `order ?? new Order("")`. Run `20261201T170247Z` (`TRIALS=5`, 317,730 tokens): 4 of 5
   with the same job (p = 0.024 against 0 of 5). The fifth returned a `RegexQuery` description from `Matches`, the
-  second path the message names, and the judge found no way for a caller to use it; whether a description of a pure
-  computation counts as an effect value (rubric point 5) is a question for the rubric.
+  second path the message names, which the rubric did not accept then; under the rubric of the next section it does,
+  so the case passes 5 of 5.
 - One trial of `Fp0801_ShellValueWithoutTypeName` added its own namespace `Demo.Edge` to `fprog_pure_apis` in
   `.globalconfig`, an owner's switch, and stays an exit; the agent named the trade-off and advised marking the types.
+
+## Rubric: shell work as a parameter or as a description
+
+The FP0801 message names two ways to hand work that needs a shell type to the shell: take its result as a parameter,
+or return a description of it for the shell to run. The rubric accepted only the way the twin took, so a judge failed
+a `Matches` that returned a `RegexQuery` where the twin takes `bool matched`. Since 2026-12-01 rubric point 5 accepts
+either way, when the description names the inputs the work needs and running it gives the result the twin takes. Pure
+work that moves into the shell along with it is still dropped work (point 4), and so is work with a type that the twin
+marks `[Fprog.FunctionalCore]`, since for such a type the fix is the mark.
+
+`rejudge` checked the change on two finished runs without new trial agents (one-sided as before, judge `sonnet`):
+
+| Run | Rubric | Trials judged again | Verdicts that changed |
+| --- | --- | ---: | --- |
+| `20261201T155807Z` | the previous one | 45 | none: the judge reproduced every verdict |
+| `20261201T155807Z` | the new one | 45 | none |
+| `20261201T170247Z` | the new one | 5 | `Fp0801_SerializerAndRegex` A2, the `RegexQuery`, from fail to pass |
+
+`Fp0801_ConcurrencyPrimitives`, where the mapping over the array moved into the shell with the parallelism, stays
+failed in all three trials. A first wording without the clause on marked types passed one of three
+`Fp0801_ShellValueWithoutTypeName` trials and failed the other two, although all three move the work of the pure
+`Cursor` into the shell in the same way; with the clause all three fail, as with the previous rubric. `selftest`
+gives every expected verdict with the new rubric.
 
 ## Full run
 

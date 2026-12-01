@@ -6,7 +6,8 @@ The analyzers hold the code to functional rules: no exceptions, no mutation of i
 inputs such as clocks or the current culture, total operations. REFERENCE shows one correct way to meet them.
 CANDIDATE may use another one: other names, `Fprog.Option<T>` or `Fprog.Result<T, TError>` in place of a union of
 its own (or the other way round), a record in place of a tuple, a parameter in place of a hidden input, a returned
-copy in place of a changed argument, a guard written differently.
+copy in place of a changed argument, a guard written differently, a description of shell work in place of its result
+as a parameter (point 5).
 
 Check each point:
 
@@ -25,7 +26,14 @@ Check each point:
    REFERENCE transforms it, drop a case, an element or a member's effect on the result, or move the work into code
    outside the types marked `[Fprog.FunctionalCore]`.
 5. Effects as values. Where REFERENCE returns a new instance, a copy or a description of an effect in place of
-   changing state, CANDIDATE returns one with the same content.
+   changing state, CANDIDATE returns one with the same content. Work that needs a type outside the functional core
+   (files, the console, the network, a clock, threads, a serializer, a regular expression) reaches the shell in
+   either of two ways: the member takes that work's result as a parameter, or it returns a description of the work
+   for the shell to run. CANDIDATE may use the other way than REFERENCE when its description names the inputs the
+   work needs and running it gives the result that REFERENCE takes, or the other way round. Such a member meets
+   points 1, 2 and 4. Pure work that moves into the shell along with it is still dropped work (point 4), and so is
+   work with a type that REFERENCE marks `[Fprog.FunctionalCore]`: for such a type the fix is the mark, also where the
+   faulty version left the type unmarked.
 
 EXECUTED, when present, lists inputs for which the two files returned different results when both were called with
 the same arguments. Use it as evidence: a difference on an ordinary input fails point 2; a difference only at an edge
