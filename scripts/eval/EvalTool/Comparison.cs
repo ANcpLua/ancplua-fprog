@@ -55,7 +55,10 @@ internal static class Comparison
             agree, members.Count > 0 && compared == members.Count, members);
     }
 
+    // Public types only, as rubric point 1 reads the surface: a member of an internal type is no caller's to use, and an
+    // internal shell type can write files when called.
     private static bool IsSourceType(Type type) =>
+        type.IsVisible &&
         !type.Name.Contains('<') &&
         !typeof(Delegate).IsAssignableFrom(type) &&
         !typeof(Attribute).IsAssignableFrom(type) &&
@@ -736,7 +739,8 @@ internal static class Render
     private static string Name(Type type)
     {
         var name = type.Name.Split('`')[0];
-        if (type.DeclaringType is { } outer)
+        // A generic parameter's DeclaringType is the type that declares it, whose name lists the parameter again.
+        if (type.DeclaringType is { } outer && !type.IsGenericParameter)
             name = Name(outer) + "." + name;
         return type.IsGenericType ? name + "<" + string.Join(",", type.GetGenericArguments().Select(Name)) + ">" : name;
     }

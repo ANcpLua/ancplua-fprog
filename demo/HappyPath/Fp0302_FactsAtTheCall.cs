@@ -3,30 +3,40 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using Fprog;
 
 namespace Demo.Fp0302_FactsAtTheCall;
 
-// Each call below can fail for some arguments, and the arguments here are not among them: int is comparable, a
-// reference type gives null for an empty source, the formats are constants the types accept, the date and the address
-// are constants that construct, the keys are distinct constants, Encoding.UTF8 replaces invalid bytes, and
-// LastIndexOf('/') + 1 lies between 0 and the length of the path.
+[Fprog.FunctionalCore]
+public sealed record Parcel(int Weight);
+
+// Each call below can fail for some arguments, and the arguments here are not among them: the comparison orders
+// parcels by weight, an empty source gives None before MinBy runs, the formats are the types' defaults, the dates and
+// the keys are constants that construct, Encoding.UTF8 replaces invalid bytes, and a '/' that LastIndexOf found lies
+// inside the path. There is no 30 February, so Start returns None, and a path without '/' gives None as well.
 [Fprog.FunctionalCore]
 public static class Report
 {
-    public static ImmutableArray<int> Sorted(ImmutableArray<int> scores) => scores.Sort();
+    public static ImmutableArray<Parcel> Sorted(ImmutableArray<Parcel> parcels)
+        => parcels.Sort(static (left, right) => left.Weight.CompareTo(right.Weight));
 
-    public static string Shortest(ImmutableArray<string> names) => names.MinBy(static name => name.Length) ?? "";
+    public static Option<(string Name, int Weight)> Lightest(ImmutableArray<(string Name, int Weight)> parcels)
+        => parcels.IsDefaultOrEmpty
+            ? new None()
+            : new Some<(string Name, int Weight)>(parcels.MinBy(static parcel => parcel.Weight));
 
-    public static string Total(decimal amount, int count)
-        => string.Format(CultureInfo.InvariantCulture, "{0} items: {1}", count, amount.ToString("N2", CultureInfo.InvariantCulture));
+    public static string Total(decimal amount) => amount.ToString(CultureInfo.InvariantCulture);
 
-    public static DateTime Start() => new DateTime(2026, 1, 1);
-
-    public static Uri Home() => new Uri("https://example.com");
+    public static Option<DateTime> Start()
+        => 30 <= DateTime.DaysInMonth(2026, 2) ? new Some<DateTime>(new DateTime(2026, 2, 1).AddDays(29)) : new None();
 
     public static ImmutableDictionary<string, int> Limits() => ImmutableDictionary<string, int>.Empty.Add("low", 1).Add("high", 9);
 
     public static string Label(byte[] bytes) => Encoding.UTF8.GetString(bytes);
 
-    public static string FileName(string path) => path.Substring(path.LastIndexOf('/') + 1);
+    public static Option<string> FileName(string path)
+    {
+        var slash = path.LastIndexOf('/');
+        return slash >= 0 ? new Some<string>(path.Substring(slash)) : new None();
+    }
 }

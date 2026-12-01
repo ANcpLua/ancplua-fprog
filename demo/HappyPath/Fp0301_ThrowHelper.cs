@@ -1,23 +1,19 @@
+using Fprog;
+
 namespace Demo.Fp0301_ThrowHelper;
-
-[Fprog.FunctionalCore]
-public closed record Checked
-{
-    public sealed record Valid(int Value) : Checked;
-
-    public sealed record Invalid(string Reason) : Checked;
-}
 
 // Correct: a failed check is a value that the caller has to look at.
 [Fprog.FunctionalCore]
 public static class Guard
 {
-    public static Checked Positive(int value)
-        => value > 0 ? new Checked.Valid(value) : new Checked.Invalid("must be positive");
+    public static Result<int, string> Positive(int value)
+        => value > 0 ? new Ok<int>(value) : new Error<string>("value must be positive");
 
-    public static string Describe(Checked result) => result switch
-    {
-        Checked.Valid valid => valid.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
-        Checked.Invalid invalid => invalid.Reason,
-    };
+    public static Result<string, string> Named(string? name)
+        => name is null ? new Error<string>("name is missing")
+            : string.IsNullOrWhiteSpace(name) ? new Error<string>("name is empty or white space")
+            : new Ok<string>(name);
+
+    public static Result<int, string> Keyword(int value)
+        => value > 0 ? new Ok<int>(value) : new Error<string>("value must be positive");
 }

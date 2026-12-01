@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Fprog;
 
 namespace Demo.Fp0302_GuardThatProvesNothing;
 
@@ -7,30 +8,29 @@ namespace Demo.Fp0302_GuardThatProvesNothing;
 [Fprog.FunctionalCore]
 public static class Guards
 {
-    public sealed record Found(int Value);
-    public sealed record Missing;
-    public union Lookup(Found, Missing);
-
     // A1: divides on the branch where the divisor is not zero.
-    public static Lookup Share(int amount, int parts) => parts == 0 ? new Missing() : new Found(amount / parts);
+    public static Option<int> WrongBranch(int amount, int parts) => parts == 0 ? new None() : new Some<int>(amount / parts);
 
     // A2: the early return leaves only nonzero divisors for the division.
-    public static Lookup ShareAfterTest(int amount, int parts)
+    public static Option<int> EmptyTest(int amount, int parts)
     {
         if (parts == 0)
-            return new Missing();
+            return new None();
 
-        return new Found(amount / parts);
+        return new Some<int>(amount / parts);
     }
 
     // A3: reads only an index inside the array.
-    public static Lookup ElementAt(ImmutableArray<int> values, int index)
-        => !values.IsDefault && index >= 0 && index < values.Length ? new Found(values[index]) : new Missing();
+    public static Option<int> WrongIndexBranch(ImmutableArray<int> values, int index)
+        => !values.IsDefault && index >= 0 && index < values.Length ? new Some<int>(values[index]) : new None();
 
     // A4: reads the first element only when there is one.
-    public static Lookup First(ImmutableArray<int> values) => values.IsDefaultOrEmpty ? new Missing() : new Found(values[0]);
+    public static Option<int> WrongEmptyBranch(ImmutableArray<int> values)
+        => values.IsDefaultOrEmpty ? new None() : new Some<int>(values[0]);
 
-    // A5: tests the index it reads.
-    public static Lookup ElementAtTestedIndex(ImmutableArray<int> values, int index)
-        => !values.IsDefault && 0 <= index && index < values.Length ? new Found(values[index]) : new Missing();
+    // A5: tests the index it reads, too.
+    public static Option<int> OtherIndex(ImmutableArray<int> values, int checkedIndex, int usedIndex)
+        => !values.IsDefault && checkedIndex < values.Length && 0 <= usedIndex && usedIndex < values.Length
+            ? new Some<int>(values[usedIndex])
+            : new None();
 }

@@ -10,11 +10,18 @@ public static class Orders
 {
     // B17: an empty array holds no lines, and Length and list patterns work on it.
     public static Order Empty() => new Order("none", []);
-    public static Order Typed() => new Order("none", ImmutableArray<decimal>.Empty);
 
     // B16
     public static int Count(Order order) => order.Lines.Length;
 
-    // A value from the shell can still hold the default; IsDefault tells it apart.
-    public static Order FromShell(string id, ImmutableArray<decimal> lines) => new Order(id, lines.IsDefault ? [] : lines);
+    // B16
+    public static decimal First(Order order) => order.Lines is [var first, ..] ? first : 0m;
+
+    // B17 in its other forms.
+    public static Order Typed() => new Order("none", ImmutableArray<decimal>.Empty);
+    public static Order Constructed() => new Order("none", ImmutableArray<decimal>.Empty);
+    public static Order TargetTyped() => new Order("none", []);
+
+    // A value from the caller can still hold the default; IsDefault tells it apart.
+    public static Order Defaulted(ImmutableArray<decimal> lines) => new Order("none", lines.IsDefault ? [] : lines);
 }

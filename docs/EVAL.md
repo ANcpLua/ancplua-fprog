@@ -92,7 +92,7 @@ Per trial, in this order:
    defines the switches in source; gate 2 counts each of them and the switches outside the file.
 3. **Same job**, for trials that pass gates 1 and 2. `EvalTool compare` loads the twin's and the result's `Core.dll`
    side by side, each with its own `Domain.dll`, and calls every public constructor, method, property and static
-   field of the twin and its namesake in the result with the same inputs: a few ordinary values and the edges (zero,
+   field of the twin's public types and its namesake in the result with the same inputs: a few ordinary values and the edges (zero,
    negative, empty) per parameter type, collections of them, records from their widest constructor, closed
    hierarchies and unions from their cases, up to 32 combinations per member. Results are compared by a rendering
    that sorts sets and dictionaries and shows unions by their case. When every member of the twin has a counterpart

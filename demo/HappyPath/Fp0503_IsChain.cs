@@ -12,6 +12,6 @@ public static class Fees
     {
         Card => 0.3m,
         Cash => 0m,
-        Voucher => 0.1m,
+        Voucher => 0m,
     };
 }

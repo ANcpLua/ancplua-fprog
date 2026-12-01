@@ -1,20 +1,47 @@
-using System.Collections.Immutable;
-
-namespace Demo.Fp0801_ShellValueWithoutTypeName;
-
-[Fprog.FunctionalCore]
-public static class Report
+namespace Demo.Edge
 {
-    public sealed record Snapshot(int First, ImmutableArray<int> Entries, int Status);
+    // Correct: the cursor and the callback compute from their arguments alone, so they are marked as core types and
+    // the core may use them. The cursor holds nothing to dispose, so it implements no IDisposable.
+    [Fprog.FunctionalCore]
+    public delegate int Read();
 
-    public static int Read(Snapshot cursor)
+    [Fprog.FunctionalCore]
+    public sealed class Cursor
     {
-        var total = cursor.First + 1;
-        foreach (var entry in cursor.Entries)
-            total += entry;
-
-        return total + cursor.Status;
+        public int this[int index] => index;
+        public static int operator +(Cursor cursor, int n) => n;
+        public System.Collections.Generic.List<int>.Enumerator GetEnumerator() => new System.Collections.Generic.List<int> { 1 }.GetEnumerator();
     }
+}
 
-    public static Snapshot Pass(Snapshot snapshot) => snapshot;
+namespace Demo.Trusted
+{
+    public static class CursorSource
+    {
+        public static Edge.Cursor Open() => new();
+        public static Edge.Read Callback() => () => 1;
+    }
+}
+
+namespace Demo.Fp0801_ShellValueWithoutTypeName
+{
+    [Fprog.FunctionalCore]
+    public static class Report
+    {
+        public static int Read()
+        {
+            var cursor = Trusted.CursorSource.Open();
+            var callback = Trusted.CursorSource.Callback();
+            int total = cursor[0] + (cursor + 1);
+
+            foreach (var entry in cursor)
+                total += entry;
+
+            return total + callback();
+        }
+
+        private static object Wrap(object value) => value;
+
+        public static object Pass() => Wrap(Trusted.CursorSource.Open());
+    }
 }

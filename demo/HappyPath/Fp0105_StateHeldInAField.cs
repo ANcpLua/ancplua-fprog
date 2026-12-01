@@ -1,43 +1,36 @@
-using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Linq;
 
 namespace Demo.Fp0105_StateHeldInAField;
 
-// Correct: the table never changes after the type is initialized.
+// Correct: the price follows from the arguments alone, so the same call gives the same price every time.
 [Fprog.FunctionalCore]
 public static class Pricing
 {
-    private static readonly ImmutableDictionary<string, decimal> Rates =
-        ImmutableDictionary<string, decimal>.Empty.SetItem("standard", 1.2m).SetItem("reduced", 1.1m);
-
-    public static decimal Price(string kind, decimal basePrice)
-        => Rates.TryGetValue(kind, out var rate) ? basePrice * rate : basePrice;
+    public static decimal Price(string sku, decimal basePrice) => basePrice * 1.2m;
 }
 
-// Correct: Add returns a new basket; the lengths are computed while the object is built and never change.
+// Correct: Add and Bump return a new basket; the fields never change after construction.
 [Fprog.FunctionalCore]
 public sealed class Basket
 {
     private readonly ImmutableList<string> _items;
-    private readonly ImmutableArray<int> _lengths;
+    private readonly int _total;
 
-    public Basket(ImmutableList<string> items)
+    public Basket() : this([], 0)
+    {
+    }
+
+    private Basket(ImmutableList<string> items, int total)
     {
         _items = items;
-        _lengths = [.. items.Select(static item => item.Length)];
+        _total = total;
     }
 
     public int Count => _items.Count;
 
-    public Basket Add(string item) => new(_items.Add(item));
+    public int Total => _total;
 
-    public int Longest()
-    {
-        var seen = new List<int>();
-        foreach (var length in _lengths)
-            seen.Add(length);
-        seen.Sort(static (left, right) => left.CompareTo(right));
-        return seen.Count == 0 ? 0 : seen[^1];
-    }
+    public Basket Add(string item) => new(_items.Add(item), _total);
+
+    public Basket Bump() => new(_items, _total + 1);
 }

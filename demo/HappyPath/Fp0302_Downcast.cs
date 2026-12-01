@@ -1,5 +1,8 @@
+using Fprog;
+
 namespace Demo.Fp0302_Downcast;
 
+// Correct: a charge that is not Fixed gives None, where the cast threw.
 [Fprog.FunctionalCore]
 public static class Invoice
 {
@@ -9,6 +12,6 @@ public static class Invoice
 
     public sealed record Waived(string Reason) : ICharge;
 
-    public static decimal Total(ICharge charge)
-        => charge is Fixed fixedCharge ? fixedCharge.Amount : 0m;
+    public static Option<decimal> Total(ICharge charge)
+        => charge is Fixed fixedCharge ? new Some<decimal>(fixedCharge.Amount) : new None();
 }

@@ -1,19 +1,13 @@
 namespace Demo.Fp0801_CoreCallsNonCoreCode;
 
+// Correct: the core describes the save for the shell to run, and computes the next number from the counter the shell
+// passes in.
+[Fprog.FunctionalCore]
+public sealed record SaveOrder(string Order);
+
 [Fprog.FunctionalCore]
 public static class Orders
 {
-    public sealed record SaveOrder(int Number, string Description);
-
-    public static SaveOrder Place(string order, int currentNumber) => new(currentNumber + 1, order);
-}
-
-public static class Database
-{
-    public static int Save(string order, int currentNumber)
-    {
-        var command = Orders.Place(order, currentNumber);
-        System.IO.File.AppendAllText("orders.txt", command.Description);
-        return command.Number;
-    }
+    public static SaveOrder Place(string order) => new(order);
+    public static int Next(int counter) => counter + 1;
 }
