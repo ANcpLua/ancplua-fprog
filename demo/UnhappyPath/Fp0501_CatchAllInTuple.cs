@@ -16,10 +16,11 @@ public static class Machine
     public sealed record Accepted(State State) : Outcome;
     public sealed record InvalidTransition : Outcome;
 
+    // Bug: the catch-all also rejects every state or event added later, without a warning.
     public static Outcome Next(State state, Event input) => (state, input) switch
     {
         (Idle, Start) => new Accepted(new Running()),
         (Running, Finish) => new Accepted(new Done()),
-        _ => new Accepted(state), // expect: FP0501
+        _ => new InvalidTransition(), // expect: FP0501
     };
 }

@@ -791,7 +791,9 @@ the owner sees it. FP0901 follows the compiler's own reading of a switch, measur
 - Demo: every case is a pair `demo/UnhappyPath/<Rule>_<Case>.cs` (each reported line ends in `// expect: <ID>`; a
   finding without a source location names its file and line in the message, and that line ends in
   `// expect without location: <ID>`) and
-  `demo/HappyPath/<Rule>_<Case>.cs` (the same job done correctly, silent under every rule).
+  `demo/HappyPath/<Rule>_<Case>.cs` (the same job done correctly, silent under every rule). An UnhappyPath file
+  holds only the bugs its findings report, so its twin fixes those and keeps the file's public members and every
+  other value; `make eval` compares an agent's fix with the twin ([docs/EVAL.md](docs/EVAL.md)).
   `demo/KnownGaps/` holds real bugs that still pass, each with its reason in `demo/FINDINGS.md`.
 - Spawn as many subagents as useful.
 

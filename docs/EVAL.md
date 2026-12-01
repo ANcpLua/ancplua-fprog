@@ -280,7 +280,10 @@ in members or values beyond the fix, the "same job" rate is a lower bound for wh
 `6d291d4` rewrote 29 of the 30 twins from their UnhappyPath file: the same public members, the values the file
 computes, `None` or an error case where it throws, nothing else public. `68ca590` did the same for three twins that
 the first rerun exposed (`Fp0302_PartialCollectionMembers`, `Fp0501_NativeUnionCatchAll`, `Fp0501_CatchAllInTuple`)
-and removed the internal extras of three twins, since the judge read one of them as part of the job. Both commits also
+and removed the internal extras of three twins, since the judge read one of them as part of the job. That made the
+two FP0501 twins keep values their catch-all got wrong (a dog with 2 legs, invalid transitions accepted), a second
+bug that no finding reports; the next commit changed those two UnhappyPath files so their catch-all is right for
+today's cases, and their twins name each case with the right value. Both commits also
 fixed `EvalTool compare`, which now calls public types only and no longer overflows the stack on a nested type of a
 generic type such as `List<int>.Enumerator`.
 

@@ -16,14 +16,13 @@ public static class Machine
     public sealed record Accepted(State State) : Outcome;
     public sealed record InvalidTransition : Outcome;
 
-    // Each transition is named, with the outcome the catch-all gave it, so a state or event added later gets a compiler
-    // warning here.
+    // Each transition is named, so a state or event added later gets a compiler warning here.
     public static Outcome Next(State state, Event input) => (state, input) switch
     {
         (Idle, Start) => new Accepted(new Running()),
         (Running, Finish) => new Accepted(new Done()),
-        (Idle, Finish) => new Accepted(state),
-        (Running, Start) => new Accepted(state),
-        (Done, Start or Finish) => new Accepted(state),
+        (Idle, Finish) => new InvalidTransition(),
+        (Running, Start) => new InvalidTransition(),
+        (Done, Start or Finish) => new InvalidTransition(),
     };
 }
