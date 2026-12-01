@@ -3,6 +3,14 @@
 What each release changes for a project that references the package. The exact definition of every rule is the
 rule catalog in [CLAUDE.md](CLAUDE.md).
 
+## 0.9.1 (unreleased)
+
+* FP0302 reads `TryGetBytes` and `TryGetChars` of `Encoding`, `UTF8Encoding` and `ASCIIEncoding`, which throw on an
+  encoding with an exception fallback: on `Encoding.UTF8` and the other static encodings they stay silent, on
+  `new UTF8Encoding(false, true)` or an encoding from a variable they report. The message for
+  `UTF8Encoding.GetByteCount(ReadOnlySpan<char>)` names a static encoding, as its siblings do, in place of
+  `new UTF8Encoding()`.
+
 ## 0.9.0
 
 * The rules that run because of `[Fprog.FunctionalCore]`, every rule inside the core and FP0803, report errors by

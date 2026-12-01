@@ -5805,7 +5805,8 @@ public sealed class Fp0302Tests(TestContext testContext)
     public Task FP0302_EncodingSpanOverloadsOnStaticEncodings_NoReport()
     {
         // replacing(this) on the span overloads: measured 2026-12-01, no exception in 85,793 byte spans and 85,537 char
-        // spans through Encoding.UTF8, Unicode, BigEndianUnicode, UTF32, ASCII and Latin1.
+        // spans through Encoding.UTF8, Unicode, BigEndianUnicode, UTF32, ASCII and Latin1, and none in 256,608
+        // TryGetBytes and 257,376 TryGetChars calls on each of them; a short destination gives false.
         return VerifyAsync("""
                            using System;
                            using System.Text;
@@ -5822,6 +5823,10 @@ public sealed class Fp0302Tests(TestContext testContext)
                                public static string Letters(byte[] bytes) => Encoding.ASCII.GetString(bytes.AsSpan());
 
                                public static int Wide(string text) => Encoding.Unicode.GetByteCount(text.AsSpan());
+
+                               public static bool Encode(ReadOnlySpan<char> chars, Span<byte> bytes) => Encoding.UTF8.TryGetBytes(chars, bytes, out _);
+
+                               public static bool Decode(ReadOnlySpan<byte> bytes, Span<char> chars) => Encoding.Latin1.TryGetChars(bytes, chars, out _);
                            }
                            """);
     }
@@ -5831,8 +5836,9 @@ public sealed class Fp0302Tests(TestContext testContext)
     {
         // With an exception fallback the span overloads throw as their array siblings do: measured 2026-12-01,
         // new UTF8Encoding(false, true) threw DecoderFallbackException in GetString and GetCharCount for 65,898 of 85,793
-        // byte spans and EncoderFallbackException in GetByteCount for 19,069 of 85,537 char spans. A receiver typed as
-        // UTF8Encoding or ASCIIEncoding binds their overrides.
+        // byte spans and EncoderFallbackException in GetByteCount for 19,069 of 85,537 char spans, and in TryGetBytes
+        // for 35,446 of 256,608 calls and TryGetChars for 166,221 of 257,376. A receiver typed as UTF8Encoding or
+        // ASCIIEncoding binds their overrides.
         return VerifyAsync("""
                            using System;
                            using System.Text;
@@ -5855,6 +5861,16 @@ public sealed class Fp0302Tests(TestContext testContext)
                                public static int AsciiSize(ASCIIEncoding encoding, ReadOnlySpan<char> chars) => encoding.{|FP0302:GetByteCount|}(chars);
 
                                public static int AsciiCharacters(ASCIIEncoding encoding, ReadOnlySpan<byte> bytes) => encoding.{|FP0302:GetCharCount|}(bytes);
+
+                               public static int Utf8Size(UTF8Encoding encoding, ReadOnlySpan<char> chars) => encoding.{|FP0302:GetByteCount|}(chars);
+
+                               public static bool Encode(ReadOnlySpan<char> chars, Span<byte> bytes) => Strict.{|FP0302:TryGetBytes|}(chars, bytes, out _);
+
+                               public static bool Decode(ReadOnlySpan<byte> bytes, Span<char> chars) => Strict.{|FP0302:TryGetChars|}(bytes, chars, out _);
+
+                               public static bool Utf8Encode(UTF8Encoding encoding, ReadOnlySpan<char> chars, Span<byte> bytes) => encoding.{|FP0302:TryGetBytes|}(chars, bytes, out _);
+
+                               public static bool AsciiDecode(ASCIIEncoding encoding, ReadOnlySpan<byte> bytes, Span<char> chars) => encoding.{|FP0302:TryGetChars|}(bytes, chars, out _);
                            }
                            """);
     }

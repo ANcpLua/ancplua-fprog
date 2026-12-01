@@ -29,10 +29,11 @@
 #                    the current culture, and several fail for a malformed format item or an empty oldValue.
 #   wrapper-mutator  a Collection<T> member that writes the wrapped list (Add, Clear, ClearItems, Remove): over a
 #                    read-only list it throws.
-#   fallback-twin    a ReadOnlySpan overload of GetString, GetCharCount or GetByteCount on Encoding or on an encoding
-#                    that overrides it, whose documentation leaves out the DecoderFallbackException or
-#                    EncoderFallbackException of its array sibling. Written down 2026-12-01: on an encoding with an
-#                    exception fallback the span overloads threw as their array siblings do (CLAUDE.md, "replacing").
+#   fallback-twin    a ReadOnlySpan overload of GetString, GetCharCount or GetByteCount, or TryGetBytes or
+#                    TryGetChars, on Encoding or on an encoding that overrides it, whose documentation leaves out the
+#                    DecoderFallbackException or EncoderFallbackException of its array sibling. Written down
+#                    2026-12-01: on an encoding with an exception fallback these overloads threw as their array
+#                    siblings do, and on the six static encodings none threw (CLAUDE.md, "replacing").
 F:System.BitConverter.IsLittleEndian	hidden-platform
 M:System.BitConverter.GetBytes(System.Char)	hidden-platform
 M:System.BitConverter.GetBytes(System.Double)	hidden-platform
@@ -641,12 +642,16 @@ M:System.String.StartsWith(System.Text.Rune)	undocumented
 M:System.String.StartsWith(System.Text.Rune,System.StringComparison)	undocumented
 M:System.Text.ASCIIEncoding.GetByteCount(System.ReadOnlySpan{System.Char})	fallback-twin
 M:System.Text.ASCIIEncoding.GetCharCount(System.ReadOnlySpan{System.Byte})	fallback-twin
+M:System.Text.ASCIIEncoding.TryGetBytes(System.ReadOnlySpan{System.Char},System.Span{System.Byte},System.Int32@)	fallback-twin
+M:System.Text.ASCIIEncoding.TryGetChars(System.ReadOnlySpan{System.Byte},System.Span{System.Char},System.Int32@)	fallback-twin
 M:System.Text.Encoding.GetByteCount(System.ReadOnlySpan{System.Char})	fallback-twin
 M:System.Text.Encoding.GetByteCount(System.String,System.Int32,System.Int32)	index-twin
 M:System.Text.Encoding.GetCharCount(System.ReadOnlySpan{System.Byte})	fallback-twin
 M:System.Text.Encoding.GetEncodings	hidden-database
 M:System.Text.Encoding.GetString(System.ReadOnlySpan{System.Byte})	fallback-twin
 M:System.Text.Encoding.RegisterProvider(System.Text.EncodingProvider)	hidden-global
+M:System.Text.Encoding.TryGetBytes(System.ReadOnlySpan{System.Char},System.Span{System.Byte},System.Int32@)	fallback-twin
+M:System.Text.Encoding.TryGetChars(System.ReadOnlySpan{System.Byte},System.Span{System.Char},System.Int32@)	fallback-twin
 M:System.Text.StringBuilder.Append(System.IFormatProvider,System.Text.StringBuilder.AppendInterpolatedStringHandler@)	builder-growth
 M:System.Text.StringBuilder.Append(System.ReadOnlyMemory{System.Char})	builder-growth
 M:System.Text.StringBuilder.Append(System.ReadOnlySpan{System.Char})	builder-growth
@@ -684,6 +689,8 @@ M:System.Text.StringBuilder.Replace(System.ReadOnlySpan{System.Char},System.Read
 M:System.Text.StringBuilder.Replace(System.Text.Rune,System.Text.Rune)	undocumented
 M:System.Text.StringBuilder.Replace(System.Text.Rune,System.Text.Rune,System.Int32,System.Int32)	undocumented
 M:System.Text.UTF8Encoding.GetCharCount(System.ReadOnlySpan{System.Byte})	fallback-twin
+M:System.Text.UTF8Encoding.TryGetBytes(System.ReadOnlySpan{System.Char},System.Span{System.Byte},System.Int32@)	fallback-twin
+M:System.Text.UTF8Encoding.TryGetChars(System.ReadOnlySpan{System.Byte},System.Span{System.Char},System.Int32@)	fallback-twin
 M:System.TimeOnly.ToLongTimeString	hidden-measured
 M:System.TimeOnly.ToShortTimeString	hidden-measured
 M:System.TimeSpan.Divide(System.Double)	math-twin

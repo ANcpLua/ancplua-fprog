@@ -3048,6 +3048,8 @@ M:System.Text.ASCIIEncoding.GetChars(System.ReadOnlySpan{System.Byte},System.Spa
 M:System.Text.ASCIIEncoding.GetMaxByteCount(System.Int32)	partial	charCount >= 0	check charCount >= 0 first
 M:System.Text.ASCIIEncoding.GetMaxCharCount(System.Int32)	partial	byteCount >= 0	check byteCount >= 0 first
 M:System.Text.ASCIIEncoding.GetString(System.Byte[],System.Int32,System.Int32)	partial		check the range, then Encoding.ASCII.GetString(bytes.AsSpan(byteIndex, byteCount))
+M:System.Text.ASCIIEncoding.TryGetBytes(System.ReadOnlySpan{System.Char},System.Span{System.Byte},System.Int32@)	partial,effect	replacing(this)	call it on a static encoding such as Encoding.UTF8, which replaces invalid input, or validate the input first
+M:System.Text.ASCIIEncoding.TryGetChars(System.ReadOnlySpan{System.Byte},System.Span{System.Char},System.Int32@)	partial,effect	replacing(this)	call it on a static encoding such as Encoding.UTF8, which replaces invalid input, or validate the input first
 M:System.Text.CompositeFormat.Parse(System.String)	partial		an interpolated string with string.Create(CultureInfo.InvariantCulture, ...), which the compiler checks
 M:System.Text.Decoder.Convert(System.Byte*,System.Int32,System.Char*,System.Int32,System.Boolean,System.Int32@,System.Int32@,System.Boolean@)	partial,effect		decode the complete input with Encoding.GetString, or Utf8.ToUtf16 with its OperationStatus
 M:System.Text.Decoder.Convert(System.Byte[],System.Int32,System.Int32,System.Char[],System.Int32,System.Int32,System.Boolean,System.Int32@,System.Int32@,System.Boolean@)	partial,effect		decode the complete input with Encoding.GetString, or Utf8.ToUtf16 with its OperationStatus
@@ -3119,6 +3121,8 @@ M:System.Text.Encoding.GetString(System.Byte[])	partial	replacing(this)	call it 
 M:System.Text.Encoding.GetString(System.Byte[],System.Int32,System.Int32)	partial		check index and count against bytes.Length, then GetString(bytes.AsSpan(index, count)) on a replacement-fallback encoding
 M:System.Text.Encoding.GetString(System.ReadOnlySpan{System.Byte})	partial	replacing(this)	call it on a static encoding such as Encoding.UTF8, which replaces invalid input, or validate the input first
 M:System.Text.Encoding.RegisterProvider(System.Text.EncodingProvider)	effect		register providers once at startup in the shell
+M:System.Text.Encoding.TryGetBytes(System.ReadOnlySpan{System.Char},System.Span{System.Byte},System.Int32@)	partial,effect	replacing(this)	call it on a static encoding such as Encoding.UTF8, which replaces invalid input, or validate the input first
+M:System.Text.Encoding.TryGetChars(System.ReadOnlySpan{System.Byte},System.Span{System.Char},System.Int32@)	partial,effect	replacing(this)	call it on a static encoding such as Encoding.UTF8, which replaces invalid input, or validate the input first
 M:System.Text.Encoding.get_DecoderFallback	total		
 M:System.Text.Encoding.get_EncoderFallback	total		
 M:System.Text.Encoding.set_DecoderFallback(System.Text.DecoderFallback)	partial,effect		construct the encoding with its fallbacks, such as new UTF8Encoding(false, true), or Encoding.GetEncoding(name, encoderFallback, decoderFallback) in the shell
@@ -3291,7 +3295,7 @@ M:System.Text.UTF7Encoding.GetMaxCharCount(System.Int32)	partial	byteCount >= 0	
 M:System.Text.UTF7Encoding.GetString(System.Byte[],System.Int32,System.Int32)	partial		check the range first; Encoding.UTF8.GetString instead of UTF-7
 M:System.Text.UTF8Encoding.GetByteCount(System.Char*,System.Int32)	partial		check count >= 0 and use new UTF8Encoding() (replacement fallback)
 M:System.Text.UTF8Encoding.GetByteCount(System.Char[],System.Int32,System.Int32)	partial		check index and count against chars.Length, then Encoding.UTF8.GetByteCount(chars.AsSpan(index, count))
-M:System.Text.UTF8Encoding.GetByteCount(System.ReadOnlySpan{System.Char})	partial		use new UTF8Encoding() (replacement fallback), or validate the text first
+M:System.Text.UTF8Encoding.GetByteCount(System.ReadOnlySpan{System.Char})	partial	replacing(this)	call it on a static encoding such as Encoding.UTF8, which replaces invalid input, or validate the input first
 M:System.Text.UTF8Encoding.GetByteCount(System.String)	partial		use new UTF8Encoding() (replacement fallback), or validate the text first
 M:System.Text.UTF8Encoding.GetBytes(System.Char*,System.Int32,System.Byte*,System.Int32)	partial,effect		Utf8.FromUtf16(source, destination, out var read, out var written), which returns an OperationStatus
 M:System.Text.UTF8Encoding.GetBytes(System.Char[],System.Int32,System.Int32,System.Byte[],System.Int32)	partial,effect		Encoding.UTF8.GetBytes(string) for a new array, or Utf8.FromUtf16 with its OperationStatus
@@ -3307,6 +3311,8 @@ M:System.Text.UTF8Encoding.GetHashCode	hidden(hash)		key on CodePage, or compare
 M:System.Text.UTF8Encoding.GetMaxByteCount(System.Int32)	partial	charCount >= 0	check charCount >= 0 first
 M:System.Text.UTF8Encoding.GetMaxCharCount(System.Int32)	partial	byteCount >= 0	check byteCount >= 0 first
 M:System.Text.UTF8Encoding.GetString(System.Byte[],System.Int32,System.Int32)	partial		check the range, then Encoding.UTF8.GetString(bytes.AsSpan(index, count))
+M:System.Text.UTF8Encoding.TryGetBytes(System.ReadOnlySpan{System.Char},System.Span{System.Byte},System.Int32@)	partial,effect	replacing(this)	call it on a static encoding such as Encoding.UTF8, which replaces invalid input, or validate the input first
+M:System.Text.UTF8Encoding.TryGetChars(System.ReadOnlySpan{System.Byte},System.Span{System.Char},System.Int32@)	partial,effect	replacing(this)	call it on a static encoding such as Encoding.UTF8, which replaces invalid input, or validate the input first
 M:System.Text.Unicode.UnicodeRange.#ctor(System.Int32,System.Int32)	partial		use a predefined range from UnicodeRanges, or check firstCodePoint and length first
 M:System.Text.Unicode.UnicodeRange.Create(System.Char,System.Char)	partial	firstCharacter <= lastCharacter	check firstCharacter <= lastCharacter first, or use a UnicodeRanges member
 M:System.Text.UnicodeEncoding.GetByteCount(System.Char*,System.Int32)	partial		check count >= 0 and use new UnicodeEncoding() (replacement fallback)
