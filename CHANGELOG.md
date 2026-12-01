@@ -81,6 +81,10 @@ rule catalog in [AGENTS.md](AGENTS.md).
   int>()`, `new SortedList<string, int>()` and `ImmutableSortedSet<string> s = ["b", "a"]`. The same calls with
   `StringComparer.Ordinal`, `Empty.WithComparer(StringComparer.Ordinal)` and `[with(StringComparer.Ordinal), …]` stay
   silent, as do sorted collections of other keys.
+* New rule FP0304: creating the default `ImmutableArray<T>` inside the core, as `default`,
+  `default(ImmutableArray<T>)`, `new ImmutableArray<T>()`, target-typed `new()` or a parameter's default value. It wraps
+  no array, so `Length`, the indexer and a list pattern throw `NullReferenceException`. Write `[]` or
+  `ImmutableArray<T>.Empty`; `IsDefault` and `IsDefaultOrEmpty` test a value that came from outside the core.
 * No longer reported: `GetHashCode` of `int`, `long`, `char`, `bool`, `double`, enums, `Guid`, `DateTime`,
   `TimeSpan` and `decimal` (FP0102: the hash comes from the value); `Parse` and `ParseExact` of a type named in
   `fprog_pure_apis` and of a non-framework interface through a type parameter (FP0302: members outside the table

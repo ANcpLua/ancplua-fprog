@@ -16,17 +16,8 @@ The member table closed B2 to B9, B12 to B15 and C1 to C7 on 2026-12-01. Their f
 `Fp0405_FlagTuple.cs`. FP0901 closed D3 and D4 on 2026-12-01: `Fp0302_SilencedByPragma.cs` and
 `Fp0301_SilencedBySuppressMessage.cs` became the pairs `Fp0901_SilencedByPragma.cs` and
 `Fp0901_SilencedBySuppressMessage.cs`. FP0102 closed C9 and C10 on 2026-12-01: `Fp0102_HashOrder.cs` became a pair. FP0106 closed S1 to S3 on
-2026-12-01: `Fp0106_SortedCollectionDefaultComparer.cs` became a pair.
-
-## Totality (FP0302)
-
-### `Fp0302_DefaultImmutableArray.cs` (B16, B17)
-
-- **Happens:** ran. `default(ImmutableArray<decimal>)` wraps a null array: `Length` and a list pattern throw
-  `NullReferenceException`.
-- **Silent because:** FP0404 reports the empty value of a union, FP0303 reports `default` as a result. `default`
-  as an argument for an `ImmutableArray<T>` is neither.
-- **Closes it:** a rule that reports creating the default `ImmutableArray<T>` in the forms FP0404 knows.
+2026-12-01: `Fp0106_SortedCollectionDefaultComparer.cs` became a pair. FP0304 closed B16 and B17 on 2026-12-01:
+`Fp0302_DefaultImmutableArray.cs` became the pair `Fp0304_DefaultImmutableArray.cs`.
 
 ## Immutability (FP0203)
 

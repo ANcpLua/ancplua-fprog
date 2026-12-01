@@ -27,7 +27,7 @@ Generated from `python3 demo/count.py --json`.
 | Project | Errors | Warnings | Infos |
 | --- | --- | --- | --- |
 | HappyPath | 0 | 0 | 0 |
-| UnhappyPath | 3 | 219 | 0 |
+| UnhappyPath | 3 | 224 | 0 |
 | KnownGaps | 0 | 0 | 0 |
 
 | UnhappyPath file | Errors | Warnings | IDs |
@@ -90,6 +90,7 @@ Generated from `python3 demo/count.py --json`.
 | `Fp0302_ScalarConvertOverloads.cs` | 0 | 2 | FP0302 x2 |
 | `Fp0302_ThrowingConstructors.cs` | 0 | 3 | FP0102 x1, FP0302 x2 |
 | `Fp0303_NullableReturnType.cs` | 0 | 4 | FP0303 x4 |
+| `Fp0304_DefaultImmutableArray.cs` | 0 | 5 | FP0304 x5 |
 | `Fp0401_OpenClassInCore.cs` | 0 | 2 | CS8509 x1, FP0401 x1 |
 | `Fp0403_CaseLeftOpen.cs` | 0 | 1 | FP0403 x1 |
 | `Fp0404_ComputedUnionValue.cs` | 0 | 4 | FP0404 x4 |

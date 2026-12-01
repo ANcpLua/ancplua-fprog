@@ -95,7 +95,7 @@ Observed with SDK 11.0.100, whose compiler is Roslyn 5.12.0, and with the 5.12.0
   cases are its `UnionCaseTypes`. As a case of another union, and as the constraint of a type parameter, it stands
   for its direct subtypes: a value of `V where V : Link<int>` is one of the subtypes of `Link<int>`.
 - Where the rules apply:
-  - inside core: FP0101 to FP0303, FP0401, FP0405, FP0601 to FP0802;
+  - inside core: FP0101 to FP0304, FP0401, FP0405, FP0601 to FP0802;
   - on direct subtypes of every closed class: FP0403;
   - on every union and union value in the compilation: FP0404, FP0501, FP0502, FP0503;
   - on types outside core: FP0803;
@@ -247,6 +247,7 @@ analyzer DLL, so the DLL carries the table as data and reads no resource.
 | FP0301 | A `throw` statement or `throw` expression, including `throw;`; a call to a static `Throw…` helper of an exception type; a call to a member annotated `[DoesNotReturn]` | the `throw` keyword; the method name |
 | FP0302 | Uses a member whose row in the member table is `partial` without meeting its precondition, or a partial operation in the list below. A row applies to the overload selected for a call or method group | see list |
 | FP0303 | (a) A method, local function, lambda, getter or operator returns `null` or `default` through a result type that can hold null, including async results, yielded values, pointers and unconstrained type parameters. (b) A method, local function or operator writes `T?` anywhere in its return type, including tuple elements and type arguments. (c) The null-forgiving operator `!` | (a) the literal or `default` expression; (b) each such `?` token; (c) the `!` token |
+| FP0304 | Creates the default `ImmutableArray<T>`, which wraps no array, so `Length`, the indexer and a list pattern throw `NullReferenceException` on it: `default`, `default(ImmutableArray<T>)`, `new ImmutableArray<T>()` and target-typed `new()`, also as a parameter's default value and as an operand of `==`. `[]` and `ImmutableArray<T>.Empty` hold no elements and work; `IsDefault` and `IsDefaultOrEmpty` test a value that came from outside the core | that expression |
 | FP0401 | A class or record in core is open: it carries neither `sealed`, `static` nor `closed`. Cases of a closed class belong to FP0403 | the type's name |
 | FP0403 | A direct subtype of a closed class carries neither `sealed` nor `closed` | the case's name |
 | FP0404 | Creates the empty value of a union struct whose `Value` is an auto-property. This covers `default`, `default(U)`, and calls to the implicit parameterless constructor with `new U()` or target-typed `new()`, unless an object initializer assigns `Value` | that expression |
@@ -850,6 +851,10 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   struct with a computed `Value` defines its own default. For a union read from emitted metadata the rule knows
   the auto-property by the `[CompilerGenerated]` mark on its getter and takes that mark at its word. The compiler
   leaves it off a partial property, so there a partial `Value` with an automatic getter is left to the author.
+- FP0304 looks at the expressions in the core that create the default `ImmutableArray<T>`. Array elements
+  (`new ImmutableArray<int>[3]`), unassigned fields, the `default` of a struct that holds one, the result of
+  `As<TOther>()` when an element is no `TOther` (its row is `total`, since it does not throw), and values from the
+  shell still hold the default; test such a value with `IsDefault` or `IsDefaultOrEmpty`.
 - For a closed type with an incomplete case list, the compiler requires a catch-all in a switch expression.
   FP0501, FP0502 and FP0503 leave values of that type to the compiler. FP0601 applies the ordinary type-parameter
   checks to a type parameter constrained to it.
