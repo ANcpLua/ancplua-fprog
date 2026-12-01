@@ -19,23 +19,25 @@ Generated from `python3 demo/count.py --json`.
 | Project | Errors | Warnings | Infos |
 | --- | --- | --- | --- |
 | HappyPath | 0 | 0 | 0 |
-| UnhappyPath | 0 | 173 | 0 |
+| UnhappyPath | 0 | 209 | 0 |
 | KnownGaps | 0 | 0 | 0 |
 
 | UnhappyPath file | Warnings | IDs |
 | --- | --- | --- |
 | `Fp0101_VoidDelegates.cs` | 2 | FP0101 x2 |
-| `Fp0102_GuidCreateVersion7.cs` | 3 | FP0102 x3 |
+| `Fp0102_GuidCreateVersion7.cs` | 4 | FP0102 x3, FP0302 x1 |
 | `Fp0102_HashCodeAsData.cs` | 1 | FP0102 x1 |
 | `Fp0102_LocalTimeZone.cs` | 3 | FP0102 x3 |
+| `Fp0102_PlatformConstant.cs` | 1 | FP0102 x1 |
+| `Fp0102_TimeZoneBehindConversion.cs` | 7 | FP0102 x5, FP0302 x2 |
 | `Fp0103_OutputParameter.cs` | 1 | FP0103 x1 |
 | `Fp0104_AliasOfParameter.cs` | 8 | FP0104 x4, FP0201 x3, FP0601 x1 |
-| `Fp0104_CallHandsBackParameter.cs` | 3 | FP0104 x3 |
+| `Fp0104_CallHandsBackParameter.cs` | 4 | FP0104 x3, FP0302 x1 |
 | `Fp0104_ConditionalReceiver.cs` | 4 | FP0104 x3, FP0201 x1 |
-| `Fp0104_ConstructorKeepsParameter.cs` | 2 | FP0104 x2 |
+| `Fp0104_ConstructorKeepsParameter.cs` | 4 | FP0104 x2, FP0302 x2 |
 | `Fp0104_ConvertedBranches.cs` | 1 | FP0104 x1 |
 | `Fp0104_ElementHandedOutByCall.cs` | 2 | FP0104 x2 |
-| `Fp0104_MutatingCallOnParameter.cs` | 3 | FP0104 x3 |
+| `Fp0104_MutatingCallOnParameter.cs` | 5 | FP0104 x3, FP0302 x2 |
 | `Fp0104_NamedTupleSlot.cs` | 1 | FP0104 x1 |
 | `Fp0104_OutArgument.cs` | 5 | FP0104 x3, FP0201 x1, FP0801 x1 |
 | `Fp0104_ReferenceInsideValueParameter.cs` | 1 | FP0104 x1 |
@@ -46,21 +48,21 @@ Generated from `python3 demo/count.py --json`.
 | `Fp0105_EventSubscription.cs` | 2 | FP0105 x2 |
 | `Fp0105_FieldBehindAlias.cs` | 3 | FP0105 x2, FP0202 x1 |
 | `Fp0105_FieldKeywordInGetter.cs` | 1 | FP0105 x1 |
-| `Fp0105_LambdaInConstructorRunsLater.cs` | 1 | FP0105 x1 |
+| `Fp0105_LambdaInConstructorRunsLater.cs` | 2 | FP0105 x1, FP0302 x1 |
 | `Fp0105_NamedTupleSlot.cs` | 1 | FP0105 x1 |
 | `Fp0105_StateHeldInAField.cs` | 3 | FP0105 x3 |
 | `Fp0105_StructReplacesItself.cs` | 1 | FP0105 x1 |
-| `Fp0106_FormattingByCulture.cs` | 2 | FP0106 x2 |
+| `Fp0106_FormattingByCulture.cs` | 3 | FP0106 x2, FP0302 x1 |
 | `Fp0106_QueryOrdersText.cs` | 2 | FP0106 x2 |
 | `Fp0106_SortingStringsByCulture.cs` | 1 | FP0106 x1 |
 | `Fp0106_SpanBinarySearch.cs` | 1 | FP0106 x1 |
-| `Fp0106_SpanStringComparer.cs` | 1 | FP0106 x1 |
+| `Fp0106_SpanStringComparer.cs` | 2 | FP0106 x1, FP0302 x1 |
 | `Fp0107_PointersInCore.cs` | 9 | FP0107 x9 |
 | `Fp0201_PrimaryConstructorParameter.cs` | 2 | FP0201 x2 |
 | `Fp0202_SetAccessor.cs` | 1 | FP0202 x1 |
 | `Fp0203_BuilderInRecord.cs` | 5 | FP0203 x5 |
 | `Fp0301_DoesNotReturn.cs` | 2 | FP0301 x2 |
-| `Fp0301_ThrowHelper.cs` | 4 | FP0301 x4 |
+| `Fp0301_ThrowHelper.cs` | 5 | FP0301 x4, FP0302 x1 |
 | `Fp0302_ChangeBetweenTestAndUse.cs` | 1 | FP0302 x1 |
 | `Fp0302_ChangeThroughFreshLocal.cs` | 1 | FP0302 x1 |
 | `Fp0302_DictionaryIndexer.cs` | 5 | FP0302 x5 |
@@ -69,9 +71,13 @@ Generated from `python3 demo/count.py --json`.
 | `Fp0302_ElementByPosition.cs` | 1 | FP0302 x1 |
 | `Fp0302_EmptySequence.cs` | 2 | FP0302 x2 |
 | `Fp0302_GuardThatProvesNothing.cs` | 5 | FP0302 x5 |
-| `Fp0302_MethodGroup.cs` | 3 | FP0302 x3 |
-| `Fp0302_ParseExactAndConvert.cs` | 2 | FP0302 x2 |
+| `Fp0302_MethodGroup.cs` | 5 | FP0102 x2, FP0302 x3 |
+| `Fp0302_ParseExactAndConvert.cs` | 3 | FP0102 x1, FP0302 x2 |
+| `Fp0302_PartialCollectionMembers.cs` | 3 | FP0302 x3 |
+| `Fp0302_PartialMathMembers.cs` | 2 | FP0302 x2 |
+| `Fp0302_PartialTextAndRangeMembers.cs` | 3 | FP0302 x3 |
 | `Fp0302_ScalarConvertOverloads.cs` | 2 | FP0302 x2 |
+| `Fp0302_ThrowingConstructors.cs` | 3 | FP0102 x1, FP0302 x2 |
 | `Fp0303_NullableReturnType.cs` | 4 | FP0303 x4 |
 | `Fp0401_OpenClassInCore.cs` | 2 | CS8509 x1, FP0401 x1 |
 | `Fp0403_CaseLeftOpen.cs` | 1 | FP0403 x1 |
@@ -94,6 +100,7 @@ Generated from `python3 demo/count.py --json`.
 | `Fp0801_ImplicitlyTypedShellObject.cs` | 4 | FP0801 x3, FP0802 x1 |
 | `Fp0801_InjectedClock.cs` | 3 | FP0801 x3 |
 | `Fp0801_QueryOverShellExtension.cs` | 1 | FP0801 x1 |
+| `Fp0801_SerializerAndRegex.cs` | 4 | FP0801 x4 |
 | `Fp0801_ShellValueWithoutTypeName.cs` | 6 | FP0801 x6 |
 | `Fp0801_TrustedLibrary.cs` | 1 | FP0801 x1 |
 | `Fp0801_UnnamedShellExtension.cs` | 1 | FP0801 x1 |

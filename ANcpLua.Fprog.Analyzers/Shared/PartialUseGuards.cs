@@ -35,7 +35,7 @@ internal static partial class PartialUseGuards
     }
 
     /// <summary><c>Nullable&lt;T&gt;.Value</c>: the bad state is a null receiver.</summary>
-    public static bool GuardsNullableValue(IPropertyReferenceOperation use)
+    private static bool GuardsNullableValue(IPropertyReferenceOperation use)
     {
         var guard = new Guard(use, null);
         return guard.NullSubject(use.Instance) && guard.Excludes(Formula.True);
@@ -228,7 +228,7 @@ internal static partial class PartialUseGuards
                     continue;
 
                 var value = Linear.Of(index);
-                if (SystemTypes.IsUnsigned(variable.Reference?.Type))
+                if (SystemTypes.IsUnsigned(variable.Reference?.Type) || IsSize(path))
                     facts.Add(Compare(value, BinaryOperatorKind.GreaterThanOrEqual, Linear.Zero));
 
                 if (path is { Root: ILocalSymbol local, Members.IsEmpty: true })
@@ -236,6 +236,15 @@ internal static partial class PartialUseGuards
             }
 
             return Formula.All(facts, true);
+        }
+
+        // The Length or Count of a System collection, string or span is a size, so it is not negative.
+        private static bool IsSize(Path path)
+        {
+            return path.Members.Length > 0
+                   && path.Members[path.Members.Length - 1] is IPropertySymbol { Name: "Length" or "Count", Parameters.IsEmpty: true } property
+                   && SystemTypes.IsBuiltInIntegral(property.Type)
+                   && IsOwnSystemProperty(property);
         }
 
         /// <summary>

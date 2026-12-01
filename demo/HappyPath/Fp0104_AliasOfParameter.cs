@@ -14,7 +14,7 @@ public static class Normalizer
     public static ImmutableArray<int> Sorted(ImmutableArray<int> values)
     {
         var copy = values.ToArray();          // a new array
-        System.Array.Sort(copy);
+        System.Array.Sort(copy, static (left, right) => left.CompareTo(right));
         return [.. copy];
     }
 

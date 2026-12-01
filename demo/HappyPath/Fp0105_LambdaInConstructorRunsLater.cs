@@ -8,11 +8,11 @@ namespace Demo.Fp0105_LambdaInConstructorRunsLater;
 public sealed class Ledger
 {
     private readonly ImmutableList<int> _entries = [1, 2, 3];
-    private readonly Lazy<ImmutableList<int>> _trimmed;
+    private readonly Func<ImmutableList<int>> _trimmed;
 
-    public Ledger() => _trimmed = new Lazy<ImmutableList<int>>(() => _entries.Clear());
+    public Ledger() => _trimmed = () => _entries.Clear();
 
-    public int Trimmed => _trimmed.Value.Count;
+    public int Trimmed => _trimmed().Count;
 
     public int First() => _entries.Count > 0 ? _entries[0] : -1;
 }

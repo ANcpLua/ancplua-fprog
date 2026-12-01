@@ -1182,6 +1182,45 @@ public sealed class Fp0801Tests(TestContext testContext)
                            """);
     }
 
+    [TestMethod]
+    public Task FP0801_SerializerAndRegexAreShell_Reports()
+    {
+        // B14, B15 and C6 of the 2026-11-28 review: System.Text.Json and System.Text.RegularExpressions lie below
+        // System.Text and are Shell all the same.
+        return VerifyAsync("""
+                           using System.Text.Json;
+                           using System.Text.RegularExpressions;
+
+                           [Fprog.FunctionalCore]
+                           public sealed record Order(string Id);
+
+                           [Fprog.FunctionalCore]
+                           public static class Boundary
+                           {
+                               public static Order? Read(string json) => {|FP0801:JsonSerializer|}.Deserialize<Order>(json);
+
+                               public static bool Matches(string pattern, string input) => {|FP0801:Regex|}.IsMatch(input, pattern);
+
+                               public static bool HasLetter(string input, string letter)
+                                   => {|FP0801:Regex|}.IsMatch(input, letter, {|FP0801:RegexOptions|}.IgnoreCase);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0801_SerializerNamedInPureApis_NoReport()
+    {
+        return FpAnalyzerTestHost.VerifyRuleAsync("FP0801", """
+            using System.Text.Json;
+
+            [Fprog.FunctionalCore]
+            public static class Boundary
+            {
+                public static string Write(int[] values) => JsonSerializer.Serialize(values);
+            }
+            """, "is_global = true\nfprog_pure_apis = System.Text.Json", testContext.CancellationToken);
+    }
+
     private Task VerifyAsync(string source)
     {
         return FpAnalyzerTestHost.VerifyRuleAsync("FP0801", source, testContext.CancellationToken);

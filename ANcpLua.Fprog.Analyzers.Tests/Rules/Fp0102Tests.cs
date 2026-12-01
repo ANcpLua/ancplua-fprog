@@ -202,7 +202,7 @@ public sealed class Fp0102Tests(TestContext testContext)
                            public static class Sample
                            {
                                public static string Name => nameof(System.DateTime.Now);
-                               public static DateTime Deterministic(DateTime date, TimeZoneInfo zone) => TimeZoneInfo.ConvertTime(date, zone);
+                               public static DateTimeOffset Deterministic(DateTimeOffset date, TimeZoneInfo zone) => TimeZoneInfo.ConvertTime(date, zone);
                                public static TimeZoneInfo Utc => TimeZoneInfo.Utc;
                                public static CultureInfo Culture => CultureInfo.InvariantCulture;
                                public static StringComparer Comparer => StringComparer.Ordinal;
@@ -241,6 +241,75 @@ public sealed class Fp0102Tests(TestContext testContext)
                            public static class Sample
                            {
                                public static System.DateTime Clock() => System.DateTime.UtcNow;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0102_HiddenTableRows_Reports()
+    {
+        // C1 to C5 and C7 of the 2026-11-28 review: members whose result follows the local time zone, the machine's
+        // time-zone database or the processor, without naming them.
+        return VerifyAsync("""
+                           using System;
+
+                           [Fprog.FunctionalCore]
+                           public static class Clock
+                           {
+                               public static DateTimeOffset WithOffset(DateTime time) => new {|FP0102:DateTimeOffset|}(time);
+
+                               public static DateTimeOffset Converted(DateTime time) => {|FP0102:time|};
+
+                               public static bool IsSummerTime(DateTime time) => time.{|FP0102:IsDaylightSavingTime|}();
+
+                               public static DateTime ToUtc(DateTime time) => TimeZoneInfo.{|FP0102:ConvertTimeToUtc|}(time);
+
+                               public static DateTime InVienna(DateTime time) => TimeZoneInfo.{|FP0102:ConvertTimeBySystemTimeZoneId|}(time, "Europe/Vienna");
+
+                               public static DateTime InZone(DateTime time, TimeZoneInfo zone) => TimeZoneInfo.{|FP0102:ConvertTime|}(time, zone);
+
+                               public static bool LowByteFirst() => BitConverter.{|FP0102:IsLittleEndian|};
+
+                               public static string Shared(string text) => string.{|FP0102:Intern|}(text);
+
+                               public static string Joined(int[] values) => string.{|FP0102:Join|}(",", values);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0102_CultureThatFP0106Reports_NoReport()
+    {
+        // These calls have an overload with an IFormatProvider or a StringComparison; FP0106 reports them.
+        return VerifyAsync("""
+                           using System;
+
+                           [Fprog.FunctionalCore]
+                           public static class Text
+                           {
+                               public static int Number(string text) => int.Parse(text);
+
+                               public static string Upper(string text) => text.ToUpper();
+
+                               public static bool Starts(string text) => text.StartsWith("a");
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0102_ValueHashCodesAndInvariantMembers_NoReport()
+    {
+        // The member table classes the hash codes of int, Guid and DateTime as total: they are computed from the value.
+        return VerifyAsync("""
+                           using System;
+                           using System.Globalization;
+
+                           [Fprog.FunctionalCore]
+                           public static class Values
+                           {
+                               public static int Hash(int number, Guid id, DateTime day) => number.GetHashCode() ^ id.GetHashCode() ^ day.GetHashCode();
+
+                               public static string Text(int number) => number.ToString(CultureInfo.InvariantCulture);
                            }
                            """);
     }

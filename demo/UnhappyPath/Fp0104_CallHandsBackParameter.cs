@@ -26,7 +26,7 @@ public static class Scores
         return scores.Count;
     }
 
-    private static SortedSet<int> Window(SortedSet<int> scores) => scores.GetViewBetween(0, 10);
+    private static SortedSet<int> Window(SortedSet<int> scores) => scores.GetViewBetween(0, 10); // expect: FP0302
 
     private static List<int> Pick(List<int> scores) => scores;
 }

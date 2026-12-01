@@ -8,7 +8,7 @@ namespace Demo.Fp0105_StateHeldInAField;
 public static class Pricing
 {
     private static readonly ImmutableDictionary<string, decimal> Rates =
-        ImmutableDictionary<string, decimal>.Empty.Add("standard", 1.2m).Add("reduced", 1.1m);
+        ImmutableDictionary<string, decimal>.Empty.SetItem("standard", 1.2m).SetItem("reduced", 1.1m);
 
     public static decimal Price(string kind, decimal basePrice)
         => Rates.TryGetValue(kind, out var rate) ? basePrice * rate : basePrice;
@@ -38,7 +38,7 @@ public sealed class Basket
         var seen = new List<int>();
         foreach (var length in _lengths)
             seen.Add(length);
-        seen.Sort();
+        seen.Sort(static (left, right) => left.CompareTo(right));
         return seen.Count == 0 ? 0 : seen[^1];
     }
 }

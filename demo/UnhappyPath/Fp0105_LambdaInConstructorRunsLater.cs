@@ -20,7 +20,7 @@ public sealed class Ledger
         });
     }
 
-    public int Trimmed => _trimmed.Value;
+    public int Trimmed => _trimmed.Value; // expect: FP0302
 
     public int First() => _entries.Count > 0 ? _entries[0] : -1;
 }

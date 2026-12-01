@@ -11,7 +11,7 @@ public static class History
     public static ImmutableArray<string> ByName(ImmutableArray<string> names)
     {
         var copy = names.ToArray();
-        copy.AsSpan().Sort(Comparer<string>.Default); // expect: FP0106
+        copy.AsSpan().Sort(Comparer<string>.Default); // expect: FP0106, FP0302
         return [.. copy];
     }
 }

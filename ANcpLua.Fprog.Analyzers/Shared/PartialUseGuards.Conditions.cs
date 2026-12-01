@@ -97,7 +97,7 @@ internal static partial class PartialUseGuards
                         _ => Formula.Unknown
                     };
                 case IInvocationOperation { TargetMethod.Name: "Any", Arguments.Length: 1 } any
-                    when SystemTypes.IsLinqOperatorClass(any.TargetMethod.ContainingType, out _):
+                    when SystemTypes.IsLinqOperatorClass(any.TargetMethod.ContainingType):
                     return InputOf(any.Arguments[0].Value) is { Kind: InputKind.Collection } sequence
                         ? SizeTest(sequence, BinaryOperatorKind.GreaterThan, 0)
                         : Formula.Unknown;

@@ -291,16 +291,9 @@ public sealed class Fp0302Tests(TestContext testContext)
                            {
                                public static int? Number(string text) => int.TryParse(text, out var value) ? value : null;
 
-                               public static System.DateTime? When(string text)
-                                   => System.DateTime.TryParseExact(text, "yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var value)
-                                       ? value
-                                       : null;
-
                                public static int Head(IEnumerable<int> xs) => xs.FirstOrDefault();
 
                                public static int Tail(IEnumerable<int> xs) => xs.LastOrDefault(-1);
-
-                               public static int Only(IEnumerable<int> xs) => xs.SingleOrDefault(x => x > 0);
 
                                public static int Third(IEnumerable<int> xs) => xs.ElementAtOrDefault(2);
 
@@ -792,7 +785,7 @@ public sealed class Fp0302Tests(TestContext testContext)
                            {
                                public static Dictionary<string, int> Swap(IReadOnlyDictionary<string, int> source)
                                {
-                                   var d = new Dictionary<string, int>(source);
+                                   var d = new {|FP0302:Dictionary|}<string, int>(source);
                                    (d["a"], (d["b"], _)) = ({|FP0302:d["b"]|}, ({|FP0302:d["a"]|}, 0));
                                    d["c"] = d["d"] = {|FP0302:d["a"]|};
                                    return d;
@@ -1033,7 +1026,6 @@ public sealed class Fp0302Tests(TestContext testContext)
 
                                public static int Tail(ImmutableArray<int> xs) => xs.LastOrDefault(x => x > 0);
 
-                               public static int Only(ImmutableArray<int> xs) => xs.SingleOrDefault();
 
                                public static int Third(ImmutableArray<int> xs) => xs.ElementAtOrDefault(2);
 
@@ -1269,7 +1261,7 @@ public sealed class Fp0302Tests(TestContext testContext)
     }
 
     [TestMethod]
-    public Task FP0302_ParseAndParseExactThroughNonPureTypeParameter_Reports()
+    public Task FP0302_ParseAndParseExactThroughNonPureTypeParameter_NoReport()
     {
         return VerifyAsync("""
                            using System;
@@ -1283,9 +1275,9 @@ public sealed class Fp0302Tests(TestContext testContext)
                            [Fprog.FunctionalCore]
                            public static class Read
                            {
-                               public static T One<T>(string text) where T : IInput<T> => T.{|FP0302:Parse|}(text);
+                               public static T One<T>(string text) where T : IInput<T> => T.Parse(text);
 
-                               public static Func<string, T> Exact<T>() where T : IInput<T> => T.{|FP0302:ParseExact|};
+                               public static Func<string, T> Exact<T>() where T : IInput<T> => T.ParseExact;
                            }
                            """);
     }
@@ -1418,7 +1410,6 @@ public sealed class Fp0302Tests(TestContext testContext)
 
                                public static string Encode(byte[] value) => Convert.ToBase64String(value);
 
-                               public static int EncodeTo(byte[] value, char[] output) => Convert.ToBase64CharArray(value, 0, value.Length, output, 0);
 
                                public static int Decode(string text, Span<byte> bytes)
                                    => Convert.TryFromBase64String(text, bytes, out var count) ? count : 0;
@@ -1463,7 +1454,7 @@ public sealed class Fp0302Tests(TestContext testContext)
     }
 
     [TestMethod]
-    public Task FP0302_SeededAggregateAndNullableOrReferenceExtremaAndAverage_NoReport()
+    public Task FP0302_SeededAggregateAndNullableExtremaAndAverage_NoReport()
     {
         return VerifyAsync("""
                            using System;
@@ -1478,10 +1469,6 @@ public sealed class Fp0302Tests(TestContext testContext)
                                public static int? Maximum(IEnumerable<int?> xs) => xs.Max();
 
                                public static double? Mean(IEnumerable<int?> xs) => xs.Average();
-
-                               public static string? Minimum(IEnumerable<string> names) => names.Min(StringComparer.Ordinal);
-
-                               public static string? Shortest(IEnumerable<string> names) => names.MinBy(name => name.Length);
 
                                public static Func<IEnumerable<int>, int, Func<int, int, int>, int> CombineGroup() => Enumerable.Aggregate;
 
@@ -1954,7 +1941,7 @@ public sealed class Fp0302Tests(TestContext testContext)
     }
 
     [TestMethod]
-    public Task FP0302_ParseOfConfiguredPureTypesAndNamespaces_Reports()
+    public Task FP0302_ParseOfConfiguredPureTypesAndNamespaces_NoReport()
     {
         const string source = """
                               namespace Inputs.Trusted
@@ -1982,9 +1969,9 @@ public sealed class Fp0302Tests(TestContext testContext)
                               public static class Input
                               {
                                   public static int Read(string input)
-                                      => Inputs.Trusted.Reader.{|FP0302:Parse|}(input);
+                                      => Inputs.Trusted.Reader.Parse(input);
 
-                                  public static System.Func<string, int> Exact() => Inputs.Other.Exact.{|FP0302:ParseExact|};
+                                  public static System.Func<string, int> Exact() => Inputs.Other.Exact.ParseExact;
 
                                   public static int Other(string input) => Inputs.Other.Reader.Parse(input);
                               }
@@ -2601,7 +2588,7 @@ public sealed class Fp0302Tests(TestContext testContext)
                                    for (var index = values.Count - 1; index >= 0; index--)
                                    {
                                        sum += {|FP0302:values[index]|};
-                                       values.RemoveAt(0);
+                                       values.{|FP0302:RemoveAt|}(0);
                                    }
 
                                    return sum;
@@ -3242,7 +3229,7 @@ public sealed class Fp0302Tests(TestContext testContext)
                                    if (index < 0 || index >= bits.Length)
                                        return false;
 
-                                   bits.Length--;
+                                   bits.{|FP0302:Length|}--;
                                    return {|FP0302:bits[index]|};
                                }
 
@@ -3990,7 +3977,7 @@ public sealed class Fp0302Tests(TestContext testContext)
                                    for (var index = 0; index < count; index++)
                                    {
                                        sum += {|FP0302:values[index]|};
-                                       values.RemoveAt(0);
+                                       values.{|FP0302:RemoveAt|}(0);
                                    }
 
                                    return sum;
@@ -4191,7 +4178,7 @@ public sealed class Fp0302Tests(TestContext testContext)
                                        return 0;
 
                                    var view = new System.Collections.ObjectModel.Collection<int>(items);
-                                   view.Clear();
+                                   view.{|FP0302:Clear|}();
                                    return {|FP0302:items[0]|};
                                }
 
@@ -4200,7 +4187,7 @@ public sealed class Fp0302Tests(TestContext testContext)
                                    if (items.Count == 0)
                                        return 0;
 
-                                   var view = new System.Collections.ObjectModel.Collection<int>(items) { 1 };
+                                   var view = new System.Collections.ObjectModel.Collection<int>(items) { {|FP0302:1|} };
                                    return {|FP0302:items[0]|} + view.Count;
                                }
 
@@ -4211,7 +4198,7 @@ public sealed class Fp0302Tests(TestContext testContext)
                                    if (list.Count == 0)
                                        return 0;
 
-                                   view.Clear();
+                                   view.{|FP0302:Clear|}();
                                    return {|FP0302:list[0]|};
                                }
 
@@ -4903,6 +4890,263 @@ public sealed class Fp0302Tests(TestContext testContext)
                 }
             }
             """, ReferencedHolder, testContext.CancellationToken);
+    }
+
+    [TestMethod]
+    public Task FP0302_TableRowsWithoutPrecondition_Reports()
+    {
+        // B5, B7, B8, B9 and B13 of the 2026-11-28 review: partial rows of the member table without a precondition
+        // report at every use, constructors at the written type name or at the new keyword.
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+                           using System.Globalization;
+
+                           [Fprog.FunctionalCore]
+                           public static class Rows
+                           {
+                               public static ImmutableDictionary<string, int> Lengths(ImmutableArray<string> names)
+                                   => names.{|FP0302:ToImmutableDictionary|}(static name => name, static name => name.Length);
+
+                               public static ImmutableDictionary<string, int> Register(ImmutableDictionary<string, int> prices, string name)
+                                   => prices.{|FP0302:Add|}(name, 1);
+
+                               public static DateTime Day(int year, int month, int day) => new {|FP0302:DateTime|}(year, month, day);
+
+                               public static DateTime Target(int year) => {|FP0302:new|}(year, 1, 1);
+
+                               public static DateTime Qualified(int year) => new System.{|FP0302:DateTime|}(year, 1, 1);
+
+                               public static string Fill(string format, int value) => string.{|FP0302:Format|}(CultureInfo.InvariantCulture, format, value);
+
+                               public static Func<string, IFormatProvider, int> Group() => int.{|FP0302:Parse|};
+
+                               public static int Literal() => new Dictionary<string, int> { {|FP0302:{ "a", 1 }|} }.Count;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_PreconditionsLeftOpen_Reports()
+    {
+        // B2, B3, B4, B6 and B12: a precondition that the constants and the path condition leave open reports.
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+                           using System.Linq;
+
+                           [Fprog.FunctionalCore]
+                           public static class Open
+                           {
+                               public static int Limit(int value, int low, int high) => Math.{|FP0302:Clamp|}(value, low, high);
+
+                               public static int Swapped(int value) => Math.{|FP0302:Clamp|}(value, 10, 1);
+
+                               public static (int, int) Share(int total, int parts) => Math.{|FP0302:DivRem|}(total, parts);
+
+                               public static string Tail(string text, int start) => text.{|FP0302:Substring|}(start);
+
+                               public static string Head(string text, int length) => text.{|FP0302:Substring|}(0, length);
+
+                               public static string Window(string text, int start, int length)
+                                   => start >= 0 && length >= 0 ? text.{|FP0302:Substring|}(start, length) : text;
+
+                               public static ImmutableArray<int> Without(ImmutableArray<int> values, int index) => values.{|FP0302:RemoveAt|}(index);
+
+                               public static IEnumerable<int> FirstNumbers(int count) => Enumerable.{|FP0302:Range|}(0, count);
+
+                               public static IEnumerable<int> Negative() => Enumerable.{|FP0302:Range|}(0, -1);
+
+                               public static List<int> Sized(int capacity) => new {|FP0302:List|}<int>(capacity);
+
+                               public static decimal Rounded(decimal value, int decimals) => Math.{|FP0302:Round|}(value, decimals);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_PreconditionsMetByConstantsAndGuards_NoReport()
+    {
+        // Everyday calls whose constant arguments or enclosing tests leave no failing value.
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+                           using System.Linq;
+
+                           [Fprog.FunctionalCore]
+                           public static class Met
+                           {
+                               public static int Percent(int value) => Math.Clamp(value, 0, 100);
+
+                               public static double Ratio(double value) => Math.Clamp(value, 0.0, 1.0);
+
+                               public static decimal Cents(decimal value) => Math.Round(value, 2);
+
+                               public static IEnumerable<int> Indices(int[] values) => Enumerable.Range(0, values.Length);
+
+                               public static IEnumerable<int> Ten() => Enumerable.Range(1, 10);
+
+                               public static string Prefix(string text) => text.Length >= 3 ? text.Substring(0, 3) : text;
+
+                               public static string Head(string text, int length)
+                                   => length >= 0 && length <= text.Length ? text.Substring(0, length) : text;
+
+                               public static string Tail(string text, int start)
+                               {
+                                   if (start < 0 || start > text.Length)
+                                       return "";
+
+                                   return text.Substring(start) + text.Substring(start, text.Length - start);
+                               }
+
+                               public static (int, int) Share(int total, int parts) => parts != 0 ? Math.DivRem(total, parts) : (0, 0);
+
+                               public static ImmutableArray<int> Without(ImmutableArray<int> values, int index)
+                                   => index >= 0 && index < values.Length ? values.RemoveAt(index) : values;
+
+                               public static ReadOnlySpan<char> Last(ReadOnlySpan<char> text) => text.Length > 0 ? text.Slice(text.Length - 1, 1) : text;
+
+                               public static string[] Pair(string text) => text.Split(',', 2, StringSplitOptions.TrimEntries);
+
+                               public static bool Same(string left, string right) => string.Equals(left, right, StringComparison.Ordinal);
+
+                               public static List<int> Buffer() => new List<int>(16);
+
+                               public static string Padded(int number) => number.ToString(System.Globalization.CultureInfo.InvariantCulture).PadLeft(4, '0');
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_PartialRowsThatLookTotal_Reports()
+    {
+        // Measured for the member table: a bad format or style combination throws in TryParseExact, two matches
+        // throw in SingleOrDefault, keys without IComparable throw in Min and MinBy, and the range arguments of
+        // ToBase64CharArray can lie outside the arrays. The rows have no precondition the fragment can write.
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+                           using System.Globalization;
+                           using System.Linq;
+
+                           [Fprog.FunctionalCore]
+                           public static class LookTotal
+                           {
+                               public static DateTime? When(string text)
+                                   => DateTime.{|FP0302:TryParseExact|}(text, "yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var value)
+                                       ? value
+                                       : null;
+
+                               public static int Only(IEnumerable<int> xs) => xs.{|FP0302:SingleOrDefault|}(x => x > 0);
+
+                               public static int OnlyOne(ImmutableArray<int> xs) => xs.{|FP0302:SingleOrDefault|}();
+
+                               public static string? Minimum(IEnumerable<string> names) => names.{|FP0302:Min|}(StringComparer.Ordinal);
+
+                               public static string? Shortest(IEnumerable<string> names) => names.{|FP0302:MinBy|}(name => name.Length);
+
+                               public static int EncodeTo(byte[] value, char[] output) => Convert.{|FP0302:ToBase64CharArray|}(value, 0, value.Length, output, 0);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_TotalAndLimitRows_NoReport()
+    {
+        // B1, B10 and B11: limit rows fail only at the edge of a numeric range. Members without a row are trusted.
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Immutable;
+
+                           [Fprog.FunctionalCore]
+                           public static class Silent
+                           {
+                               public static int Magnitude(int value) => Math.Abs(value);
+
+                               public static int Sum(int a, int b) => checked(a + b);
+
+                               public static decimal Product(decimal a, decimal b) => a * b;
+
+                               public static DateTime Later(DateTime day) => day.AddDays(1);
+
+                               public static ImmutableArray<int> More(ImmutableArray<int> values) => values.Add(1);
+
+                               public static string Text(int value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_PartialOperatorsConversionsAndSetters_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Collections;
+                           using System.Numerics;
+
+                           [Fprog.FunctionalCore]
+                           public static class Operators
+                           {
+                               public static byte Low(BigInteger value) => {|FP0302:(byte)value|};
+
+                               public static BitArray Resize(int length)
+                               {
+                                   var bits = new BitArray(8);
+                                   bits.{|FP0302:Length|} = length;
+                                   return bits;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_PredefinedDecimalConversion_NoReport()
+    {
+        // C# counts the conversions between decimal and the integral types as predefined, so the operation carries no
+        // operator method and the rows of decimal's op_Explicit are not consulted. (int)amount throws outside the int
+        // range all the same; this test pins the boundary.
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Money
+                           {
+                               public static int Whole(decimal amount) => (int)amount;
+
+                               public static int Bounded(decimal amount) => amount > -1000m && amount < 1000m ? (int)amount : 0;
+
+                               public static int Constant() => (int)12.5m;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_SetterWithItsPreconditionMet_NoReport()
+    {
+        return VerifyAsync("""
+                           using System.Collections;
+
+                           [Fprog.FunctionalCore]
+                           public static class Setters
+                           {
+                               public static BitArray Cleared()
+                               {
+                                   var bits = new BitArray(8);
+                                   bits.Length = 0;
+                                   return bits;
+                               }
+
+                               public static BitArray Resized(int length)
+                               {
+                                   var bits = new BitArray(8);
+                                   if (length >= 0)
+                                       bits.Length = length;
+
+                                   return bits;
+                               }
+                           }
+                           """);
     }
 
     private Task VerifyAsync(string source)

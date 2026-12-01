@@ -8,42 +8,13 @@ was compiled inside a type marked `[Fprog.FunctionalCore]`, got no finding, and 
 "ran". The run-time results are from SDK 11.0.100 on linux-x64.
 
 Four more cases from the same review are boundaries and stand in "Boundaries" in [AGENTS.md](../AGENTS.md):
-B1 `Math.Abs(int.MinValue)`, B10 `checked(a + b)` and B11 `decimal` multiplication fail only at the numeric limit;
-D2 returns a sentinel value.
+B1 `Math.Abs(int.MinValue)`, B10 `checked(a + b)` and B11 `decimal` multiplication fail only at the numeric limit
+(`limit` rows of the member table, or built-in operators); D2 returns a sentinel value.
+
+The member table closed B2 to B9, B12 to B15 and C1 to C7 on 2026-12-01. Their files moved to `UnhappyPath` and
+`HappyPath` under the same names.
 
 ## Totality (FP0302)
-
-### `Fp0302_PartialMathMembers.cs` (B2, B3)
-
-- **Happens:** ran. `Math.Clamp(5, 10, 1)` throws `ArgumentException`, `Math.DivRem(1, 0)` throws
-  `DivideByZeroException`.
-- **Silent because:** FP0302 knows a fixed list of partial members, and neither is on it. Division is reported
-  only as the `/` and `%` operators.
-- **Closes it:** a table with a class for every member of a Pure type that documents an exception, in place of
-  the list.
-
-### `Fp0302_PartialTextAndRangeMembers.cs` (B4, B12, B13)
-
-- **Happens:** ran. `"ab".Substring(5)` and `Enumerable.Range(0, -1)` throw `ArgumentOutOfRangeException`,
-  `string.Format(CultureInfo.InvariantCulture, "{1}", 1)` throws `FormatException`.
-- **Silent because:** none of the three is on the list of partial members.
-- **Closes it:** the member table.
-
-### `Fp0302_PartialCollectionMembers.cs` (B5, B6, B7)
-
-- **Happens:** ran. `ToImmutableDictionary` throws `ArgumentException` on a duplicate key,
-  `ImmutableArray<T>.RemoveAt` throws `ArgumentOutOfRangeException`, and `ImmutableDictionary<TKey, TValue>.Add`
-  throws `ArgumentException` when the key is there with another value.
-- **Silent because:** none of the three is on the list of partial members.
-- **Closes it:** the member table. The reference pack documents no exception for `RemoveAt`, `SetItem` and
-  `Insert` of the immutable collections, so their rows are written by hand.
-
-### `Fp0302_ThrowingConstructors.cs` (B8, B9)
-
-- **Happens:** ran. `new DateTime(2026, 2, 30)` throws `ArgumentOutOfRangeException`, `new Uri("not a uri")` throws
-  `UriFormatException`.
-- **Silent because:** the list of partial members holds methods, properties and operators, and no constructors.
-- **Closes it:** the member table, which also holds constructors.
 
 ### `Fp0302_DefaultImmutableArray.cs` (B16, B17)
 
@@ -53,22 +24,7 @@ D2 returns a sentinel value.
   as an argument for an `ImmutableArray<T>` is neither.
 - **Closes it:** a rule that reports creating the default `ImmutableArray<T>` in the forms FP0404 knows.
 
-## Purity (FP0102, FP0106, FP0801)
-
-### `Fp0102_TimeZoneBehindConversion.cs` (C1 to C5)
-
-- **Happens:** ran for C1, C3 and C4 with `TZ=Europe/Vienna` and with `TZ=UTC` on 2026-07-01 12:00: the offset is
-  `02:00` or `00:00`, `IsDaylightSavingTime` is `True` or `False`, `ConvertTimeToUtc` gives `10:00` or `12:00`. C2 is
-  the conversion of C1 in implicit form. C5 reads the machine's time-zone database.
-- **Silent because:** FP0102 knows the members that name the local time zone. These five use it without naming it.
-- **Closes it:** the member table, with a class for members whose result depends on something that is not an
-  argument.
-
-### `Fp0102_PlatformConstant.cs` (C7)
-
-- **Happens:** `BitConverter.IsLittleEndian` depends on the processor.
-- **Silent because:** it is a readonly static field of a Pure type, and not on the FP0102 list.
-- **Closes it:** the member table.
+## Purity (FP0102, FP0106)
 
 ### `Fp0102_HashOrder.cs` (C9, C10)
 
@@ -87,15 +43,6 @@ D2 returns a sentinel value.
 - **Silent because:** FP0106 covers `OrderBy`, `Sort` and `BinarySearch` with the default comparer. Creating a
   sorted collection of strings without a comparer is not on its list.
 - **Closes it:** FP0106 also reports every way of creating a sorted collection with a string key and no comparer.
-
-### `Fp0801_SerializerAndRegex.cs` (B14, B15, C6)
-
-- **Happens:** `JsonSerializer.Deserialize` throws `JsonException` for malformed text and works by reflection. Ran:
-  `Regex.IsMatch("x", "(")` throws `RegexParseException`, and `Regex.IsMatch("I", "i", RegexOptions.IgnoreCase)` is
-  `True` under en-US and `False` under tr-TR.
-- **Silent because:** `System.Text` counts as Pure with every namespace below it, and that takes in
-  `System.Text.Json` and `System.Text.RegularExpressions`.
-- **Closes it:** both namespaces become Shell. An owner who wants them in the core names them in `fprog_pure_apis`.
 
 ## Immutability (FP0203)
 
@@ -129,6 +76,28 @@ reliance on the other rules.
   declared (work order 5, part 4, planned next). A model of the static fields followed through the static members
   that return them would close it inside FP0104/FP0105 as well. Taking every static member's result as reached
   would also report every static factory such as `Make().Add(1)`.
+
+## Effects without an owner (FP0104, FP0105)
+
+These cases come from integrating the member table on 2026-12-01. The table gives 703 members the class `effect`.
+For 484 of them `Mutators.cs`, an assignment, a `ref` argument or FP0102's static state check reports the write when
+it reaches caller-owned or field state; 219 have no owner for all or part of their effect (read 2026-12-01 against
+commit 64efc5e). 45 of the 219 write through a pointer or into a Shell type, which FP0107 or FP0801 reports.
+
+### `Fp0104_EffectWithoutOwner.cs` (H1, H2)
+
+- **Happens:** H1 writes four bytes into the span the caller passed; the caller sees them after the call. H2 changes
+  which encodings `Encoding.GetEncoding` finds anywhere in the process.
+- **Silent because:** FP0104 and FP0105 know a write by the table of mutating members in `Mutators.cs` and by the
+  static writers of `Array`, `Buffer` and `MemoryExtensions`. The member table marks both members `effect`, and no
+  rule reads that class. FP0302 accepts H1's call because the length test meets its precondition `n >= 4`. The other
+  groups without an owner: binary, Base64, hex, text-encoding and text-formatting members that write into a span or
+  array argument (131 members), the `Collection` writers missing from `Mutators.cs` (`SortedList.SetByIndex`,
+  `CollectionExtensions.InsertRange`), the node argument of `LinkedList<T>.AddFirst(node)` and its siblings,
+  `DateTimeFormatInfo.SetAllDateTimePatterns`, and process-wide state (`Encoding.RegisterProvider`,
+  `UriParser.Register`, `ClearCachedData`).
+- **Closes it:** FP0104 and FP0105 read the `effect` class of the member table and the parameter each effect writes,
+  in place of the name list in `Mutators.cs`, and a rule reports a change of process-wide state inside the core.
 
 ## Missing results (FP0303)
 

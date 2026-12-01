@@ -15,7 +15,7 @@ public static class Guard
     public static string Named(string? name)
     {
         ArgumentNullException.ThrowIfNull(name); // expect: FP0301
-        ArgumentException.ThrowIfNullOrWhiteSpace(name); // expect: FP0301
+        ArgumentException.ThrowIfNullOrWhiteSpace(name); // expect: FP0301, FP0302
         return name;
     }
 

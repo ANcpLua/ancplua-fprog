@@ -7,6 +7,6 @@ namespace Demo.Fp0102_LocalTimeZone;
 public static class Schedule
 {
     public static TimeSpan Offset(TimeZoneInfo zone) => zone.BaseUtcOffset;
-    public static DateTime Local(DateTime utc, TimeZoneInfo zone) => TimeZoneInfo.ConvertTimeFromUtc(utc, zone);
+    public static DateTimeOffset Local(DateTimeOffset utc, TimeZoneInfo zone) => TimeZoneInfo.ConvertTime(utc, zone);
     public static string CultureName(CultureInfo culture) => culture.Name;
 }

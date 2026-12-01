@@ -5,6 +5,44 @@ rule catalog in [AGENTS.md](AGENTS.md).
 
 ## 0.9.0 (unreleased)
 
+* FP0302 and FP0102 report from the member table (AGENTS.md, "The member table"): 3,726 reviewed rows for the
+  3,609 framework members that document an exception, have a `Try` sibling, were on the former hand lists or were
+  added by hand. A member's row is `total`, `partial`, `limit`, `hidden(kind)` or `effect`. FP0302 reports a
+  `partial` member unless the call's constants and the conditions on the way to it meet the row's precondition, and
+  FP0102 reports a `hidden` member. The message names what to write instead. The table replaces the lists of
+  `Parse`, `Convert`, LINQ operators, `Dequeue`/`Peek`/`Pop` and ambient members.
+* Newly reported by FP0302, among others: `Math.Clamp(v, lo, hi)` and `Math.DivRem(a, b)` without a test on
+  `lo <= hi` or `b != 0`, `text.Substring(start)` and `text.Substring(0, length)` without a length test,
+  `Enumerable.Range(0, count)` without `count >= 0`, `new DateTime(year, month, day)`, `new Uri(text)`,
+  `new List<int>(capacity)`, `string.Format(provider, format, …)`, `ImmutableArray<T>.RemoveAt(i)`,
+  `ImmutableDictionary.Add`, `ToImmutableDictionary` and `ToDictionary` (duplicate keys), an initializer
+  `{ { key, value } }` of a `Dictionary`, `SingleOrDefault`, `TimeZoneInfo.ConvertTimeToUtc`, `Lazy<T>.Value`,
+  `SortedSet<T>.GetViewBetween`, `ArgumentException.ThrowIfNullOrWhiteSpace`, and setters such as
+  `bits.Length = n`. Constants and tests in the fragment keep the everyday forms silent: `Math.Clamp(v, 0, 100)`,
+  `Math.Clamp(x, 0.0, 1.0)`, `Math.Round(amount, 2)`, `Enumerable.Range(0, values.Length)`,
+  `text.Length >= 3 ? text.Substring(0, 3) : text`, `parts != 0 ? Math.DivRem(total, parts) : …`,
+  `new List<int>(16)`, `text.Split(',', 2, StringSplitOptions.TrimEntries)`.
+* Newly reported by FP0302 although the call can be correct, because the row's failure depends on what the
+  precondition grammar cannot state (AGENTS.md, "Boundaries"): sorting with the default comparer
+  (`Array.Sort(values)`, `list.Sort()`, `ImmutableArray<T>.Sort()`, `span.Sort(comparer)`) also over `int`;
+  `Min`, `Max`, `MinBy` and `MaxBy` also over reference types; `value.ToString(format, provider)`,
+  `DateTime.TryParseExact(…)` and `string.Format(provider, …)` also with a valid constant format. The
+  `Comparison<T>` overloads of `Sort` and `string.Create(provider, $"{value:format}")` stay silent.
+* Newly reported by FP0102: members that read the local time zone, the platform or process-wide state without naming
+  it: `new DateTimeOffset(dateTime)`, the implicit conversion from `DateTime` to `DateTimeOffset`,
+  `DateTime.IsDaylightSavingTime()`, `TimeZoneInfo.ConvertTime(dateTime, zone)`, `ConvertTimeToUtc`,
+  `ConvertTimeBySystemTimeZoneId`, `BitConverter.IsLittleEndian`, `BitConverter.GetBytes`, `string.Intern`,
+  `new Uri(text)`, the clock and time zone behind `DateTime.TryParseExact` and `ParseExact`, and the current culture
+  of a call without a culture-taking overload, such as `string.Join(",", numbers)` or the method group `int.Parse`.
+  A call that FP0106 reports for the current culture gets no FP0102 for it.
+* No longer reported: `GetHashCode` of `int`, `long`, `char`, `bool`, `double`, enums, `Guid`, `DateTime`,
+  `TimeSpan` and `decimal` (FP0102: the hash comes from the value); `Parse` and `ParseExact` of a type named in
+  `fprog_pure_apis` and of a non-framework interface through a type parameter (FP0302: members outside the table
+  are trusted).
+* `System.Text.Json` and `System.Text.RegularExpressions` are Shell: a core that uses `JsonSerializer`, `Regex` or
+  `RegexOptions` gets FP0801. Name them in `fprog_pure_apis` to keep them in the core.
+* `make member-table`, the first step of `make check` and of CI, regenerates the candidates from the pinned SDK and
+  fails, naming the member, when a candidate has no row or a row has no candidate.
 * FP0302 accepts a guard when it keeps every failing value away from the use, and reports the use otherwise
   (AGENTS.md, "FP0302: partial members"). The condition on the way to a division, an element read or
   `Nullable<T>.Value` has to rule out a zero divisor, an index outside the collection or a null value, read in

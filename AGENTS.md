@@ -65,12 +65,14 @@ Observed with SDK 11.0.100, whose compiler is Roslyn 5.12.0, and with the 5.12.0
 | Command | What it does |
 | --- | --- |
 | `make tools` | Restores the pinned local tools `jb` and `ref` |
+| `make member-table` | Regenerates the member candidates from the pinned SDK and checks `Shared/MemberTable.tsv` against them ("The member table") |
 | `make build` | Builds the solution with warnings as errors |
 | `make test` | Runs all tests |
 | `make inspect` | Prints InspectCode suggestions, warnings and errors and writes `artifacts/inspectcode.sarif`. Passes with zero warnings and errors |
 | `make verify-dll` | RefTrace: the analyzer DLL is free of Workspaces, reflection and dynamic code |
 | `make check` | All of the above. Work is done when this exits 0 |
 | `python3 demo/count.py` | Builds `demo/`, compares every diagnostic with the `// expect: <ID>` comments, ends with `RESULT: everything as expected` |
+| `python3 scripts/member_candidates.py` | Prints the member candidates of the pinned SDK with their signals and documented exceptions |
 | `make pack` | Packs `ANcpLua.Fprog.Analyzers` into `artifacts/package` |
 | `make playground` | Packs and tests the NuGet consumer happy and unhappy paths in temporary storage |
 | `make release` | Tests an intentional release commit on clean local main, then pushes the checked SHA to the canonical main |
@@ -108,7 +110,7 @@ Every type a core member touches falls into exactly one class, tested in this or
 | --- | --- | --- |
 | **Core** | see Scope | free; the rules check it |
 | **Async** | every type in `System.Threading.Tasks` and below; `IAsyncEnumerable<T>`, `IAsyncEnumerator<T>`, `IAsyncDisposable`; `System.Linq.AsyncEnumerable`; the types of `System.Runtime.CompilerServices` whose name contains `Await` or `Async` | FP0802 |
-| **Pure** | the list below, plus the entries of `fprog_pure_apis` | free; single members are FP0102, FP0106, FP0302 |
+| **Pure** | the list below, plus the entries of `fprog_pure_apis` | free, except the members of the member table (below) and the forms of FP0106 |
 | **Shell** | everything else: other platform types, third-party types, source types outside core | FP0801 |
 
 Pure list:
@@ -116,7 +118,8 @@ Pure list:
 - every type in `System.Collections`, `System.Collections.Generic`, `System.Collections.ObjectModel`,
   `System.Collections.Immutable`, `System.Collections.Frozen`, `System.Numerics`, `System.Globalization`,
   `System.Buffers.Binary`, `System.Buffers.Text`, `System.Diagnostics.CodeAnalysis`, and `System.Text` with every
-  namespace below it;
+  namespace below it except `System.Text.Json` and `System.Text.RegularExpressions`, which are Shell with everything
+  below them: serialization is the shell's job, and a regular expression can read the current culture;
 - namespace `System` itself, except `Activator`, `AppContext`, `AppDomain`, `Console`, `Environment`, `GC`,
   `Random`, `TimeProvider`, `OperatingSystem`, `WeakReference`, `WeakReference<T>`, `Progress<T>`, `IProgress<T>`,
   `IServiceProvider`, `IObservable<T>`, `IObserver<T>`, `IAsyncResult`, `AsyncCallback`, `MarshalByRefObject`;
@@ -132,6 +135,54 @@ libraries: `fprog_pure_apis = NodaTime, LanguageExt`. Read it per syntax tree, w
 
 The list lives in one file, `ANcpLua.Fprog.Analyzers/Shared/Purity.cs`, and this section mirrors it.
 
+### The member table
+
+A Pure type is trusted as a whole, except for the members in the member table.
+`ANcpLua.Fprog.Analyzers/Shared/MemberTable.tsv` holds one row per member, sorted by documentation-comment id in
+ordinal order, with four tab-separated columns: id, classes, precondition, instead. The build writes the file into a
+UTF-8 string literal of the analyzer DLL, so the DLL carries the table as data and reads no resource.
+
+- **Candidate**: a public or protected method, constructor, property, indexer, operator or field of a Pure type in
+  the reference pack of the pinned SDK, with at least one signal: (1) its XML documentation names an exception other
+  than `ArgumentNullException` and `ObjectDisposedException`; (2) its type has a method `X` and a method `TryX`;
+  (3) the hand lists of FP0102, FP0302 or FP0106 named it before the table replaced them; (4)
+  `scripts/member_hand_candidates.tsv` names it, with the rule that added it, for holes in the documentation such as
+  `ImmutableArray<T>.RemoveAt`. `scripts/member_candidates.py` lists the candidates; two runs over one SDK write the
+  same bytes.
+- **Classes**, one or more per row:
+
+  | Class | Meaning | Reported by |
+  | --- | --- | --- |
+  | `total` | a result for every argument the nullable annotations allow, which depends on the arguments and the receiver | nothing |
+  | `partial` | fails for arguments of ordinary size: empty or short input, a missing or duplicate key, an index or count out of range, malformed text, a zero divisor, an invalid combination | FP0302 |
+  | `limit` | fails at the edge of a numeric or representable range (Boundaries) | nothing |
+  | `hidden(kind)` | the result depends on something that is not an argument: `clock`, `timezone` (the local zone), `culture` (the current culture), `platform` (byte order, pointer size, vector width, the machine's time-zone, culture or encoding data), `hash` (a per-process seed or object identity), `random`, `global` (other process-wide state) | FP0102 |
+  | `effect` | changes something the caller can observe besides the result | FP0104 and FP0105 through `Mutators.cs`; `demo/KnownGaps/Fp0104_EffectWithoutOwner.cs` holds the effects no rule owns |
+
+- **Precondition**: on a `partial` row, the condition under which the member does not fail. Its variables are the
+  parameter names, `value` for a setter, and `n`: the size of the receiver of an instance member, or of the first
+  argument of a static member or constructor. It compares sums of variables and number literals (`==`, `!=`, `<`,
+  `<=`, `>`, `>=`) and joins comparisons with `!`, `&&`, `||` and parentheses; `HasValue` alone is the precondition
+  of `Nullable<T>.Value`. Examples: `min <= max` for `Math.Clamp`, `count >= 0` for `Enumerable.Range`,
+  `startIndex >= 0 && length >= 0 && startIndex + length <= n` for `string.Substring(int, int)`. A member whose
+  failure depends on a format string, a key, a comparer, a type argument or a calendar has no precondition, because
+  the grammar cannot state that condition.
+- **Instead**: on every row with `partial`, `hidden` or `effect`, what the message tells the reader to write.
+- **Lookup**: a use finds its row by `ISymbol.GetDocumentationCommentId()` of the member's original definition, an
+  extension method by its static form. A property whose getter and setter differ has one row per accessor
+  (`M:T.get_X`, `M:T.set_X(…)`) in place of its `P:` row. A read looks up the getter, a write the setter, a compound
+  assignment, `??=`, `++` and `--` both; each lookup tries the accessor's id first and the property's id second. An
+  override that declares one accessor takes the other from the property it overrides. The analyzer computes ids from
+  symbols and resolves no table id back to a symbol, since Roslyn resolves some `P:` ids to nothing
+  (`P:System.Text.StringBuilder.Chars(System.Int32)`).
+- **Uses**: FP0302 and FP0102 read the table for calls, method groups, constructors (target-typed `new` included),
+  property and indexer accessors, fields, user-defined operators and conversions, and the `Add` calls of a collection
+  initializer. A constant operator or conversion runs no member and has no row to read.
+- **Gate**: `make member-table`, the first step of `make check` and of CI, regenerates the candidates from the pinned
+  SDK and fails, naming the member, when a candidate has no row, a row has no candidate, a settable property has both
+  its `P:` row and accessor rows or a row for one accessor, or a row breaks the format (classes, precondition grammar
+  and names, instead). After raising the SDK pin it lists the members to classify.
+
 ## Rule catalog
 
 **At** is the exact span of the diagnostic; the tests mark it.
@@ -139,7 +190,7 @@ The list lives in one file, `ANcpLua.Fprog.Analyzers/Shared/Purity.cs`, and this
 | ID | Reports | At |
 | --- | --- | --- |
 | FP0101 | A `void` result in any of these forms. (a) A method, user-defined operator or local function returns `void`. (b) A delegate declaration returns `void`. (c) A written delegate type whose `Invoke` returns `void` (`Action`, `Action<…>`, `EventHandler`, …) in the type of a parameter, return, local, field, property, event or type argument. (d) A lambda, anonymous method or method group that becomes such a delegate without its target type written in core, as in an argument to a member outside core or a `var` local | (a) the name or the operator token, (b) the name, (c) the type's name token, (d) the `=>` token, the `delegate` keyword or the method group's name |
-| FP0102 | Reads a hidden input or accesses mutable static state (list below) | the name token of the member |
+| FP0102 | Uses a member whose row in the member table is `hidden`, accesses mutable static state, or hashes a value of a type outside the table (below) | the name token of the member; for a constructor, operator or conversion as in FP0302 |
 | FP0103 | A `ref` or `out` parameter (`in` and `ref readonly` are allowed) | the parameter name |
 | FP0104 | Writes into memory the caller owns when the target or receiver is *reached from a parameter* (below), including through a named or positional element of a tuple local. Forms include assignment, compound assignment (including event subscription), `??=`, `++`, `--`, a deconstruction target, an argument bound to a `ref` or `out` parameter, and a *mutating call* (below) | the target or argument expression, or the method name for a mutating call |
 | FP0105 | Changes state after construction. The forms of FP0104 apply to a target or receiver *reached from a field*, including through a named or positional element of a tuple local. Event subscriptions also count on `this` and on static events. In a struct, `this = …` and `ref this` handed to a call count outside the struct's constructors. A mutating call on the object itself and a write to a slot that a System base type declares count, as in a class deriving from `List<T>` or `Collection<T>`. A write to a backing field through the `field` keyword counts outside the property's own `set` and `init` accessors | as FP0104. For an event, the event name. For `this`, the `this` keyword. For `field`, the `field` keyword |
@@ -149,7 +200,7 @@ The list lives in one file, `ANcpLua.Fprog.Analyzers/Shared/Purity.cs`, and this
 | FP0202 | A property with a `set` accessor (`init` is allowed) | the `set` keyword |
 | FP0203 | A record or readonly struct has a field or property whose type is an array (including `System.Array`), `StringBuilder`, `Memory<T>`, `ArraySegment<T>`, any type declared directly in `System.Collections`, `System.Collections.Generic` or `System.Collections.ObjectModel` (interfaces included), or a nested `Builder` type of an immutable collection. The other types of `System.Collections.Immutable` and `.Frozen` are the collections to use | the member name (for positional records: the parameter name) |
 | FP0301 | A `throw` statement or `throw` expression, including `throw;`; a call to a static `Throw…` helper of an exception type; a call to a member annotated `[DoesNotReturn]` | the `throw` keyword; the method name |
-| FP0302 | Uses a partial operation in the list below. Method entries apply to the overload selected for a call or method group | see list |
+| FP0302 | Uses a member whose row in the member table is `partial` without meeting its precondition, or a partial operation in the list below. A row applies to the overload selected for a call or method group | see list |
 | FP0303 | (a) A method, local function, lambda, getter or operator returns `null` or `default` through a result type that can hold null, including async results, yielded values, pointers and unconstrained type parameters. (b) A method, local function or operator writes `T?` anywhere in its return type, including tuple elements and type arguments. (c) The null-forgiving operator `!` | (a) the literal or `default` expression; (b) each such `?` token; (c) the `!` token |
 | FP0401 | A class or record in core is open: it carries neither `sealed`, `static` nor `closed`. Cases of a closed class belong to FP0403 | the type's name |
 | FP0403 | A direct subtype of a closed class carries neither `sealed` nor `closed` | the case's name |
@@ -168,22 +219,26 @@ constructor and the suppressor used to imitate.
 
 ### FP0102: hidden inputs
 
-The ambient members and mutable static state below belong to Pure types. Calls or method groups count for the
-ambient methods. The hash-code check also applies to a call named `GetHashCode` on any type.
-`Random`, `Environment`, `TimeProvider`, `Stopwatch`, `RandomNumberGenerator` and `Thread` arrive as FP0801.
+FP0102 reports three forms. `Random`, `Environment`, `TimeProvider`, `Stopwatch`, `RandomNumberGenerator` and
+`Thread` are Shell types and arrive as FP0801.
 
-- Clock: `DateTime.Now`, `DateTime.UtcNow`, `DateTime.Today`, `DateTimeOffset.Now`, `DateTimeOffset.UtcNow`.
-- Local time zone: `TimeZoneInfo.Local`, `TimeZoneInfo.FindSystemTimeZoneById`, `TryFindSystemTimeZoneById`,
-  `GetSystemTimeZones`, `DateTime.ToLocalTime`, `DateTime.ToUniversalTime`, `DateTimeOffset.ToLocalTime`,
-  `DateTimeOffset.LocalDateTime`.
-- Randomness: `Guid.NewGuid`, `Guid.CreateVersion7`.
-- Current culture as a value: `CultureInfo.CurrentCulture`, `CurrentUICulture`, `DefaultThreadCurrentCulture`,
-  `DefaultThreadCurrentUICulture`, `InstalledUICulture`, `RegionInfo.CurrentRegion`, `NumberFormatInfo.CurrentInfo`,
-  `DateTimeFormatInfo.CurrentInfo`, `StringComparer.CurrentCulture`, `StringComparer.CurrentCultureIgnoreCase`,
-  `StringComparison.CurrentCulture`, `StringComparison.CurrentCultureIgnoreCase`.
-- Hash codes, whose values change from process to process: a call to any method named `GetHashCode` and any member
-  of `System.HashCode`. The body of a `GetHashCode` override is the place for them and is exempt.
-- Static state: a static field that is neither `readonly` nor `const`; a static property that has a `set` accessor.
+- A use of a member whose row in the member table carries `hidden(kind)` ("The member table"). The message names the
+  kinds and the row's instead. Examples: the clock (`DateTime.Now`, `DateTimeOffset.UtcNow`, `Guid.CreateVersion7()`),
+  the local time zone (`TimeZoneInfo.Local`, `DateTime.ToLocalTime`, `new DateTimeOffset(dateTime)` and the implicit
+  conversion from `DateTime` to `DateTimeOffset`, `DateTime.IsDaylightSavingTime`, `TimeZoneInfo.ConvertTimeToUtc`),
+  the platform (`BitConverter.IsLittleEndian`, `BitConverter.GetBytes`, `TimeZoneInfo.FindSystemTimeZoneById`,
+  `CultureInfo.GetCultureInfo`), the current culture as a value (`CultureInfo.CurrentCulture`,
+  `RegionInfo.CurrentRegion`, `StringComparer.CurrentCulture`, `StringComparison.CurrentCulture`), per-process hash
+  codes (`string.GetHashCode`, `object.GetHashCode`, the members of `HashCode`), randomness (`Guid.NewGuid`) and
+  process-wide state (`string.Intern`). The hash codes of `int`, `long`, `char`, `bool`, `double`, enums, `Guid`,
+  `DateTime`, `TimeSpan` and `decimal` come from the value with no seed; their rows are `total`.
+- The current culture of a call that FP0106 reports goes to FP0106 alone, so `int.Parse(text)` gets FP0106 and
+  FP0302, and `string.Join(",", numbers)`, which has no overload with a provider, gets FP0102.
+- In the body of a `GetHashCode` override, the place for hash codes, a row whose kind is `hash` alone is exempt.
+- Static state of a Pure type: a static field that is neither `readonly` nor `const`; a static property that has a
+  `set` accessor.
+- A call to a method named `GetHashCode` of a type without a row: a core type, a source type, a Shell type or a type
+  named in `fprog_pure_apis`. The body of a `GetHashCode` override is exempt.
 
 ### FP0106: current culture
 
@@ -202,28 +257,22 @@ Culture-free types: `char`, `bool`, `Guid`, `Rune`, `Version`, `Uri`, every enum
 
 | Member | At |
 | --- | --- |
-| A static `Parse` or `ParseExact` of a Pure type, or through a type parameter (`T.Parse`) | the method name |
-| `System.Convert.ChangeType`, every `From…` method and every `To…` method except `ToString`, `ToBase64String`, `ToBase64CharArray`, `ToHexString`, `ToHexStringLower` and the total one-argument scalar overloads described below | the method name |
-| `First`, `Last`, `Single`, `ElementAt` of `Enumerable` and `ImmutableArrayExtensions`; `Enumerable.Aggregate` without a seed; `Min`, `Max`, `Average`, `MinBy`, `MaxBy` when the result is a non-nullable value type | the method name |
-| `Dequeue`, `Peek`, `Pop` of any `System.Collections*` type | the method name |
+| A use of a member whose row in the member table is `partial`, unless guarded by its precondition (below). A row without a precondition reports at every use: `int.Parse(text)`, `xs.First(predicate)`, `new DateTime(year, month, day)`, `names.ToImmutableDictionary(…)` | the method name; the written type name of `new T(…)` or the `new` keyword of a target-typed `new(…)`; the property, field or accessor name; the whole element access of an indexer; the operator token; the conversion expression; the element of a collection initializer whose `Add` it is |
 | A read of a dictionary indexer: the type is declared in `System.Collections` or below, implements `IDictionary<,>` or `IReadOnlyDictionary<,>` or derives from `KeyedCollection<,>`, and the indexer takes the key | the whole element access |
 | A positional element read, unless guarded: an array, `string`, `Span<T>`, `ReadOnlySpan<T>`, or a `System.Collections*` type through an `int`, `Index` or `Range` indexer | the whole element access |
-| `Nullable<T>.Value`, unless guarded | the `Value` name |
+| `Nullable<T>.Value`, unless guarded: the member table row with the precondition `HasValue` | the `Value` name |
 | Integer or `decimal` division and remainder (`/`, `%`, `/=`, `%=`), unless the divisor is a constant other than zero or guarded | the operator token |
 | An explicit reference downcast or unboxing cast between named types (casts from `object`, `dynamic` and type parameters are FP0601) | the cast expression |
 
-A one-argument scalar `System.Convert` overload accepts every input for an identity conversion (including
-`DateTime`), a conversion between `bool` and a numeric type other than `char`, or an integral conversion whose
-destination includes the entire source range (`char` has the range of `ushort`). The other total cases are
-conversion from an integral type other than `char` to `decimal` and from a numeric type other than `char` to
-`float` or `double`. Rounding and floating-point infinity are successful results. Scalar overloads taking text,
-an object, a provider or a radix can fail and are reported.
+The dictionary, positional, division and cast forms have their own model, which covers arrays and built-in
+operators as well; where the member table has a row for the same indexer, the row agrees, and the form decides.
 
 A use is **guarded** when its subjects are stable and no bad state that agrees with the known facts satisfies the
 path condition. `ANcpLua.Fprog.Analyzers/Shared/PartialUseGuards*.cs` decides it.
 
 - **Subject**: what the operation can fail on. Division and remainder: the divisor `d`. A positional read `c[i]`:
-  the index `i` and the size `n` of `c`. `x.Value` on a nullable: `x`. A subject is a local, a parameter, or a
+  the index `i` and the size `n` of `c`. `x.Value` on a nullable: `x`. A member of the member table: the arguments
+  its precondition names and the size `n` of its receiver or first argument. A subject is a local, a parameter, or a
   path of fields and properties from one of them, from `this` or from a static member, seen through parentheses
   and conversions without an operator method. An `as` conversion is a value of its own, since it gives null for a
   value of another type: a test on `value` says nothing about `(value as int?).Value`. An index or divisor may add
@@ -238,8 +287,17 @@ path condition. `ANcpLua.Fprog.Analyzers/Shared/PartialUseGuards*.cs` decides it
   the use. After `var length = values.Length;`, `for (var i = 0; i < length; i++) sum += values[i];` is guarded.
 - **Bad state**: a value of the subjects for which the operation fails. Division and remainder: `d = 0`. `c[i]`:
   `i < 0` or `i >= n`. `c[^k]`: `k < 1` or `k > n`. `c[a..b]`: `a < 0`, `b > n` or `a > b`, where `^k` stands for
-  `n - k`, an omitted start for `0` and an omitted end for `n`. `x.Value`: `x` is null. In a bad state of a read
+  `n - k`, an omitted start for `0` and an omitted end for `n`. `x.Value`: `x` is null. A member of the member
+  table: the values of its arguments and of `n` for which its precondition does not hold. In a bad state of a read
   the collection exists, and the divisor of a lifted division is `0`, not null.
+- **Precondition**: each variable of the row's precondition stands for what the use passes: a parameter for its
+  argument, `value` for the value a setter receives, `n` for the size of the receiver or of the first argument. A
+  comparison whose sides are constants after this has its value, floating-point constants included, so
+  `Math.Clamp(ratio, 0.0, 1.0)` and `Enumerable.Range(1, 10)` are guarded. Otherwise each side is a sum over the
+  subjects, and a comparison that reduces to a bound on the difference of two of them joins the search:
+  `text.Length >= 3 ? text.Substring(0, 3) : text` is guarded, while `text.Substring(start, length)` keeps a sum of
+  three variables, which is unknown. An argument that is no subject, such as a call's result or a `double`
+  variable, makes its comparisons unknown.
 - **Path condition**: everything that must be true for control to reach the use.
   - in the true branch of an `if`, `?:`, `while` or `for` with condition `G`: `G`; in the false branch of an `if`
     or `?:`: not `G`. The code after a loop learns nothing from its condition;
@@ -250,7 +308,9 @@ path condition. `ANcpLua.Fprog.Analyzers/Shared/PartialUseGuards*.cs` decides it
   - after an earlier statement `if (G) S` in the same or an enclosing block, when the end of `S` is unreachable:
     not `G`; with an `else` whose end is unreachable: `G`. A local function can be called before the statements
     that precede it in its own block, so they say nothing about its body.
-- **Known fact**: true without a test. A constant has its value. `n >= 0`. An unsigned index is `>= 0`. A `for`
+- **Known fact**: true without a test. A constant has its value. `n >= 0`, and so is a subject that reads `Length`
+  or `Count` of a System collection, string or span (`Enumerable.Range(0, values.Length)`). An unsigned index is
+  `>= 0`. A `for`
   variable of at least 32 bits (`int`, `uint`, `long`, `ulong`, `nint`, `nuint`, `decimal`, `Int128`, `UInt128`,
   `BigInteger`) that starts at a constant `k` and changes by `++` or `+=` a positive constant and in no other way
   is `>= k`. One that starts at `n - k`, with `k >= 0`, and changes by `--` or `-=` a positive constant and in no
@@ -358,8 +418,9 @@ matches and no label of an earlier section does, so a section whose case labels 
 it number more than 1024 is reported; a `default` label in it adds every case label of the switch. A condition,
 pattern or value nested more than 100 levels deep is unknown.
 
-Use a total alternative such as `TryParse`, `FirstOrDefault`, `TryGetValue`, a list pattern or a type pattern.
-For an integer conversion that can overflow, check the range and cast the value on the in-range branch.
+Use a total alternative such as `TryParse`, `FirstOrDefault`, `TryGetValue`, a list pattern or a type pattern;
+for a member of the member table, the message names the row's instead. For an integer conversion that can
+overflow, check the range and cast the value on the in-range branch.
 
 ### Reached from a parameter, reached from a field, mutating call (FP0104, FP0105, FP0203)
 
@@ -501,10 +562,13 @@ FP0601 reports `dynamic`, so a call bound at run time is already marked at its s
 
 - One analyzer per rule: `ANcpLua.Fprog.Analyzers/Rules/Fp####<Name>Analyzer.cs`. Shared models live in
   `ANcpLua.Fprog.Analyzers/Shared/`: `CoreScope`, `Purity`, `EntryRule`, `UnionModel`, `Mutators`, `LocalAliases`,
-  `MutationRoots`, `PartialUseGuards` and `SystemTypes` (numeric kinds, LINQ operator classes and the System
-  namespaces). `PartialUseGuards` is one partial class in a file per concern: `PartialUseGuards.cs` (subjects, bad
-  states, known facts), `.PathCondition.cs`, `.Conditions.cs` (reading conditions), `.Stability.cs`, `.Body.cs`
-  (the index of writes and changes in a member body) and `.Search.cs` (formulas and the search for a bad state).
+  `MutationRoots`, `PartialUseGuards`, `MemberTable` (the rows of `MemberTable.tsv` and their preconditions),
+  `MemberUses` (the rows an operation uses, where to report and the arguments) and `SystemTypes` (numeric kinds,
+  LINQ operator classes and the System namespaces). `PartialUseGuards` is one partial class in a file per concern:
+  `PartialUseGuards.cs` (subjects, bad states, known facts), `.PathCondition.cs`, `.Conditions.cs` (reading
+  conditions), `.Stability.cs`, `.Body.cs` (the index of writes and changes in a member body), `.Preconditions.cs`
+  (a member table precondition over the arguments of a use) and `.Search.cs` (formulas and the search for a bad
+  state).
 - Descriptors come from `FpDescriptors.Create(id, title, messageFormat)`: category `Functional`, severity `Warning`,
   enabled by default. The message tells the reader what to write instead.
 - `AnalyzerReleases.Shipped.md` and `AnalyzerReleases.Unshipped.md` in `ANcpLua.Fprog.Analyzers/` together list exactly the
@@ -603,7 +667,32 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
 - FP0303 (b) relies on nullable annotations.
 - Totality stops at the numeric limit. An operation that fails only at the edge of a numeric or representable
   range is left to the author: `decimal` and `checked` arithmetic, `Math.Abs(int.MinValue)`, `int.MinValue / -1`,
-  a sum that overflows, a date beyond year 9999. Reporting these would flag every `decimal` sum in money code.
+  a sum that overflows, a date beyond year 9999. Reporting these would flag every `decimal` sum in money code. The
+  member table gives such members the class `limit`, which no rule reports (`Math.Abs(int)`, `DateTime.AddDays`,
+  `Enumerable.Sum`, `StringBuilder.Append` past its default `maxCapacity` of `int.MaxValue`). C# counts the
+  arithmetic and the conversions of `decimal` as predefined, so they carry no operator method and the table's
+  `decimal` operator rows reach no C# expression: `(int)amount` passes, although it throws outside the `int` range.
+- A member of a Pure type without a signal in the reference pack has no row in the member table and is trusted,
+  as is every member of a type named in `fprog_pure_apis`. Such a member can fail: as of the 11.0.100 reference
+  pack, `new DateOnly(year, month, day)` documents no exception and has no row.
+- A row covers every construction of a generic member and every value of a format, key or comparer argument, so a
+  member that fails for some of them reports for all. `Array.Sort(values)`, `list.Sort()` and
+  `ImmutableArray<T>.Sort()` fail for elements without `IComparable` and report also over `int`; the overloads that
+  take a `Comparison<T>` are `effect` or `total`. `Min`, `Max`, `MinBy` and `MaxBy` report also over reference
+  types, which give null for an empty source. `value.ToString("D", CultureInfo.InvariantCulture)`,
+  `DateTime.TryParseExact(…)` and `string.Format(provider, format, …)` report also with a valid constant format;
+  `string.Create(CultureInfo.InvariantCulture, $"{value:D}")` has no row. `SingleOrDefault` reports, since two
+  matches throw.
+- Results of transcendental floating-point functions (`Math.Sin`, `Math.Exp`, `Math.Pow`, …) can differ in their
+  last bits between platforms. The member table gives them no `hidden` class, it records their failures at most, and
+  no rule reports the difference.
+- The member table rests on measurement as of 2026-11-30: two independent classification passes per member, runs
+  of the disputed members in processes with other time zones and cultures, and a reflection sweep that called every
+  row with edge inputs in three such processes. The sweep could not call 494 rows whose parameters are spans,
+  pointers or byref-like types; those rows rest on the two passes. Three blind samples, each measured afresh, found
+  a wrong class or precondition in 3 of 120 rows (2.5 %), 4 of 100 (4 %) and 3 of 100 (3.0 %), 10 of 320 in all;
+  each pattern behind an error was then corrected across the table. A remaining error reports correct code or
+  leaves a failing use silent; correct its row, and `make member-table` checks the format.
 - A value returned in place of a failure, such as `-1`, `0m` or `""`, looks like any other value. No rule tells
   it from a real result.
 - A record's copy constructor is protected by the language (CS8878), so a record union can be copied by a subtype

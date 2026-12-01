@@ -8,5 +8,5 @@ public sealed class Scores(ImmutableDictionary<int, int> entries, ImmutableDicti
     public int Count => entries.Count;
 
     public Scores Remember(int player, int score)
-        => new(entries.SetItem(player, score), initial.ContainsKey(player) ? initial : initial.Add(player, score));
+        => new(entries.SetItem(player, score), initial.ContainsKey(player) ? initial : initial.SetItem(player, score));
 }

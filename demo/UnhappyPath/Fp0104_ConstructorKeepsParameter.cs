@@ -13,7 +13,7 @@ public sealed class Ranking
     public Ranking(List<int> scores)
     {
         _scores = scores;
-        _scores.Sort(); // expect: FP0104
+        _scores.Sort(); // expect: FP0104, FP0302
     }
 
     public int Best => _scores.Count > 0 ? _scores[^1] : 0;
@@ -26,7 +26,7 @@ public static class Reset
     public static int Emptied(IList<int> items)
     {
         var view = new Collection<int>(items);
-        view.Clear(); // expect: FP0104
+        view.Clear(); // expect: FP0104, FP0302
         return view.Count;
     }
 }

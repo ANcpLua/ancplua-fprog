@@ -42,7 +42,7 @@ marked `[assembly: Fprog.FunctionalCore]`. The build reports:
 ```text
 Orders.cs(9,24): warning FP0101: 'AddLine' has a void result; return what it computes instead: the new state as a 'with' copy or a new record, a result value for an outcome that can fail, or a Func delegate in place of an Action delegate
 Orders.cs(9,76): warning FP0104: Leave the data reached from parameter 'lines' unchanged and return a changed copy instead: a 'with' expression for a record, a new immutable collection for elements
-Orders.cs(11,61): warning FP0302: 'First' fails for some inputs; use its total sibling (TryParse, FirstOrDefault, TryGetValue, a list pattern, a type pattern) or guard it, and return the failure as a value
+Orders.cs(11,61): warning FP0302: 'First' fails for some inputs; instead: FirstOrDefault() or a list pattern [var first, ..], and return the failure as a value
 ```
 
 Written as the messages say, the same class is silent:
@@ -113,7 +113,7 @@ All rules have category `Functional` and severity `Warning`.
 | ID | Inside the core, the rule reports | Write instead |
 | --- | --- | --- |
 | FP0101 | a `void` result: method, operator, local function, delegate | return the new value |
-| FP0102 | a hidden input: clock, time zone, new GUID, current culture, hash code, mutable static state | take the value as a parameter |
+| FP0102 | a hidden input: clock, local time zone, platform, new GUID, current culture, hash code, process-wide or mutable static state, including members that read it without naming it, such as `new DateTimeOffset(dateTime)` | take the value as a parameter; the message names the input and what to write |
 | FP0103 | a `ref` or `out` parameter | return a tuple or a record; `in` and `ref readonly` are allowed |
 | FP0104 | a write into memory the caller owns | return a changed copy: `with`, an immutable collection |
 | FP0105 | a change of state after construction | return a new instance |
@@ -123,12 +123,12 @@ All rules have category `Functional` and severity `Warning`.
 | FP0202 | a property with a `set` accessor | `init` or get-only, and a `with` copy |
 | FP0203 | a mutable collection in a record or readonly struct | `ImmutableArray<T>`, `ImmutableList<T>`, `ImmutableDictionary<TKey, TValue>`, a frozen collection |
 | FP0301 | `throw`, a `Throw…` helper, a `[DoesNotReturn]` call | return the failure as a value |
-| FP0302 | partial operations such as `Parse`, `Convert.ToInt32(long)`, `First`, `Single`, a dictionary indexer, an unguarded index or integer division, or a downcast | `TryParse`, `FirstOrDefault`, `TryGetValue`, a list pattern or a guard. For a narrowing integer conversion, check the range before casting |
+| FP0302 | partial operations: a framework member that fails for ordinary input, such as `Parse`, `Convert.ToInt32(long)`, `First`, `Single`, `new DateTime(y, m, d)`, `new Uri(text)`, `Math.Clamp(v, lo, hi)` with unchecked bounds, `text.Substring(start)` without a length test; a dictionary indexer, an unguarded index or integer division, or a downcast | `TryParse`, `FirstOrDefault`, `TryGetValue`, a list pattern, or a test that rules out the failing arguments, such as `lo <= hi`; the message names the alternative. For a narrowing integer conversion, check the range before casting |
 | FP0303 | `null` or `default` as a result, `T?` in a return type, the `!` operator | an option or result value, or an empty case of a union |
 | FP0401 | a class or record that is neither `sealed`, `static` nor `closed` | add the modifier |
 | FP0601 | a runtime type test on `object`, `dynamic` or a type parameter; any `dynamic` | a constraint and its member, a function parameter, a union |
 | FP0701 | a closure that captures a variable assigned after its declaration or passed by writable reference, including as an extension receiver | capture a local that is assigned once, or pass the value in |
-| FP0801 | a shell type: I/O, network, processes, threads, third-party libraries, your types outside the core; `lock` | take the result as a parameter, or return a value that describes the effect |
+| FP0801 | a shell type: I/O, network, processes, threads, JSON serialization, regular expressions, third-party libraries, your types outside the core; `lock` | take the result as a parameter, or return a value that describes the effect |
 | FP0802 | an asynchronous type or an `async` lambda | await in the shell and pass the plain result |
 
 | ID | On unions and closed classes, the rule reports | Write instead |
@@ -160,11 +160,16 @@ namespace or a type name, and a namespace counts with everything below it:
 fprog_pure_apis = NodaTime, LanguageExt
 ```
 
+The members of a type named there are trusted as a whole: the member table, which lists the framework members that
+fail, read a hidden input or change state, covers the .NET framework. `System.Text.Json` and
+`System.Text.RegularExpressions` are Shell; a core that serializes or matches by regular expression names them in
+`fprog_pure_apis`.
+
 ## Build from source
 
 ```bash
 make tools             # restore the local tools (ReSharper CLI, RefTrace)
-make check             # build, tests, InspectCode, RefTrace
+make check             # member table, build, tests, InspectCode, RefTrace
 python3 demo/count.py  # every rule on a wrong and a correct example
 make pack              # artifacts/package/ANcpLua.Fprog.Analyzers.<version>.nupkg
 ```

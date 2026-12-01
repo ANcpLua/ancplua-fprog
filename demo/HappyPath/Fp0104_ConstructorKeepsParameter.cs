@@ -13,7 +13,7 @@ public sealed class Ranking
     public Ranking(IEnumerable<int> scores)
     {
         var sorted = scores.ToList();
-        sorted.Sort();
+        sorted.Sort(static (left, right) => left.CompareTo(right));
         _scores = [.. sorted];
     }
 

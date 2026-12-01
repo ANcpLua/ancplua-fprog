@@ -11,9 +11,9 @@ namespace Demo.Fp0302_MethodGroup;
 public static class Quantities
 {
     public static ImmutableArray<int> All(ImmutableArray<string> texts)
-        => texts.Select(int.Parse).ToImmutableArray(); // expect: FP0302
+        => texts.Select(int.Parse).ToImmutableArray(); // expect: FP0102, FP0302
 
-    public static Func<string, int> Parser() => int.Parse; // expect: FP0302
+    public static Func<string, int> Parser() => int.Parse; // expect: FP0102, FP0302
 
     public static Func<IEnumerable<int>, int> Head() => Enumerable.First; // expect: FP0302
 }

@@ -10,7 +10,7 @@ public static class History
     public static ImmutableArray<string> ByName(ImmutableArray<string> names)
     {
         var copy = names.ToArray();
-        copy.AsSpan().Sort(StringComparer.Ordinal);
+        copy.AsSpan().Sort(string.CompareOrdinal);
         return [.. copy];
     }
 }

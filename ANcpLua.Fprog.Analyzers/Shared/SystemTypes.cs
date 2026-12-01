@@ -60,14 +60,13 @@ internal static class SystemTypes
     }
 
     /// <summary><c>System.Linq.Enumerable</c> or <c>System.Linq.ImmutableArrayExtensions</c>, or a type nested in one.</summary>
-    public static bool IsLinqOperatorClass(INamedTypeSymbol type, out bool isEnumerable)
+    public static bool IsLinqOperatorClass(INamedTypeSymbol type)
     {
         var outermost = type;
         while (outermost.ContainingType is { } owner)
             outermost = owner;
 
-        isEnumerable = outermost.MetadataName == "Enumerable";
-        return (isEnumerable || outermost.MetadataName == "ImmutableArrayExtensions")
+        return outermost.MetadataName is "Enumerable" or "ImmutableArrayExtensions"
                && outermost.ContainingNamespace is { Name: "Linq" } linq
                && IsSystemNamespace(linq.ContainingNamespace);
     }

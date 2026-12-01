@@ -164,8 +164,9 @@ internal static class Purity
             if (parent.ContainingNamespace is not { } grandparent || !IsSystemNamespace(grandparent))
                 continue;
 
+            // Serialization and regular expressions are the shell's job, and a regex reads the current culture.
             if (parent.Name == "Text")
-                return NamespaceKind.Pure;
+                return current.Name is "Json" or "RegularExpressions" ? NamespaceKind.Other : NamespaceKind.Pure;
             if (parent.Name == "Threading" && current.Name == "Tasks")
                 return NamespaceKind.Tasks;
 

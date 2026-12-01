@@ -33,31 +33,37 @@ public sealed class Fp0106CurrentCultureAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeInvocation(OperationAnalysisContext context)
     {
         var invocation = (IInvocationOperation)context.Operation;
+        if (!CoreScope.IsInCore(context.ContainingSymbol)
+            || ReportedAt(invocation, context.Compilation, context.Options.AnalyzerConfigOptionsProvider) is not { } location)
+            return;
+
+        context.ReportDiagnostic(Diagnostic.Create(Rule, location));
+    }
+
+    /// <summary>
+    ///     Where FP0106 reports a call that reads the current culture, or null. FP0102 leaves the culture of such a
+    ///     call to this rule, so a member table row with <c>hidden(culture)</c> gets one report.
+    /// </summary>
+    internal static Location? ReportedAt(IInvocationOperation invocation, Compilation compilation, AnalyzerConfigOptionsProvider options)
+    {
         var method = invocation.TargetMethod;
         var syntax = invocation.Syntax;
         if (syntax is not (InvocationExpressionSyntax or OrderingSyntax)
-            || !CoreScope.IsInCore(context.ContainingSymbol)
-            || Purity.Classify(method.ContainingType, context.Options.AnalyzerConfigOptionsProvider,
-                syntax.SyntaxTree) != PurityClass.Pure
+            || Purity.Classify(method.ContainingType, options, syntax.SyntaxTree) != PurityClass.Pure
             || IsCultureFree(method.ContainingType)
             || method is { Name: "ToString", ContainingType.SpecialType: SpecialType.System_String })
-            return;
+            return null;
 
         if (syntax is OrderingSyntax ordering)
-        {
-            if (SortsStrings(invocation, context.Compilation))
-                context.ReportDiagnostic(Diagnostic.Create(Rule, ordering.Expression.GetLocation()));
-            return;
-        }
+            return SortsStrings(invocation, compilation) ? ordering.Expression.GetLocation() : null;
 
         if (!IsCultureSensitiveStringComparison(method)
-            && !SortsStrings(invocation, context.Compilation)
+            && !SortsStrings(invocation, compilation)
             && !HasProviderOverload(method))
-            return;
+            return null;
 
         var name = MemberSyntax.NameToken(syntax);
-        if (name.RawKind != 0)
-            context.ReportDiagnostic(Diagnostic.Create(Rule, name.GetLocation()));
+        return name.RawKind != 0 ? name.GetLocation() : null;
     }
 
     private static bool HasProviderOverload(IMethodSymbol method)

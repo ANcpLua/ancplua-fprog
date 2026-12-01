@@ -1,0 +1,243 @@
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
+
+namespace ancplua_fprog.Shared;
+
+/// <summary>One use of a member that has a row in the member table.</summary>
+internal sealed class MemberUse(
+    IOperation operation,
+    MemberRow row,
+    string name,
+    Location location,
+    IOperation? sized,
+    IReadOnlyDictionary<string, IOperation?> arguments)
+{
+    /// <summary>The operation that calls, reads, writes or creates through the member.</summary>
+    public IOperation Operation { get; } = operation;
+
+    public MemberRow Row { get; } = row;
+
+    /// <summary>How the message names the member.</summary>
+    public string Name { get; } = name;
+
+    public Location Location { get; } = location;
+
+    /// <summary>
+    ///     What the size <c>n</c> of a precondition measures: the receiver of an instance member, the first argument of
+    ///     a static member or a constructor.
+    /// </summary>
+    public IOperation? Sized { get; } = sized;
+
+    /// <summary>The value passed for the parameter of that name, or null when the use passes none the guard can read.</summary>
+    public IOperation? Argument(string parameter)
+    {
+        return arguments.TryGetValue(parameter, out var value) ? value : null;
+    }
+}
+
+/// <summary>
+///     Finds the member table rows that an operation uses (AGENTS.md, "Purity classes"): calls, method groups,
+///     constructors, properties and indexers by accessor, fields, and user-defined operators and conversions.
+/// </summary>
+internal static class MemberUses
+{
+    private static readonly IReadOnlyDictionary<string, IOperation?> NoArguments = new Dictionary<string, IOperation?>();
+
+    public static ImmutableArray<MemberUse> Of(IOperation operation)
+    {
+        // A constant operator or conversion needs no call at run time, and nameof names a member without using it. A
+        // constant field still names its value, as StringComparison.CurrentCulture does.
+        if (operation.ConstantValue.HasValue && operation is not IFieldReferenceOperation || InsideNameOf(operation))
+            return [];
+
+        switch (operation)
+        {
+            case IInvocationOperation invocation:
+                return Method(operation, invocation.TargetMethod, InvocationLocation(invocation), invocation.Instance, invocation.Arguments);
+            case IMethodReferenceOperation reference:
+                return Method(operation, reference.Method, NameLocation(reference.Syntax), reference.Instance, []);
+            case IObjectCreationOperation { Constructor: { } constructor } creation:
+                return Method(operation, constructor, CreationLocation(creation.Syntax), null, creation.Arguments);
+            case IPropertyReferenceOperation reference:
+                return Property(reference);
+            case IFieldReferenceOperation field when MemberTable.Find(field.Field) is { } row
+                                                && NameLocation(field.Syntax) is { } location:
+                return [new MemberUse(operation, row, field.Field.Name, location, field.Instance, NoArguments)];
+            case IBinaryOperation { OperatorMethod: { } method, Syntax: BinaryExpressionSyntax syntax } binary:
+                return Operator(operation, method, syntax.OperatorToken, binary.LeftOperand, binary.RightOperand);
+            case ICompoundAssignmentOperation { OperatorMethod: { } method, Syntax: AssignmentExpressionSyntax syntax } compound:
+                return Operator(operation, method, syntax.OperatorToken, compound.Target, compound.Value);
+            case IUnaryOperation { OperatorMethod: { } method } unary:
+                return Operator(operation, method, OperatorToken(unary.Syntax), unary.Operand, null);
+            case IIncrementOrDecrementOperation { OperatorMethod: { } method } step:
+                return Operator(operation, method, OperatorToken(step.Syntax), step.Target, null);
+            case IConversionOperation { OperatorMethod: { } method } conversion when MemberTable.Find(Definition(method)) is { } row:
+                return [new MemberUse(operation, row, "conversion to " + conversion.Type?.ToDisplayString(),
+                    conversion.Syntax.GetLocation(), null, Parameters(method, conversion.Operand, null))];
+            default:
+                return [];
+        }
+    }
+
+    private static ImmutableArray<MemberUse> Method(IOperation operation, IMethodSymbol method, Location? location, IOperation? instance,
+        ImmutableArray<IArgumentOperation> arguments)
+    {
+        var definition = Definition(method);
+        if (location is null || MemberTable.Find(definition) is not { } row)
+            return [];
+
+        var values = new Dictionary<string, IOperation?>();
+        IOperation? first = null;
+        foreach (var argument in arguments)
+        {
+            if (argument.Parameter is not { } parameter)
+                continue;
+
+            values[parameter.Name] = argument.Value;
+            if (parameter.Ordinal == 0)
+                first = argument.Value;
+        }
+
+        var name = method.MethodKind == MethodKind.Constructor ? "new " + method.ContainingType.Name : method.Name;
+        var sized = definition.IsStatic || method.MethodKind == MethodKind.Constructor ? first : instance;
+        return [new MemberUse(operation, row, name, location, sized, values)];
+    }
+
+    private static ImmutableArray<MemberUse> Operator(IOperation operation, IMethodSymbol method, SyntaxToken token, IOperation first,
+        IOperation? second)
+    {
+        return MemberTable.Find(Definition(method)) is { } row && token.RawKind != 0
+            ? [new MemberUse(operation, row, "operator " + token.ValueText, token.GetLocation(), first, Parameters(method, first, second))]
+            : [];
+    }
+
+    private static Dictionary<string, IOperation?> Parameters(IMethodSymbol method, IOperation first, IOperation? second)
+    {
+        var values = new Dictionary<string, IOperation?>();
+        var parameters = method.OriginalDefinition.Parameters;
+        if (parameters.Length > 0)
+            values[parameters[0].Name] = first;
+        if (parameters.Length > 1)
+            values[parameters[1].Name] = second;
+
+        return values;
+    }
+
+    /// <summary>
+    ///     A read uses the getter, a write the setter, a compound assignment, <c>??=</c>, <c>++</c> and <c>--</c>
+    ///     both. A setter's precondition reads the assigned value as <c>value</c>.
+    /// </summary>
+    private static ImmutableArray<MemberUse> Property(IPropertyReferenceOperation reference)
+    {
+        var property = reference.Property;
+        var location = property.IsIndexer ? MemberSyntax.ElementAccessLocation(reference.Syntax) : NameLocation(reference.Syntax);
+        if (location is null)
+            return [];
+
+        var (reads, writes, assigned) = Access(reference);
+        var name = property.IsIndexer ? "this[]" : property.Name;
+        var uses = ImmutableArray.CreateBuilder<MemberUse>();
+        foreach (var setter in new[] { false, true })
+        {
+            if ((setter ? !writes : !reads) || MemberTable.Find(property, setter) is not { } row)
+                continue;
+
+            var values = new Dictionary<string, IOperation?>();
+            foreach (var argument in reference.Arguments)
+                if (argument.Parameter is { } parameter)
+                    values[parameter.Name] = argument.Value;
+
+            if (setter)
+                values["value"] = assigned;
+
+            uses.Add(new MemberUse(reference, row, name, location, reference.Instance, values));
+        }
+
+        return uses.ToImmutable();
+    }
+
+    private static (bool Reads, bool Writes, IOperation? Assigned) Access(IOperation reference)
+    {
+        switch (reference.Parent)
+        {
+            case ISimpleAssignmentOperation simple when simple.Target == reference:
+                return (false, true, simple.Value);
+            case ICompoundAssignmentOperation compound when compound.Target == reference:
+            case ICoalesceAssignmentOperation coalesce when coalesce.Target == reference:
+            case IIncrementOrDecrementOperation:
+                return (true, true, null);
+        }
+
+        var current = reference;
+        while (current.Parent is ITupleOperation tuple)
+            current = tuple;
+
+        return current != reference && current.Parent is IDeconstructionAssignmentOperation deconstruction && deconstruction.Target == current
+            ? (false, true, null)
+            : (true, false, null);
+    }
+
+    /// <summary>The method whose documentation-comment id the table uses: the declared static form of an extension.</summary>
+    private static IMethodSymbol Definition(IMethodSymbol method)
+    {
+        method = method.ReducedFrom ?? method;
+        return method.AssociatedExtensionImplementation ?? method;
+    }
+
+    private static Location? InvocationLocation(IInvocationOperation invocation)
+    {
+        switch (invocation.Syntax)
+        {
+            case InvocationExpressionSyntax call:
+                return NameLocation(call.Expression);
+            case OrderingSyntax ordering:
+                return ordering.Expression.GetLocation();
+            case QueryClauseSyntax or SelectOrGroupClauseSyntax or QueryContinuationSyntax:
+                return invocation.Syntax.GetFirstToken().GetLocation();
+        }
+
+        // The Add of a collection initializer; the appends of an interpolated string handler belong to the call that
+        // takes the handler.
+        return invocation is { IsImplicit: true, Parent: IObjectOrCollectionInitializerOperation }
+            ? invocation.Syntax.GetLocation()
+            : null;
+    }
+
+    private static Location? NameLocation(SyntaxNode syntax)
+    {
+        var token = MemberSyntax.NameToken(syntax);
+        return token.RawKind != 0 ? token.GetLocation() : null;
+    }
+
+    private static Location? CreationLocation(SyntaxNode syntax)
+    {
+        return syntax switch
+        {
+            ObjectCreationExpressionSyntax creation => MemberSyntax.RightmostNameToken(creation.Type).GetLocation(),
+            ImplicitObjectCreationExpressionSyntax implicitCreation => implicitCreation.NewKeyword.GetLocation(),
+            _ => null
+        };
+    }
+
+    private static SyntaxToken OperatorToken(SyntaxNode syntax)
+    {
+        return syntax switch
+        {
+            PrefixUnaryExpressionSyntax prefix => prefix.OperatorToken,
+            PostfixUnaryExpressionSyntax postfix => postfix.OperatorToken,
+            _ => default
+        };
+    }
+
+    private static bool InsideNameOf(IOperation operation)
+    {
+        for (var parent = operation.Parent; parent is not null; parent = parent.Parent)
+            if (parent is INameOfOperation)
+                return true;
+
+        return false;
+    }
+}
