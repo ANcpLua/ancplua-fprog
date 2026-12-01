@@ -23,7 +23,8 @@ A variable is a parameter name of the member, `value` for a setter, or `n`: the 
 member, or of the first argument of a static member or constructor. A fact is decided at analysis time (AGENTS.md,
 "The member table"): `comparable(T)` and `nullable(T)` name a type parameter of the member or of its type; `comparer`,
 `nonempty`, `format`, `composite`, `invariant`, `zonefree`, `zoned` and `dated` name one parameter; `distinct` names the parameter
-that holds the key or the pairs, then optionally the key selector and the key comparer.
+that holds the key or the pairs, then optionally the key selector and the key comparer; `replacing` names one parameter, or
+`this` for the receiver of an instance member.
 
 Usage:  python3 scripts/member_table.py           check, print the problems, exit 1 on any
 """
@@ -40,7 +41,7 @@ CONSTANT_MEMBERS = ROOT / "ANcpLua.Fprog.Analyzers" / "Shared" / "ConstantMember
 FACTS = {"comparable": ("type", 1, 1), "nullable": ("type", 1, 1), "comparer": ("parameter", 1, 1), "nonempty": ("parameter", 1, 1),
          "format": ("parameter", 1, 1), "composite": ("parameter", 1, 1), "invariant": ("parameter", 1, 1),
          "distinct": ("parameter", 1, 3), "zonefree": ("parameter", 1, 1), "zoned": ("parameter", 1, 1),
-         "dated": ("parameter", 1, 1)}
+         "dated": ("parameter", 1, 1), "replacing": ("value", 1, 1)}
 KINDS = ("clock", "timezone", "culture", "platform", "hash", "random", "global")
 REPORTED = ("partial", "hidden", "effect")
 TOKEN = re.compile(r"\s*(\|\||&&|==|!=|<=|>=|<|>|!|\(|\)|,|\+|-|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[A-Za-z_][A-Za-z_0-9]*)")
@@ -175,22 +176,24 @@ def accessor_ids(member):
     return getter, setter
 
 
-def fact_problems(facts, parameters, type_parameters):
+def fact_problems(facts, parameters, type_parameters, instance):
     """The facts of one precondition whose arity or argument names do not fit the member."""
     problems = []
     for name, arguments in facts:
         kind, fewest, most = FACTS[name]
         if not fewest <= len(arguments) <= most:
             problems.append(f"{name} takes {fewest} to {most} arguments, got {len(arguments)}")
-        known = type_parameters if kind == "type" else parameters
+        known = type_parameters if kind == "type" else parameters + (["this"] if kind == "value" and instance else [])
         unknown = [argument for argument in arguments if argument not in known]
         if unknown:
-            what = "type parameter of the member or its type" if kind == "type" else "parameter of the member"
+            what = ("type parameter of the member or its type" if kind == "type"
+                    else "parameter of the member, nor this of an instance member" if kind == "value"
+                    else "parameter of the member")
             problems.append(f"{name}({', '.join(arguments)}) names {', '.join(unknown)}, no {what}")
     return problems
 
 
-def condition_problems(text, parameters, type_parameters):
+def condition_problems(text, parameters, type_parameters, instance=False):
     """The problems of a precondition or hidden-unless condition: grammar, variable names, facts, HasValue."""
     try:
         parsed = Precondition(text)
@@ -200,7 +203,7 @@ def condition_problems(text, parameters, type_parameters):
     unknown = parsed.variables - set(parameters) - {"n", "HasValue"}
     if unknown:
         problems.append(f"condition names {', '.join(sorted(unknown))}, no parameter of the member")
-    problems += fact_problems(parsed.facts, parameters, type_parameters)
+    problems += fact_problems(parsed.facts, parameters, type_parameters, instance)
     if "HasValue" in parsed.variables and text.strip() != "HasValue":
         problems.append("HasValue stands alone in a precondition")
     return problems
@@ -224,18 +227,21 @@ def check(rows, candidate_ids, members):
             problems.append(f"line {number}: {columns[0]}: second row for the same id")
         seen.add(columns[0])
 
-    # Which candidate each row belongs to, and which parameter and type parameter names its precondition may use.
-    names_of, type_names_of = {}, {}
+    # Which candidate each row belongs to, which parameter and type parameter names its precondition may use, and
+    # whether a fact may name the receiver as this.
+    names_of, type_names_of, instance_of = {}, {}, {}
     for member_id in candidate_ids:
         member = members[member_id]
         names = [name for name, _ in member.parameters]
         names_of[member_id] = names
         type_names_of[member_id] = member.type_parameters
+        instance_of[member_id] = not member.static and ".#ctor" not in member_id and not member_id.startswith("F:")
         if member_id.startswith("P:") and member.detail in ("set", "init"):
             getter, setter = accessor_ids(member)
             names_of[getter] = names
             names_of[setter] = names + ["value"]
             type_names_of[getter] = type_names_of[setter] = member.type_parameters
+            instance_of[getter] = instance_of[setter] = not member.static
             accessors = [accessor for accessor in (getter, setter) if accessor in seen]
             if member_id in seen and accessors:
                 problems.append(f"{member_id}: both its P: row and accessor rows ({', '.join(accessors)}); keep one form")
@@ -274,13 +280,15 @@ def check(rows, candidate_ids, members):
                 problems.append(f"{where}: a hidden-unless condition on a row without hidden")
             else:
                 problems += [f"{where}: hidden unless: {problem}"
-                             for problem in condition_problems(unless, names_of[member_id], type_names_of[member_id])]
+                             for problem in condition_problems(unless, names_of[member_id], type_names_of[member_id],
+                                                               instance_of[member_id])]
         if precondition:
             if "partial" not in classes.split(","):
                 problems.append(f"{where}: a precondition on a row without partial")
                 continue
             problems += [f"{where}: {problem}"
-                         for problem in condition_problems(precondition, names_of[member_id], type_names_of[member_id])]
+                         for problem in condition_problems(precondition, names_of[member_id], type_names_of[member_id],
+                                                           instance_of[member_id])]
 
     partial_rows = {columns[0] for _, columns in rows if len(columns) > 1 and "partial" in columns[1].split(",")}
     for member_id in constant_member_ids():

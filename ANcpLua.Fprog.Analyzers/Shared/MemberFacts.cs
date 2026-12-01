@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Operations;
@@ -13,7 +14,12 @@ internal static class MemberFacts
 {
     public static readonly ImmutableHashSet<string> Names =
         ImmutableHashSet.Create("comparable", "nullable", "comparer", "nonempty", "format", "composite", "invariant", "distinct",
-            "zonefree", "zoned", "dated");
+            "zonefree", "zoned", "dated", "replacing");
+
+    // The static encodings whose fallbacks replace invalid input. Each instance is read-only, so its fallbacks stay
+    // replacement fallbacks (measured 2026-12-01 with SDK 11.0.100, AGENTS.md "The member table").
+    private static readonly ImmutableHashSet<string> ReplacingEncodings =
+        ImmutableHashSet.Create(StringComparer.Ordinal, "UTF8", "Unicode", "BigEndianUnicode", "UTF32", "ASCII", "Latin1");
 
     public static bool Holds(Precondition.Fact fact, MemberUse use)
     {
@@ -34,6 +40,8 @@ internal static class MemberFacts
                 return use.Argument(first) is { } text && FormatFacts.Text(text).ConstantValue is { HasValue: true, Value: string { Length: > 0 } };
             case "invariant":
                 return use.Argument(first) is { } provider && IsInvariantProvider(provider);
+            case "replacing":
+                return use.Value(first) is { } encoding && IsReplacingEncoding(encoding);
             case "format":
                 return use.Argument(first) is { } format && FormatFacts.Accepts(use.Member.ContainingType, format);
             case "composite":
@@ -173,6 +181,19 @@ internal static class MemberFacts
     {
         return Strip(value) is IPropertyReferenceOperation { Instance: null, Property: { Name: "InvariantCulture" } property }
                && SystemTypes.IsNamed(property.ContainingType, "System.Globalization", "CultureInfo");
+    }
+
+    /// <summary>
+    ///     One of the static encodings <c>Encoding.UTF8</c>, <c>Unicode</c>, <c>BigEndianUnicode</c>, <c>UTF32</c>,
+    ///     <c>ASCII</c> and <c>Latin1</c>: they decode invalid bytes and encode unpaired surrogates or unmappable characters
+    ///     to replacement characters instead of throwing, and they are read-only, so their fallbacks stay that way. An
+    ///     encoding in a variable or field, or one created with <c>new</c>, can carry an exception fallback.
+    /// </summary>
+    private static bool IsReplacingEncoding(IOperation value)
+    {
+        return Strip(value) is IPropertyReferenceOperation { Instance: null, Property: { } property }
+               && ReplacingEncodings.Contains(property.Name)
+               && SystemTypes.IsNamed(property.ContainingType, "System.Text", "Encoding");
     }
 
     /// <summary>The operand behind parentheses and conversions without an operator method.</summary>

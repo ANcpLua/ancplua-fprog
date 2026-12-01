@@ -163,15 +163,18 @@ analyzer DLL, so the DLL carries the table as data and reads no resource.
 - **Precondition**: on a `partial` row, the condition under which the member does not fail. Its variables are the
   parameter names, `value` for a setter, and `n`: the size of the receiver of an instance member, or of the first
   argument of a static member or constructor. It compares sums of variables and number literals (`==`, `!=`, `<`,
-  `<=`, `>`, `>=`), states facts (below), and joins both with `!`, `&&`, `||` and parentheses; `HasValue` alone is the
-  precondition of `Nullable<T>.Value`. Examples: `min <= max` for `Math.Clamp`, `count >= 0` for `Enumerable.Range`,
+  `<=`, `>`, `>=`), states facts (below), which name parameters, type parameters or `this`, the receiver of an
+  instance member, and joins both with `!`, `&&`, `||` and parentheses; `HasValue` alone is the precondition of
+  `Nullable<T>.Value`. Examples: `min <= max` for `Math.Clamp`, `count >= 0` for `Enumerable.Range`,
   `startIndex >= 0 && length >= 0 && startIndex + length <= n` for `string.Substring(int, int)`,
   `comparable(TSource) && (nullable(TSource) || n > 0)` for `Enumerable.Min<TSource>`, `format(format)` for
-  `int.ToString(string, IFormatProvider)`, `distinct(key)` for `Dictionary<TKey, TValue>.Add`. A member whose failure
-  depends on what neither a comparison nor a fact states, such as the text that `int.Parse` reads or the lengths of
+  `int.ToString(string, IFormatProvider)`, `distinct(key)` for `Dictionary<TKey, TValue>.Add`, `replacing(this)` for
+  `Encoding.GetString(byte[])`. A member whose failure depends on what neither a comparison nor a fact states, such
+  as the text that `int.Parse` reads or the lengths of
   the two arrays of `Array.Sort(keys, items)`, has no precondition and reports at every use.
 - **Facts**: the analyzer decides a fact at analysis time from the use: its type arguments, the nullable state of an
-  argument, or the value of a constant argument. A fact that the use does not prove is unknown, also under `!`, so it
+  argument, the value of a constant argument, or the static member that the receiver or an argument reads. A fact
+  that the use does not prove is unknown, also under `!`, so it
   excuses no use. `MemberFacts.cs`, `FormatFacts.cs` and `DistinctKeys.cs` in `ANcpLua.Fprog.Analyzers/Shared/`
   decide them.
 
@@ -187,6 +190,7 @@ analyzer DLL, so the DLL carries the table as data and reads no resource.
   | `distinct(key)` | on an `Add(key, value)`: the use is an element of a collection initializer that creates the type declaring `Add` and gives it no entries (no arguments, a capacity, a key comparer), or a link of a chain of `Add` calls that starts at `Empty` or at a `Create` without entries, and its constant key differs from every key added before it there. A derived type can add entries or set a comparer in its constructor |
   | `distinct(source, keySelector, comparer)` | the source is an array or a collection expression without spreads, or a collection initializer of a System collection that gives it no entries, and the keys of its elements are pairwise distinct constants. Without a selector, the key is the first element of a tuple or the key of a `KeyValuePair`, written in place; a selector is a lambda that returns its parameter or one member of it. Selector and comparer are optional |
   | `zonefree(p)`, `zoned(p)`, `dated(p)` | facts about a constant date and time format, used in hidden-unless conditions ("FP0102: hidden inputs") |
+  | `replacing(p)` | the value for `p`, or the receiver for `this`, is `Encoding.UTF8`, `Encoding.Unicode`, `Encoding.BigEndianUnicode`, `Encoding.UTF32`, `Encoding.ASCII` or `Encoding.Latin1`, read at the call. These instances replace invalid bytes, unpaired surrogates and characters they cannot encode, and they are read-only, so setting a fallback on them throws `InvalidOperationException` and their fallbacks stay as they are; `Encoding.RegisterProvider` leaves them unchanged. Measured on 2026-12-01 with SDK 11.0.100: no exception in 1,028,202 calls on each, through `GetString`, `GetChars`, `GetCharCount`, `GetBytes` and `GetByteCount` over arrays and through the `EncodingExtensions` sequence forms, with 85,817 byte arrays (every one- and two-byte sequence, 20,000 random ones) and 85,550 char arrays (every UTF-16 code unit, 20,000 random ones heavy in surrogates), and none in 3,089,412 `Encoding.Convert` calls between them; `new UTF8Encoding(false, true)` threw on 507,324 of the same calls. An encoding created with `new`, returned by `GetEncoding` or held in a variable, field or parameter can carry an exception fallback, so the fact is unknown there |
 
   `distinct` compares keys with the dictionary's key comparer when it is known: none, a null constant,
   `EqualityComparer<T>.Default`, `Comparer<T>.Default`, `StringComparer.Ordinal` or `StringComparer.OrdinalIgnoreCase`.
@@ -344,9 +348,28 @@ path condition. `ANcpLua.Fprog.Analyzers/Shared/PartialUseGuards*.cs` decides it
   a fractional one: `d - 0.5m` is zero for `d = 0.5`, which the search over whole numbers cannot see. With a whole
   offset the bad state puts `d` on a whole number, where comparisons with every constant, whole or not, are read
   exactly.
-- **Hoisted size**: a local assigned once, by its initializer `c.Length` or `c.Count`, plus or minus a
-  constant, stands for `n` plus or minus that constant wherever the size of `c` is stable from the declaration to
-  the use. After `var length = values.Length;`, `for (var i = 0; i < length; i++) sum += values[i];` is guarded.
+- **Hoisted value**: a local assigned once, by its initializer, and not aliased stands for that initializer when it
+  is `c.Length` or `c.Count` plus or minus a constant, wherever the size of `c` is stable from the declaration to
+  the use, and when it is a search position plus or minus a constant. After `var length = values.Length;`,
+  `for (var i = 0; i < length; i++) sum += values[i];` is guarded; after `var dot = path.LastIndexOf('.');`,
+  `dot >= 0 ? path.Substring(dot) : ""` is guarded.
+- **Search position**: the result `r` of `IndexOf`, `LastIndexOf`, `IndexOfAny`, `LastIndexOfAny` and the
+  `…AnyExcept`, `…AnyInRange` and `…AnyExceptInRange` forms of a `string`, of `MemoryExtensions` over a span, and of
+  `Array` over an array whose type shows one dimension with lower bound 0 (`T[]`). It is a variable with the known
+  fact `r >= -1`, since a miss gives -1. When the call searches the collection of the use, read through parentheses
+  and conversions without an operator method, and the size is stable from the call to the use, `r` is also at most
+  `n - 1` for a search for one element and at most `n` for any other. A search for one element looks for a `char` or
+  `Rune` of a string, by ordinal comparison or a constant `Ordinal` or `OrdinalIgnoreCase`, for one of a set of chars,
+  or for a span or array element, one of a set of elements or one in a range. The others look for a sequence, compare
+  by culture, or take a `SearchValues<string>`, and an empty needle, or one the culture ignores, matches at `n`.
+  Measured on 2026-12-01 with SDK 11.0.100 (ICU, macOS) over 20,007 strings of up to 8 characters with ignorable,
+  expanding, combining and surrogate characters, under the invariant, de-DE, tr-TR and en-US cultures: no element
+  search above `n - 1` in 480,168 to 1,120,392 calls per overload family, none above `n` in up to 16,325,712 calls
+  of the others, and none below -1; `"abc".LastIndexOf("", StringComparison.Ordinal)` and
+  `"abc".LastIndexOf("\u00AD", StringComparison.InvariantCulture)` give 3, `"".IndexOf('\u00AD',
+  StringComparison.InvariantCulture)` gives 0, and `Array.IndexOf` of an array with lower bound -5 answers a miss
+  with -6. So `path.Substring(path.LastIndexOf('/') + 1)` is guarded, and `path.Substring(path.LastIndexOf('/'))`
+  reports, since a path without `/` gives -1.
 - **Bad state**: a value of the subjects for which the operation fails. Division and remainder: `d = 0`. `c[i]`:
   `i < 0` or `i >= n`. `c[^k]`: `k < 1` or `k > n`. `c[a..b]`: `a < 0`, `b > n` or `a > b`, where `^k` stands for
   `n - k`, an omitted start for `0` and an omitted end for `n`. `x.Value`: `x` is null. A member of the member
@@ -358,9 +381,10 @@ path condition. `ANcpLua.Fprog.Analyzers/Shared/PartialUseGuards*.cs` decides it
   `Math.Clamp(ratio, 0.0, 1.0)` and `Enumerable.Range(1, 10)` are guarded. Otherwise each side is a sum over the
   subjects, and a comparison that reduces to a bound on the difference of two of them joins the search:
   `text.Length >= 3 ? text.Substring(0, 3) : text` is guarded, while `text.Substring(start, length)` keeps a sum of
-  three variables, which is unknown. An argument that is no subject, such as a call's result or a `double`
-  variable, makes its comparisons unknown. A fact that the use proves is true, any other unknown; a precondition
-  that its facts and constants decide needs no search, so `days.Length > 0 ? days.Min() : …` searches for
+  three variables, which is unknown. An argument that is neither a subject nor a search position (below), such as
+  another call's result or a `double` variable, makes its comparisons unknown. A fact that the use proves is true,
+  any other unknown; a precondition that its facts and constants decide needs no search, so
+  `days.Length > 0 ? days.Min() : …` searches for
   `comparable(DateTime) && (nullable(DateTime) || n > 0)` through `n > 0` alone.
 - **Path condition**: everything that must be true for control to reach the use.
   - in the true branch of an `if`, `?:`, `while` or `for` with condition `G`: `G`; in the false branch of an `if`
@@ -373,14 +397,15 @@ path condition. `ANcpLua.Fprog.Analyzers/Shared/PartialUseGuards*.cs` decides it
     not `G`; with an `else` whose end is unreachable: `G`. A local function can be called before the statements
     that precede it in its own block, so they say nothing about its body.
 - **Known fact**: true without a test. A constant has its value. `n >= 0`, and so is a subject that reads `Length`
-  or `Count` of a System collection, string or span (`Enumerable.Range(0, values.Length)`). An unsigned index is
-  `>= 0`. A `for`
-  variable of at least 32 bits (`int`, `uint`, `long`, `ulong`, `nint`, `nuint`, `decimal`, `Int128`, `UInt128`,
-  `BigInteger`) that starts at a constant `k` and changes by `++` or `+=` a positive constant and in no other way
-  is `>= k`. One that starts at `n - k`, with `k >= 0`, and changes by `--` or `-=` a positive constant and in no
-  other way is `<= n - k`, while
-  the size is stable from the initializer to the use. A narrower variable wraps around while it counts towards the
-  size of a collection: a `byte` counts 250, …, 255, 0, so it has no such fact.
+  or `Count` of a System collection, string or span (`Enumerable.Range(0, values.Length)`). A search position lies in
+  its range (above). An unsigned index is `>= 0`. A `for` variable of at least 32 bits (`int`, `uint`, `long`,
+  `ulong`, `nint`, `nuint`, `decimal`, `Int128`, `UInt128`, `BigInteger`) that starts at a constant `k` and changes
+  by `++` or `+=` a positive constant and in no other way is `>= k`. One that starts at `n - k`, with `k >= 0`, and
+  changes by `--` or `-=` a positive constant and in no other way is `<= n - k`, while the size is stable from the
+  initializer to the use. One that starts at a search position plus a constant is at least that value while it
+  grows in this way and at most that value while it shrinks in this way, so
+  `for (var i = text.LastIndexOf('/'); i >= 0; i--)` reads `text[i]` guarded. A narrower variable wraps around while
+  it counts towards the size of a collection: a `byte` counts 250, …, 255, 0, so it has no such fact.
 - **Stable**: the subject has the same value at the test and at the use. FP0302 checks what the member itself
   does between the two. The code the member calls is held to the rules that own its effects ("Boundaries"), so a
   call of a method, constructor, accessor or operator, a delegate call (also one without arguments), and an
@@ -452,9 +477,9 @@ A condition is read in three-valued logic: true, false, unknown. `false && unkno
 true, `!unknown` is unknown. The rule understands:
 
 - numeric literals and constants within ±2^40; the subjects; `n` as `Length` or `Count` of the collection, also
-  through `?.`; a hoisted size; `IsEmpty` and `IsDefaultOrEmpty` as `n == 0`; `Any()` of `Enumerable` or
-  `ImmutableArrayExtensions` without a predicate as `n > 0`; a list pattern on the collection as its length test
-  (`[]` is `n == 0`, `[_, _]` is `n == 2`, `[_, _, ..]` is `n >= 2`). `Length`, `Count`, `IsEmpty` and
+  through `?.`; a hoisted value; a search position; `IsEmpty` and `IsDefaultOrEmpty` as `n == 0`; `Any()` of
+  `Enumerable` or `ImmutableArrayExtensions` without a predicate as `n > 0`; a list pattern on the collection as its
+  length test (`[]` is `n == 0`, `[_, _]` is `n == 2`, `[_, _, ..]` is `n >= 2`). `Length`, `Count`, `IsEmpty` and
   `IsDefaultOrEmpty` stand for the size when the collection's System type declares them; an extension property and
   a property that a derived type declares with `new` are other values;
 - `+` and `-` with a constant, read as mathematical integers, as long as the sum of the constants stays within
@@ -635,8 +660,8 @@ FP0601 reports `dynamic`, so a call bound at run time is already marked at its s
   LINQ operator classes and the System namespaces). `PartialUseGuards` is one partial class in a file per concern:
   `PartialUseGuards.cs` (subjects, bad states, known facts), `.PathCondition.cs`, `.Conditions.cs` (reading
   conditions), `.Stability.cs`, `.Body.cs` (the index of writes and changes in a member body), `.Preconditions.cs`
-  (a member table precondition over the arguments of a use) and `.Search.cs` (formulas and the search for a bad
-  state).
+  (a member table precondition over the arguments of a use), `.Positions.cs` (the range of a search position) and
+  `.Search.cs` (formulas and the search for a bad state).
 - Descriptors come from `FpDescriptors.Create(id, title, messageFormat)`: category `Functional`, severity `Warning`,
   enabled by default. The message tells the reader what to write instead.
 - `AnalyzerReleases.Shipped.md` and `AnalyzerReleases.Unshipped.md` in `ANcpLua.Fprog.Analyzers/` together list exactly the
@@ -745,7 +770,14 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   that relates the index to a variable other than a subject (the two indices of a two-pointer loop), an element of
   an element (`grid[r][c]`), a `for` loop that steps by a variable, the counter of a `while` loop, which has no
   known fact, and a `decimal` divisor with a fractional offset (`d - 0.5m`). A path condition of more than 1024
-  atoms is no guard either. Rewrite such a test in the fragment, or use a total alternative. The rule reads `+`
+  atoms is no guard either. A search position has its range where the use reads the call, a local assigned once by
+  it or by such a local, or a `for` variable that starts there: a pattern variable, a field, a local written again,
+  a search of another expression such as `text.AsSpan().IndexOf(':')` against `text`, a write to the collection
+  between the search and the use, also inside the arguments of either, and `IndexOf` of a list or an immutable
+  collection leave `r` without an upper bound. A search for a sequence can match at `n`, so after
+  `var at = text.IndexOf("://", StringComparison.Ordinal);` the use `text.Substring(at + 3)` under `at >= 0` reports
+  although a found `"://"` ends within the text; test `at + 3 <= text.Length` as well. Rewrite such a test in the
+  fragment, or use a total alternative. The rule reads `+`
   and `-` as mathematical integers, so a test that holds because its arithmetic overflows, such as
   `k + 1 <= c.Length` for `k = int.MaxValue` or `d - int.MinValue < 0` for `d = 0`, is at the numeric limit below.
 - FP0303 (b) relies on nullable annotations.
@@ -762,16 +794,22 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   `decimal` operator rows reach no C# expression: `(int)amount` passes, although it throws outside the `int` range.
 - A member of a Pure type without a signal in the reference pack has no row in the member table and is trusted,
   as is every member of a type named in `fprog_pure_apis`. Such a member can fail: as of the 11.0.100 reference
-  pack, `new DateOnly(year, month, day)` documents no exception and has no row.
+  pack, `new DateOnly(year, month, day)` documents no exception and has no row, and neither has
+  `Encoding.GetString(ReadOnlySpan<byte>)`, which throws `DecoderFallbackException` on an encoding with an exception
+  fallback (measured 2026-12-01).
 - A fact decides what it reads at the call. A format, key or comparer that arrives in a variable, a key computed by
   an expression, a selector other than a lambda that returns its parameter or one member of it, a comparer outside the
   known ones, and a source with a spread leave the fact unknown, so the use reports: `value.ToString(format, provider)`,
   `names.ToDictionary(name => name, …)` over a parameter, `pairs.ToDictionary(pair => pair.Key + "x", …)`.
   `Array.Sort(keys, items)` and `span.Sort(keys, items)` fail when the arrays differ in length, which no fact states,
   and report at every use, as do the non-generic `Array.Sort(Array)` and `ArrayList.Sort()`, whose element type the
-  call does not show. `SingleOrDefault` reports, since two matches throw. No fact reads the receiver or the state of
-  a builder: `Encoding.UTF8.GetString(bytes)` reports because an encoding with an exception fallback throws for
-  invalid bytes, and `builder.MoveToImmutable()` reports also after as many `Add` calls as the capacity.
+  call does not show. `SingleOrDefault` reports, since two matches throw. No fact reads the state of a builder:
+  `builder.MoveToImmutable()` reports also after as many `Add` calls as the capacity. `replacing` reads the receiver as
+  the call writes it: `Encoding.UTF8.GetString(bytes)` stays silent, while `var utf8 = Encoding.UTF8;
+  utf8.GetString(bytes)`, an encoding from a field or parameter, `new UTF8Encoding()` (whose default fallback also
+  replaces) and `Encoding.GetEncoding(name)` report. The overloads of `Encoding` with an index and a count or a
+  destination span keep reporting with any encoding, since their precondition would name the size of an argument
+  other than the first, and so do the pointer overloads, next to FP0107.
 - `comparer` relies on nullable annotations, as FP0303 (b) does. In code without them, a comparer other than a
   constant or a new object proves nothing, so `list.Sort(comparer)` over a type without `IComparable` reports there;
   over a comparable type the comparer is not needed. A type parameter counts as comparable by its

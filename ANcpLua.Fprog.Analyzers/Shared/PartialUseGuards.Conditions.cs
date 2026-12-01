@@ -436,8 +436,12 @@ internal static partial class PartialUseGuards
                 case IPropertyReferenceOperation { Property.Name: "Value", Instance: { } instance } nullableValue
                     when nullableValue.Property.ContainingType.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T:
                     return InputOf(instance) is { Kind: InputKind.Numeric } inner ? inner : Input.Unknown;
-                case ILocalReferenceOperation { Local: var local } when HoistedSize(local) is { } hoisted:
+                // The subject of Nullable<T>.Value keeps its own variable, which can be null.
+                case ILocalReferenceOperation { Local: var local } when !(_nullSubject is not null && SameReference(_nullSubject, value))
+                                                                       && Hoisted(local) is { } hoisted:
                     return Input.Numeric(hoisted, value.Type);
+                case IInvocationOperation call when Position(call) is { } position:
+                    return Input.Numeric(position, value.Type);
             }
 
             if (PathOf(value) is { } path)
@@ -476,12 +480,14 @@ internal static partial class PartialUseGuards
         }
 
         /// <summary>
-        ///     A local whose only assignment is its initializer <c>c.Length</c> or <c>c.Count</c>, plus or minus a
-        ///     constant, stands for that size while the collection keeps its size from the declaration to the use.
+        ///     A local assigned once, by its initializer, stands for the initializer's value when that is
+        ///     <c>c.Length</c> or <c>c.Count</c> plus or minus a constant, while the collection keeps its size from the
+        ///     declaration to the use, or the result of a search plus or minus a constant, whose known facts the search
+        ///     decides at the declaration.
         /// </summary>
-        private Linear? HoistedSize(ILocalSymbol local)
+        private Linear? Hoisted(ILocalSymbol local)
         {
-            if (_collection is null || local.IsRef || local.IsConst)
+            if (local.IsRef || local.IsConst)
                 return null;
 
             _hoisted ??= new Dictionary<ILocalSymbol, Linear?>(SymbolEqualityComparer.Default);
@@ -489,18 +495,20 @@ internal static partial class PartialUseGuards
                 return known;
 
             _hoisted[local] = null;
-            Linear? size = null;
+            Linear? hoisted = null;
             if (_body.Declarators.TryGetValue(local, out var declarator) && _body.Of(local).Count == 0
                                                                          && !_body.Aliased.Contains(local)
                                                                          && DeclaredValue(declarator) is { } initializer)
             {
-                // The size is read at the declaration, so its stability counts from there, also while registering.
+                // The size or the search is read at the declaration, so its stability counts from there, also while
+                // registering.
                 var registering = _registering;
                 _registering = false;
                 try
                 {
-                    if (Numeric(initializer) is { } value && value.IsSizePlusConstant(SizeVariable))
-                        size = value;
+                    if (Numeric(initializer) is { } value
+                        && (_collection is not null && value.IsSizePlusConstant(SizeVariable) || IsPositionPlusConstant(value)))
+                        hoisted = value;
                 }
                 finally
                 {
@@ -508,7 +516,7 @@ internal static partial class PartialUseGuards
                 }
             }
 
-            return _hoisted[local] = size;
+            return _hoisted[local] = hoisted;
         }
 
         private bool IsCollection(IOperation? operation)
@@ -715,7 +723,12 @@ internal static partial class PartialUseGuards
 
         public bool IsSizePlusConstant(int size)
         {
-            return _coefficients.Count == 1 && _coefficients.TryGetValue(size, out var coefficient) && coefficient == 1;
+            return IsVariablePlusConstant(size);
+        }
+
+        public bool IsVariablePlusConstant(int variable)
+        {
+            return _coefficients.Count == 1 && _coefficients.TryGetValue(variable, out var coefficient) && coefficient == 1;
         }
 
         public bool IsSizeMinusConstant(int size)

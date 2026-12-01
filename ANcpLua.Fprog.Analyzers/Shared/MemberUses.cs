@@ -14,6 +14,7 @@ internal sealed class MemberUse(
     string name,
     Location location,
     IOperation? sized,
+    IOperation? receiver,
     IReadOnlyDictionary<string, IOperation?> arguments)
 {
     /// <summary>The operation that calls, reads, writes or creates through the member.</summary>
@@ -38,10 +39,19 @@ internal sealed class MemberUse(
     /// </summary>
     public IOperation? Sized { get; } = sized;
 
+    /// <summary>The receiver of an instance member, which a fact names as <c>this</c>; null for a static member or a constructor.</summary>
+    private IOperation? Receiver { get; } = receiver;
+
     /// <summary>The value passed for the parameter of that name, or null when the use passes none the guard can read.</summary>
     public IOperation? Argument(string parameter)
     {
         return arguments.TryGetValue(parameter, out var value) ? value : null;
+    }
+
+    /// <summary>The value a fact names: the receiver for <c>this</c>, otherwise the argument for that parameter.</summary>
+    public IOperation? Value(string name)
+    {
+        return name == "this" ? Receiver : Argument(name);
     }
 }
 
@@ -72,7 +82,7 @@ internal static class MemberUses
                 return Property(reference);
             case IFieldReferenceOperation field when MemberTable.Find(field.Field) is { } row
                                                 && NameLocation(field.Syntax) is { } location:
-                return [new MemberUse(operation, field.Field, row, field.Field.Name, location, field.Instance, NoArguments)];
+                return [new MemberUse(operation, field.Field, row, field.Field.Name, location, field.Instance, field.Instance, NoArguments)];
             case IBinaryOperation { OperatorMethod: { } method, Syntax: BinaryExpressionSyntax syntax } binary:
                 return Operator(operation, method, syntax.OperatorToken, binary.LeftOperand, binary.RightOperand);
             case ICompoundAssignmentOperation { OperatorMethod: { } method, Syntax: AssignmentExpressionSyntax syntax } compound:
@@ -83,7 +93,7 @@ internal static class MemberUses
                 return Operator(operation, method, OperatorToken(step.Syntax), step.Target, null);
             case IConversionOperation { OperatorMethod: { } method } conversion when MemberTable.Find(Definition(method)) is { } row:
                 return [new MemberUse(operation, method, row, "conversion to " + conversion.Type?.ToDisplayString(),
-                    conversion.Syntax.GetLocation(), null, Parameters(method, conversion.Operand, null))];
+                    conversion.Syntax.GetLocation(), null, null, Parameters(method, conversion.Operand, null))];
             default:
                 return [];
         }
@@ -115,14 +125,14 @@ internal static class MemberUses
         var name = method.MethodKind == MethodKind.Constructor ? "new " + method.ContainingType.Name : method.Name;
         var sized = definition.IsStatic || method.MethodKind == MethodKind.Constructor ? first : instance;
         var bound = method.ReducedFrom is null ? method : method.GetConstructedReducedFrom() ?? method;
-        return [new MemberUse(operation, bound, row, name, location, sized, values)];
+        return [new MemberUse(operation, bound, row, name, location, sized, instance, values)];
     }
 
     private static ImmutableArray<MemberUse> Operator(IOperation operation, IMethodSymbol method, SyntaxToken token, IOperation first,
         IOperation? second)
     {
         return MemberTable.Find(Definition(method)) is { } row && token.RawKind != 0
-            ? [new MemberUse(operation, method, row, "operator " + token.ValueText, token.GetLocation(), first, Parameters(method, first, second))]
+            ? [new MemberUse(operation, method, row, "operator " + token.ValueText, token.GetLocation(), first, null, Parameters(method, first, second))]
             : [];
     }
 
@@ -165,7 +175,7 @@ internal static class MemberUses
             if (setter)
                 values["value"] = assigned;
 
-            uses.Add(new MemberUse(reference, property, row, name, location, reference.Instance, values));
+            uses.Add(new MemberUse(reference, property, row, name, location, reference.Instance, reference.Instance, values));
         }
 
         return uses.ToImmutable();

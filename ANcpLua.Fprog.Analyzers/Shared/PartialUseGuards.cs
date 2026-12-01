@@ -235,6 +235,8 @@ internal static partial class PartialUseGuards
                     facts.Add(LoopVariableFacts(local, value));
             }
 
+            // Last, since reading a loop variable's start can read a search.
+            facts.AddRange(_positionFacts);
             return Formula.All(facts, true);
         }
 
@@ -251,7 +253,8 @@ internal static partial class PartialUseGuards
         ///     A <c>for</c> variable of at least 32 bits that starts at a constant k and only grows by <c>++</c> or
         ///     <c>+=</c> a positive constant is at least k. One that starts at <c>n - k</c> and only shrinks by
         ///     <c>--</c> or <c>-=</c> a positive constant is at most <c>n - k</c>, while the size stays the same from
-        ///     the initializer to the use.
+        ///     the initializer to the use. One that starts at a search position plus a constant is at least that value
+        ///     when it grows and at most that value when it shrinks.
         /// </summary>
         private Formula LoopVariableFacts(ILocalSymbol local, Linear value)
         {
@@ -265,11 +268,13 @@ internal static partial class PartialUseGuards
 
             var direction = Direction(local);
             var facts = new List<Formula>();
-            if (direction >= 0 && start.ConstantValue.HasValue && Numeric(start) is { VariableCount: 0 } low)
+            var initial = direction is null ? null : Numeric(start);
+            if (direction >= 0 && initial is { } low && (start.ConstantValue.HasValue && low.VariableCount == 0 || IsPositionPlusConstant(low)))
                 facts.Add(Compare(value, BinaryOperatorKind.GreaterThanOrEqual, low));
 
-            // The size in the initializer is read there, so it must stay the same until the use.
-            if (direction <= 0 && _collectionPath is not null && Numeric(start) is { } high && high.IsSizeMinusConstant(SizeVariable))
+            // The size or the search in the initializer is read there, so its facts hold from there to the use.
+            if (direction <= 0 && initial is { } high
+                               && (_collectionPath is not null && high.IsSizeMinusConstant(SizeVariable) || IsPositionPlusConstant(high)))
                 facts.Add(Compare(value, BinaryOperatorKind.LessThanOrEqual, high));
 
             return Formula.All(facts, true);

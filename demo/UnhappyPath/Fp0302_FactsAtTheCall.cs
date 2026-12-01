@@ -2,6 +2,7 @@ using System;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
+using System.Text;
 
 namespace Demo.Fp0302_FactsAtTheCall;
 
@@ -25,4 +26,10 @@ public static class Report
 
     // The second Add of "low" throws.
     public static ImmutableDictionary<string, int> Limits() => ImmutableDictionary<string, int>.Empty.Add("low", 1).Add("low", 9); // expect: FP0302
+
+    // An encoding from the caller can carry an exception fallback, which throws for invalid bytes.
+    public static string Label(Encoding encoding, byte[] bytes) => encoding.GetString(bytes); // expect: FP0302
+
+    // A path without '/' gives -1, and Substring(-1) throws.
+    public static string FileName(string path) => path.Substring(path.LastIndexOf('/')); // expect: FP0302
 }

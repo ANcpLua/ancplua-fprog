@@ -5668,6 +5668,286 @@ public sealed class Fp0302Tests(TestContext testContext)
                            """);
     }
 
+    [TestMethod]
+    public Task FP0302_StaticEncodingsThatReplaceInvalidInput_NoReport()
+    {
+        // replacing(this): the six static encodings are read-only and replace invalid bytes, unpaired surrogates and
+        // unmappable characters (measured 2026-12-01: no exception in 1,028,202 calls each).
+        return VerifyAsync("""
+                           using System.Buffers;
+                           using System.Text;
+
+                           [Fprog.FunctionalCore]
+                           public static class Texts
+                           {
+                               public static string Decode(byte[] bytes) => Encoding.UTF8.GetString(bytes);
+
+                               public static byte[] Encode(string text) => Encoding.UTF8.GetBytes(text);
+
+                               public static byte[] Wide(string text) => Encoding.Unicode.GetBytes(text);
+
+                               public static string Big(byte[] bytes) => Encoding.BigEndianUnicode.GetString(bytes);
+
+                               public static char[] Chars(byte[] bytes) => Encoding.UTF32.GetChars(bytes);
+
+                               public static int Count(char[] chars) => Encoding.ASCII.GetByteCount(chars);
+
+                               public static byte[] Letters(char[] chars) => Encoding.ASCII.GetBytes(chars);
+
+                               public static int Characters(byte[] bytes) => Encoding.Latin1.GetCharCount(bytes);
+
+                               public static int Size(string text) => (Encoding.Latin1).GetByteCount(text);
+
+                               public static byte[] Converted(byte[] bytes) => Encoding.Convert(Encoding.UTF8, Encoding.Unicode, bytes);
+
+                               public static string Sequence(ReadOnlySequence<byte> bytes) => Encoding.UTF8.GetString(bytes);
+
+                               public static byte[] SequenceBytes(ReadOnlySequence<char> chars) => EncodingExtensions.GetBytes(Encoding.UTF32, chars);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_EncodingThatCanThrow_Reports()
+    {
+        // An encoding created with an exception fallback, held in a variable, or of a type the use does not show throws
+        // for invalid input; replacing(this) reads the receiver at the call.
+        return VerifyAsync("""
+                           using System.Buffers;
+                           using System.Text;
+
+                           [Fprog.FunctionalCore]
+                           public static class Texts
+                           {
+                               private static readonly Encoding Strict = new UTF8Encoding(false, throwOnInvalidBytes: true);
+
+                               public static string Created(byte[] bytes) => new UTF8Encoding(false, throwOnInvalidBytes: true).{|FP0302:GetString|}(bytes);
+
+                               public static string Field(byte[] bytes) => Strict.{|FP0302:GetString|}(bytes);
+
+                               public static byte[] Given(Encoding encoding, string text) => encoding.{|FP0302:GetBytes|}(text);
+
+                               public static string Local(byte[] bytes)
+                               {
+                                   var utf8 = Encoding.UTF8;
+                                   return utf8.{|FP0302:GetString|}(bytes);
+                               }
+
+                               public static byte[] Half(Encoding target, byte[] bytes) => Encoding.{|FP0302:Convert|}(Encoding.UTF8, target, bytes);
+
+                               public static string Sequence(Encoding encoding, ReadOnlySequence<byte> bytes) => encoding.{|FP0302:GetString|}(bytes);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_SearchResultWithinTheSearchedCollection_NoReport()
+    {
+        // IndexOf and LastIndexOf give -1 or a position: one element at most n - 1, so + 1 lands in 0 .. n; a sequence or
+        // a culture-sensitive search at most n, so a test on -1 leaves 0 .. n.
+        return VerifyAsync("""
+                           using System;
+
+                           [Fprog.FunctionalCore]
+                           public static class Paths
+                           {
+                               public static string FileName(string path) => path.Substring(path.LastIndexOf('/') + 1);
+
+                               public static string AfterSeparator(string path) => path.Substring(path.LastIndexOfAny(['/', '\\']) + 1);
+
+                               public static string AfterEquals(string text) => text.Substring(text.IndexOf('=', StringComparison.Ordinal) + 1);
+
+                               public static string AfterRune(string text) => text.Substring(text.IndexOf(new System.Text.Rune('x')) + 1);
+
+                               public static ReadOnlySpan<char> Tail(ReadOnlySpan<char> path) => path.Slice(path.LastIndexOf('/') + 1);
+
+                               public static ReadOnlySpan<char> Rest(string text) => text.AsSpan(text.IndexOf(':') + 1);
+
+                               public static string Extension(string path)
+                               {
+                                   var dot = path.LastIndexOf('.');
+                                   return dot >= 0 ? path.Substring(dot) : "";
+                               }
+
+                               public static string Head(string path)
+                               {
+                                   var slash = path.IndexOf('/');
+                                   return slash >= 0 ? path.Substring(0, slash) : path;
+                               }
+
+                               public static long Wide(string path)
+                               {
+                                   long slash = path.IndexOf('/');
+                                   return slash >= 0 ? path[0] + slash : -1;
+                               }
+
+                               public static string Remainder(string text)
+                               {
+                                   var start = text.IndexOf(':') + 1;
+                                   return text.Substring(start);
+                               }
+
+                               public static string Scheme(string address)
+                               {
+                                   var end = address.IndexOf("://", StringComparison.Ordinal);
+                                   return end >= 0 ? address.Substring(end) : address;
+                               }
+
+                               public static char Separator(string text)
+                               {
+                                   var at = text.IndexOf(':');
+                                   return at >= 0 ? text[at] : ' ';
+                               }
+
+                               public static char First(string text) => text.IndexOf(':') >= 0 ? text[0] : ' ';
+
+                               public static int Found(int[] values, int value)
+                               {
+                                   var at = Array.IndexOf(values, value);
+                                   return at >= 0 ? values[at] : 0;
+                               }
+
+                               public static int Spread(int[] values) => 100 / (Array.IndexOf(values, 0) + 2);
+
+                               public static char Copied(string text)
+                               {
+                                   var at = text.IndexOf(':');
+                                   var copy = at;
+                                   return copy >= 0 ? text[copy] : ' ';
+                               }
+
+                               public static int Slashes(string text)
+                               {
+                                   var count = 0;
+                                   for (var i = text.LastIndexOf('/'); i >= 0; i--)
+                                       if (text[i] == '/')
+                                           count++;
+
+                                   return count;
+                               }
+
+                               public static int AfterColon(string text)
+                               {
+                                   var sum = 0;
+                                   for (var i = text.IndexOf(':') + 1; i < text.Length; i++)
+                                       sum += text[i];
+
+                                   return sum;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_NullableLocalFromSearch_NoReport()
+    {
+        // The subject of Nullable<T>.Value keeps its own variable; a search in its initializer does not replace it.
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Paths
+                           {
+                               public static int Found(string text)
+                               {
+                                   int? at = text.IndexOf(':');
+                                   return at.HasValue ? at.Value : -1;
+                               }
+
+                               public static int Tested(string text)
+                               {
+                                   int? at = text.IndexOf(':');
+                                   if (at is null)
+                                       return -1;
+
+                                   return at.Value;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_SearchWhoseArgumentReplacesTheCollection_Reports()
+    {
+        // The search reads its receiver before its argument replaces it; the use reads the replacement. A span receiver
+        // is passed by reference, so the use's own call sees the replacement too.
+        return VerifyAsync("""
+                           using System;
+
+                           [Fprog.FunctionalCore]
+                           public static class Paths
+                           {
+                               private static char Colon(string _) => ':';
+
+                               private static char Slash(ReadOnlySpan<char> _) => '/';
+
+                               public static char First(string text) => text.IndexOf(Colon(text = "")) >= 0 ? {|FP0302:text[0]|} : ' ';
+
+                               public static string After(string text)
+                               {
+                                   var at = text.IndexOf(Colon(text = ""));
+                                   return text.{|FP0302:Substring|}(at + 1);
+                               }
+
+                               public static ReadOnlySpan<char> Tail(ReadOnlySpan<char> path)
+                                   => path.{|FP0302:Slice|}(path.LastIndexOf(Slash(path = default)) + 1);
+
+                               public static int FromAMiss(string text)
+                               {
+                                   var sum = 0;
+                                   for (var i = text.IndexOf(':'); i < text.Length; i++)
+                                       sum += {|FP0302:text[i]|};
+
+                                   return sum;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_SearchResultOutsideTheRange_Reports()
+    {
+        // A miss gives -1, an empty or ignorable needle matches at n, another collection has another size, and a
+        // collection or local written after the search no longer holds the range.
+        return VerifyAsync("""
+                           using System;
+
+                           [Fprog.FunctionalCore]
+                           public static class Paths
+                           {
+                               public static string Missing(string path) => path.{|FP0302:Substring|}(path.LastIndexOf('/'));
+
+                               public static string TwoPast(string text) => text.{|FP0302:Substring|}(text.IndexOf(':') + 2);
+
+                               public static string Empty(string path) => path.{|FP0302:Substring|}(path.LastIndexOf("", StringComparison.Ordinal) + 1);
+
+                               public static string Ignorable(string text)
+                                   => text.{|FP0302:Substring|}(text.IndexOf('­', StringComparison.InvariantCulture) + 1);
+
+                               public static string Other(string path, string other) => path.{|FP0302:Substring|}(other.LastIndexOf('/') + 1);
+
+                               public static char Unchecked(string text) => {|FP0302:text[text.IndexOf(':')]|};
+
+                               public static string Replaced(string path)
+                               {
+                                   var slash = path.LastIndexOf('/');
+                                   path = path.Trim();
+                                   return path.{|FP0302:Substring|}(slash + 1);
+                               }
+
+                               public static string Moved(string path)
+                               {
+                                   var slash = path.LastIndexOf('/');
+                                   slash++;
+                                   return path.{|FP0302:Substring|}(slash + 1);
+                               }
+
+                               // The non-generic search answers a miss with the lower bound minus 1, which an Array can set.
+                               public static int Shifted(Array values) => 100 {|FP0302:/|} (Array.{|FP0302:IndexOf|}(values, 0) + 2);
+
+                               public static int ZeroBased(int[] values) => 100 / (Array.{|FP0302:IndexOf|}((Array)values, 0) + 2);
+                           }
+                           """);
+    }
+
     private Task VerifyAsync(string source)
     {
         return FpAnalyzerTestHost.VerifyRuleAsync("FP0302", source, testContext.CancellationToken);

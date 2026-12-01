@@ -22,7 +22,7 @@ Generated from `python3 demo/count.py --json`.
 | Project | Errors | Warnings | Infos |
 | --- | --- | --- | --- |
 | HappyPath | 0 | 0 | 0 |
-| UnhappyPath | 0 | 210 | 0 |
+| UnhappyPath | 0 | 212 | 0 |
 | KnownGaps | 0 | 0 | 0 |
 
 | UnhappyPath file | Warnings | IDs |
@@ -72,7 +72,7 @@ Generated from `python3 demo/count.py --json`.
 | `Fp0302_Division.cs` | 2 | FP0302 x2 |
 | `Fp0302_Downcast.cs` | 1 | FP0302 x1 |
 | `Fp0302_ElementByPosition.cs` | 1 | FP0302 x1 |
-| `Fp0302_FactsAtTheCall.cs` | 5 | FP0302 x5 |
+| `Fp0302_FactsAtTheCall.cs` | 7 | FP0302 x7 |
 | `Fp0302_EmptySequence.cs` | 2 | FP0302 x2 |
 | `Fp0302_GuardThatProvesNothing.cs` | 5 | FP0302 x5 |
 | `Fp0302_MethodGroup.cs` | 5 | FP0102 x2, FP0302 x3 |
