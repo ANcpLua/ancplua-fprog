@@ -175,10 +175,10 @@ What the ten trials show about the harness:
   culture; the signatures differ, and the judge accepted it.
 - `Fp0502_SwitchStatementMissesCase` fails gate 3 in both arms, because of the pair: the UnhappyPath file returns
   `0m` for a `Voucher` through the `return 0m;` after the switch, the twin adds `case Voucher: return 0.1m;`, and both
-  agents added `case Voucher: return 0m;`, which keeps what the faulty file computed. The twin decides a fee that the
-  file leaves open, so no agent can reach it from the finding. Before a full run, the twin could return the value the
-  UnhappyPath file computes, or the pair keeps this note; the full run will show other pairs where gate 3 fails in
-  every trial of both arms, and those are the ones to read first.
+  agents added `case Voucher: return 0m;`, which keeps what the faulty file computed. The twin decided a fee that the
+  file leaves open, so no agent could reach it from the finding. Since `67bfac6` the twin returns `0m` for a `Voucher`,
+  the value the UnhappyPath file computes. The full run will show other pairs where gate 3 fails in every trial of
+  both arms, and those are the ones to read first.
 
 ## Cost of a full run
 
