@@ -616,6 +616,17 @@ Pooled over `230206Z` and `230318Z`, `Fp0203_StaticMemberHandsOutStaticState` pa
 against 0 of 5 baseline (p = 0.0047), with 0 regressions across all four FP0203 cases (12 of 12). Decision: keep the
 adapted FP0203 message.
 
+### FP0104 (`Fp0104_CallHandsBackParameter`, `Fp0104_ConditionalReceiver`) — message change (clean before-and-after)
+
+| Run | State | `CallHandsBackParameter` | `ConditionalReceiver` | Pooled | Notes |
+| --- | --- | ---: | ---: | ---: | --- |
+| `20261201T230617Z` | baseline (old message) | 0 of 5 | 2 of 5 | 2 of 10 | 10 judged; agents kept `int`/`decimal` or dropped `Total` / the unchanged account |
+| `20261201T231104Z` | new FP0104 message | 4 of 5 | 5 of 5 | 9 of 10 | 10 judged; p = 0.0238 (`CallHandsBackParameter`), p = 0.0833 (`ConditionalReceiver`), pooled p = 0.0027 |
+
+The new sentence ("Change the return type to include the updated state (and any other candidate inputs a branch may
+leave unchanged) alongside any computed result, instead of discarding the update.") succeeded in a single clean
+before-and-after round with no adaptation. Decision: keep the FP0104 message change.
+
 ## Arm B: the README block
 
 On 2026-12-01, commit `2da55d7`, arm A (file and build output alone) was compared with arm B (the same plus the
