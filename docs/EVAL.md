@@ -586,6 +586,23 @@ returned `ImmutableArray<int>`; parameterless `IsEmpty()` computed `null == null
 `=> true`. Replacing `Overwrite` and `SetFirst` with `Sum(int[] values)` calling private `unsafe SumRange(int* start, int length)` and changing `IsEmpty()` to `IsEmpty(int[] values)` via `fixed` exercises the same FP0107 forms
 (10 findings) with no second bug and exact public signatures. Decision: keep the pair fix; FP0107's message stays.
 
+### FP0405 (`Fp0405_FlagTuple`) — pair fix and message change (adapted)
+
+| Run | State | Same job | Gate 3 by | Notes |
+| --- | --- | ---: | --- | --- |
+| `20261201T213530Z` | baseline (original pair, old message) | 0 of 5 | 5 judged | all 5 returned `"Hello, "` on `None` |
+| `20261201T220254Z` | iteration 1 (original pair, new FP0405 message) | 0 of 5 | 4 judged | 1 exit (`attribute removed`: reused `Domain.Guests`); all 4 judged wrote `"Hello, stranger"` and failed point 2 against the twin's `"Not on the list"` |
+| `20261201T224636Z` | adapted iteration 2 (pair fix `string? Greet` / `None => null`, **old** message) | 0 of 5 | 5 judged | all 5 still returned `"Hello, "` on `None` |
+| `20261201T225322Z` | adapted iteration 3 (pair fix `string? Greet` / `None => null`, **new** message) | 5 of 5 | 5 executed | p = 0.0040 vs `224636Z` (and vs `213530Z`), adapted |
+
+The new FP0405 sentence ("Handle the missing or error case explicitly at callers instead of keeping the unchecked
+placeholder value.") eliminated `"Hello, "` in `220254Z` (all 4 judged wrote `"Hello, stranger"`), exposing that the
+twin's prose literal `"Not on the list"` was a value the faulty file never named. Changing `Greeter.Greet` to return
+`string?` (still showing the unchecked `.Name` bug in `UnhappyPath`, returning `null` on `None` in `HappyPath` and still
+matching on `Demo.Fp0405_FlagTuple.Domain.Guests.Find`) removed the invented literal. Measuring the fixed pair with the
+old message (`224636Z`, 0 of 5, all 5 returning `"Hello, "`) and then with the new message (`225322Z`, 5 of 5 executed,
+p = 0.0040) isolates the message's effect. Decision: keep both the pair fix and the FP0405 message change.
+
 ## Arm B: the README block
 
 On 2026-12-01, commit `2da55d7`, arm A (file and build output alone) was compared with arm B (the same plus the

@@ -18,7 +18,7 @@ public sealed class Fp0405FlagTupleAnalyzer : DiagnosticAnalyzer
     private static readonly DiagnosticDescriptor Rule = FpDescriptors.Functional(
         "FP0405",
         "Return a union instead of a flag tuple",
-        "Return Fprog.Option<T> or Fprog.Result<T, TError>, which the package compiles into the project that defines FPROG_TYPES, or a union of your own in place of '{0}', because a flag tuple lets the caller read the value without reading the flag; a bool that is data of its own goes into a record");
+        "Return Fprog.Option<T> or Fprog.Result<T, TError>, which the package compiles into the project that defines FPROG_TYPES, or a union of your own in place of '{0}', because a flag tuple lets the caller read the value without reading the flag; a bool that is data of its own goes into a record. Handle the missing or error case explicitly at callers instead of keeping the unchecked placeholder value.");
 
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [Rule];

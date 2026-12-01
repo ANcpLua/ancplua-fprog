@@ -10,8 +10,8 @@ public static class Guests
         => names.Contains(wanted) ? (true, wanted) : (false, "");
 }
 
-// The shell greets "Hello, " for a guest who is not on the list.
+// The shell greets "Hello, " for a guest who is not on the list instead of returning null.
 public static class Greeter
 {
-    public static string Greet(ImmutableArray<string> names, string wanted) => "Hello, " + Guests.Find(names, wanted).Name;
+    public static string? Greet(ImmutableArray<string> names, string wanted) => "Hello, " + Guests.Find(names, wanted).Name;
 }

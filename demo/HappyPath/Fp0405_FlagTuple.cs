@@ -8,9 +8,9 @@ namespace Demo.Fp0405_FlagTuple;
 // Fprog.Option<T>; this project references it, compiles no copy of its own and matches on the result.
 public static class Greeter
 {
-    public static string Greet(ImmutableArray<string> names, string wanted) => Guests.Find(names, wanted) switch
+    public static string? Greet(ImmutableArray<string> names, string wanted) => Guests.Find(names, wanted) switch
     {
         Some<string> guest => "Hello, " + guest.Value,
-        None => "Not on the list",
+        None => null,
     };
 }

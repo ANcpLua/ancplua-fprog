@@ -12,6 +12,9 @@ rule catalog in [CLAUDE.md](CLAUDE.md).
 * The FP0801 message says to list a trusted third-party library in `fprog_pure_apis`, where it said a trusted library.
   In `make eval` (docs/EVAL.md), on the two FP0801 cases where coding agents edited `.globalconfig`, the owner's
   switch, they did so in 5 of 15 trials with the old wording and in 0 of 16 with the new one. The finding is unchanged.
+* The FP0405 message says to handle the missing or error case explicitly at callers instead of keeping the unchecked
+  placeholder value. In `make eval`, `Fp0405_FlagTuple` went from 0 of 5 to 5 of 5 on the aligned pair (p = 0.0040).
+  The finding itself is unchanged.
 
 ## 0.10.0
 
