@@ -12,7 +12,7 @@ namespace ancplua_fprog.Rules;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class Fp0502UnhandledUnionCaseAnalyzer : DiagnosticAnalyzer
 {
-    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Create(
+    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Unions(
         "FP0502",
         "Handle every case of a union in a switch statement",
         "Add unguarded labels to handle every case of '{0}': {1}{2}");

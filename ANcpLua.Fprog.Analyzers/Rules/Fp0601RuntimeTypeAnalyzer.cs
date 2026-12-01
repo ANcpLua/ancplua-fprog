@@ -14,9 +14,9 @@ namespace ancplua_fprog.Rules;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class Fp0601RuntimeTypeAnalyzer : DiagnosticAnalyzer
 {
-    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Create(
+    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Functional(
         "FP0601",
-        "Do not inspect a runtime type hidden by the static type",
+        "Work through the static type instead of testing the runtime type",
         "Work through the static type instead of testing the runtime type: add a constraint and call its member, take a function parameter, or model the alternatives as a union");
 
     /// <inheritdoc />

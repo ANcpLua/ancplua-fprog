@@ -21,9 +21,9 @@ public sealed class Fp0102HiddenInputAnalyzer : DiagnosticAnalyzer
     private const string HashOrderInstead =
         "sort before the order matters, as in Order(StringComparer.Ordinal) or, for a dictionary, OrderBy(pair => pair.Key, StringComparer.Ordinal), or hold an ImmutableSortedSet or ImmutableSortedDictionary created with StringComparer.Ordinal";
 
-    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Create(
+    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Functional(
         "FP0102",
-        "Do not read hidden inputs in the functional core",
+        "Take every input of the functional core as an argument",
         "'{0}' depends on {1}, which no argument carries; instead: {2}");
 
     private static readonly ImmutableArray<(string Kind, string Text)> Kinds =

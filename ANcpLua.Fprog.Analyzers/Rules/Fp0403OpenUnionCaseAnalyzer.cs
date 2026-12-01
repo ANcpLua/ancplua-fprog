@@ -9,7 +9,7 @@ namespace ancplua_fprog.Rules;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class Fp0403OpenUnionCaseAnalyzer : DiagnosticAnalyzer
 {
-    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Create(
+    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Unions(
         "FP0403",
         "Declare a closed class case sealed or closed",
         "Declare case '{0}' of '{1}' sealed or closed");

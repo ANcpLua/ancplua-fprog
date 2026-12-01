@@ -11,9 +11,9 @@ namespace ancplua_fprog.Rules;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class Fp0501CatchAllAnalyzer : DiagnosticAnalyzer
 {
-    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Create(
+    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Unions(
         "FP0501",
-        "Do not use a catch-all in a switch over a union",
+        "Write one arm or label per union case instead of a catch-all",
         "Replace this catch-all with one arm or label per case of the union, so that a case added later is reported instead of falling through");
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [Rule];

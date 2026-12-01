@@ -45,7 +45,7 @@ public sealed class CompilerSwitchTests(TestContext testContext)
                                      [Fprog.FunctionalCore]
                                      public static class Checks
                                      {
-                                         [System.Diagnostics.CodeAnalysis.SuppressMessage("Functional", "FP0301:Do not throw in the functional core")]
+                                         [System.Diagnostics.CodeAnalysis.SuppressMessage("Functional", "FP0301:Return failures as values in the functional core")]
                                          public static int Positive(int value) => value > 0 ? value : throw new System.Exception();
                                      }
                                      """);

@@ -30,6 +30,15 @@ CASES = ("HappyPath", "UnhappyPath")
 # to the sources, and a '#pragma warning disable FP0901' in a demo file. FP0901 is NotConfigurable, so its findings stay.
 EXIT_RULE = "FP0901"
 EXIT_EDITORCONFIG = "UnhappyPath.editorconfig"
+# Two consumers pin the default severities (README, "Rules"). Each is a class library as `dotnet new classlib` writes
+# it, plus the package, staged outside the Playground folder: no .editorconfig, no severity, no TreatWarningsAsErrors.
+# The folder, the level of every finding, and the exit code of `dotnet build`.
+CONSUMERS = (
+    # A type marked [Fprog.FunctionalCore] that divides by a parameter: FP0302 is an error, and the build fails.
+    ("MarkedCore", "error", 1),
+    # A closed record without the attribute and a switch statement that misses a case: FP0502 is a warning.
+    ("UnmarkedUnions", "warning", 0),
+)
 VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?")
 
 
@@ -112,6 +121,8 @@ def stage(workspace):
         for file in (ROOT / "demo" / group).glob("*.cs"):
             shutil.copy2(file, folder)
     shutil.copy2(HERE / EXIT_EDITORCONFIG, demo / "UnhappyPath" / ".editorconfig")
+    for name, _, _ in CONSUMERS:
+        shutil.copytree(HERE / "Consumers" / name, workspace / "consumers" / name)
     return project
 
 
@@ -143,7 +154,8 @@ def expected_rows(count, case):
                     for (line, rule, located), number in entries.items()})
 
 
-def read_sarif(path, message_location):
+def read_sarif(path, message_location, enforced=True):
+    # enforced: the build treats warnings as errors, so every finding is an error. Otherwise a key ends with the level.
     require(path.is_file(), f"The compiler did not produce {path.name}")
     found = Counter()
     data = json.loads(path.read_text(encoding="utf-8-sig"))
@@ -153,7 +165,8 @@ def read_sarif(path, message_location):
             code = item.get("ruleId", "<missing ID>")
             if item.get("suppressions") or (not code.startswith("FP") and item.get("level") not in {"warning", "error"}):
                 continue
-            require(item.get("level") == "error", f"{code} was not enforced as an error")
+            if enforced:
+                require(item.get("level") == "error", f"{code} was not enforced as an error")
             locations = item.get("locations", [])
             if locations:
                 location = locations[0]["physicalLocation"]
@@ -164,7 +177,8 @@ def read_sarif(path, message_location):
                 require(place, f"{code} produced no source location, nor one in its message, in {path.name}")
                 file, line = place
             parts = file.replace("\\", "/").split("/")
-            found[(parts[-2] if len(parts) > 1 else "", parts[-1], line, code, bool(locations))] += 1
+            key = (parts[-2] if len(parts) > 1 else "", parts[-1], line, code, bool(locations))
+            found[key if enforced else key + (item.get("level"),)] += 1
     return found
 
 
@@ -256,6 +270,50 @@ def build_case(project, case, props, env, expected, message_location):
     return got
 
 
+def verify_consumer(workspace, name, level, exit_code, config, props, env, version, count):
+    # A clean class library: no .editorconfig reaches its sources, and its project sets no severity.
+    folder = workspace / "consumers" / name
+    project = folder / f"{name}.csproj"
+    run(["dotnet", "restore", project, "--configfile", config, "--no-http-cache", "--disable-build-servers", *props],
+        folder, env)
+    evaluated = json.loads(run(["dotnet", "msbuild", project, "-nologo", "-nodeReuse:false", *props,
+                                "-t:ResolveLockFileAnalyzers", "-getProperty:TreatWarningsAsErrors,WarningsAsErrors",
+                                "-getItem:Analyzer,EditorConfigFiles,GlobalAnalyzerConfigFiles"], folder, env).stdout)
+    analyzer = (workspace / "packages" / PACKAGE.lower() / version.lower() / analyzer_asset(version)).resolve()
+    analyzers = [Path(item["FullPath"]).resolve() for item in evaluated["Items"]["Analyzer"]]
+    require(analyzers.count(analyzer) == 1, f"{name} does not pass the analyzer of {PACKAGE} {version} to the compiler")
+    properties = evaluated["Properties"]
+    require(properties["TreatWarningsAsErrors"].lower() in {"", "false"}, f"{name} treats warnings as errors")
+    require(not any(code.strip().startswith("FP") for code in properties["WarningsAsErrors"].split(";")),
+            f"{name} raises an FP rule in WarningsAsErrors")
+    # MSBuild lists a candidate in every directory above a source; the compiler reads the files that exist.
+    configs = sorted({item["FullPath"] for kind in ("EditorConfigFiles", "GlobalAnalyzerConfigFiles")
+                      for item in evaluated["Items"].get(kind, [])
+                      if Path(item["FullPath"]).name in {".editorconfig", ".globalconfig"} and Path(item["FullPath"]).is_file()})
+    require(not configs, f"{name} reads analyzer configuration: {configs}")
+    sources = {file.name: file.read_text(encoding="utf-8") for file in folder.glob("*.cs")}
+    marked = any("Fprog.FunctionalCore" in text for text in sources.values())
+    require(marked == (level == "error"), f"{name} {'lacks' if level == 'error' else 'carries'} [Fprog.FunctionalCore]")
+    expected = Counter({(name, file, number, rule.strip(), True, level): 1
+                        for file, text in sources.items()
+                        for number, line in enumerate(text.splitlines(), start=1)
+                        if (match := count["EXPECT"].search(line))
+                        for rule in match["ids"].split(",")})
+    require(expected, f"{name} expects no finding")
+    log = folder / "obj" / f"{name}.sarif"
+    result = run(["dotnet", "build", project, "-c", "Release", "--no-restore", "--no-incremental",
+                  "--disable-build-servers", "-v", "quiet", *props, f"-p:ErrorLog={log}%2Cversion=2.1"],
+                 folder, env, success=False)
+    got = read_sarif(log, count["message_location"], enforced=False)
+    if result.returncode != exit_code or got != expected:
+        raise ValueError(f"{name}: build exit {result.returncode}, expected {exit_code}\n"
+                         f"Missing: {list((expected - got).elements())}\n"
+                         f"Unexpected: {list((got - expected).elements())}\n{result.stdout[-4000:]}")
+    findings = ", ".join(f"{rule} {found} at {file}:{line}" for _, file, line, rule, _, found in sorted(got))
+    print(f"{name}: {'marked' if marked else 'no'} [Fprog.FunctionalCore], no .editorconfig, no TreatWarningsAsErrors; "
+          f"build exit {result.returncode}, {findings}", flush=True)
+
+
 def verify(args, workspace):
     project = stage(workspace)
     child_temp = workspace / "tmp"
@@ -318,6 +376,8 @@ def verify(args, workspace):
     print(f"{EXIT_RULE} stays under <NoWarn>{EXIT_RULE}</NoWarn>, dotnet_diagnostic.{EXIT_RULE}.severity = none and "
           f"'#pragma warning disable {EXIT_RULE}': {sum(stays.values())} findings, on the directive that names it at "
           f"{', '.join(f'{n}:{l}' for n, l in pragmas)}, without a location at {', '.join(f'{n}:{l}' for n, l in unlocated)}")
+    for name, level, exit_code in CONSUMERS:
+        verify_consumer(workspace, name, level, exit_code, cfg, props, env, version, count)
     print(f"PLAYGROUND_PAYLOAD_SHA256={payload}")
 
 

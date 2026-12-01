@@ -28,9 +28,9 @@ namespace ancplua_fprog.Rules;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class Fp0201MutableFieldAnalyzer : DiagnosticAnalyzer
 {
-    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Create(
+    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Functional(
         "FP0201",
-        "Do not declare mutable fields in the functional core",
+        "Keep fields and primary-constructor parameters immutable in the functional core",
         "Keep '{0}' immutable: declare a field readonly or const, leave a primary-constructor parameter unassigned, and return a new instance with the changed value");
 
     /// <inheritdoc />

@@ -13,7 +13,7 @@ namespace ancplua_fprog.Rules;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class Fp0404EmptyUnionAnalyzer : DiagnosticAnalyzer
 {
-    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Create(
+    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Unions(
         "FP0404",
         "Construct a union from a case",
         "Create '{0}' from one of its cases; an empty union value matches no case and makes a complete switch throw");

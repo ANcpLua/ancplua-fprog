@@ -1,12 +1,8 @@
 # ANcpLua.Fprog.Analyzers
 
-Roslyn analyzers check C# 15 code against functional-programming rules. Mark the domain types that should be pure,
-immutable and total. Each diagnostic identifies a rule violation and suggests a change. Union checks also run
-outside the marked core, where FP0803 checks inheritance from core types.
-
-For code that coding agents write and people review, one setting turns findings into build errors. A green build
-then means the enabled checks passed. The analyzers trust delegate targets and interface implementations at the
-call site. For example, an injected `Func<int>` can read the clock when the core invokes it.
+Roslyn analyzers for C# 15 that check every match over a `union` type or a `closed` class in a project, so that each
+case is handled and a case added later is reported. In the types you mark `[Fprog.FunctionalCore]` they also hold the
+code to functional rules, pure, immutable and total, and a finding there fails the build.
 
 ## Install
 
@@ -20,7 +16,42 @@ find the attribute by its full name, so a copy in any assembly works. To declare
 `FPROG_NO_ATTRIBUTES` to `DefineConstants`. With `FPROG_TYPES` in `DefineConstants`, the package also compiles the
 `public` types `Fprog.Option<T>` and `Fprog.Result<T, TError>` into the project ("No value").
 
-## Mark the functional core
+## Unions
+
+A union is a C# 15 `union` type or a `closed` class or record. The compiler knows its cases and checks a `switch`
+expression over it: when a case is added to `Shape` below, `Area` gets CS8509 until it names the new case.
+
+```csharp
+public closed record Shape;
+public sealed record Circle(double Radius) : Shape;
+public sealed record Square(double Side) : Shape;
+
+public static class Geometry
+{
+    public static double Area(Shape shape) => shape switch
+    {
+        Circle c => Math.PI * c.Radius * c.Radius,
+        Square s => s.Side * s.Side,
+    };
+}
+```
+
+The compiler leaves three things open, and the union rules cover them:
+
+- A `switch` statement is unchecked. One that handles `Circle` and forgets `Square` compiles in silence; FP0502
+  names the missing case.
+- A catch-all hides the cases added later. A `_`, `var x` or base-type arm, or a `default:` label, satisfies the
+  compiler, and the next case falls into code written for the others; FP0501 asks for one arm per case, and FP0503
+  for a `switch` in place of an `is` or `as` that picks one case.
+- The empty union matches no case. For `union Pet(Cat, Dog);`, `default(Pet)` and `new Pet()` hold no case, and a
+  switch that names every case throws `SwitchExpressionException` on them; FP0404 reports where such a value is
+  created.
+
+The union rules run on every union in the compilation, with or without the attribute below, and report warnings by
+default (category `Unions`), so they fit into an existing codebase on install. In `.editorconfig`,
+`dotnet_analyzer_diagnostic.category-Unions.severity = error` makes them fail the build ("Configure").
+
+## The functional core
 
 Mark the project that owns the domain with `[assembly: Fprog.FunctionalCore]`: every type of the assembly is then
 core, and no per-type attribute exists whose removal would take a type out of the checks. In a project that mixes
@@ -41,13 +72,18 @@ public static class Orders
 }
 ```
 
-The build reports:
+The build fails with:
 
 ```text
-Orders.cs(9,24): warning FP0101: 'AddLine' has a void result; return what it computes instead: the new state as a 'with' copy or a new record, a result value for an outcome that can fail, or a Func delegate in place of an Action delegate
-Orders.cs(9,76): warning FP0104: Leave the data reached from parameter 'lines' unchanged and return a changed copy instead: a 'with' expression for a record, a new immutable collection for elements
-Orders.cs(11,61): warning FP0302: 'First' fails for some inputs; return the failure as Fprog.Option<T> or Fprog.Result<T, TError>, which the package compiles into the project that defines FPROG_TYPES; instead of 'First': a list pattern [var first, ..], or FirstOrDefault() over a nullable element type
+Orders.cs(9,24): error FP0101: 'AddLine' has a void result; return what it computes instead: the new state as a 'with' copy or a new record, a result value for an outcome that can fail, or a Func delegate in place of an Action delegate
+Orders.cs(9,76): error FP0104: Leave the data reached from parameter 'lines' unchanged and return a changed copy instead: a 'with' expression for a record, a new immutable collection for elements
+Orders.cs(11,61): error FP0302: 'First' fails for some inputs; return the failure as Fprog.Option<T> or Fprog.Result<T, TError>, which the package compiles into the project that defines FPROG_TYPES; instead of 'First': a list pattern [var first, ..], or FirstOrDefault() over a nullable element type
 ```
+
+The attribute is the opt-in, so the rules it switches on report errors by default (category `Functional`): a finding
+in the core fails the build with no further setup. For code that coding agents write and people review, a green
+build then means the enabled checks passed. The analyzers trust delegate targets and interface implementations at
+the call site. For example, an injected `Func<int>` can read the clock when the core invokes it.
 
 Written as the messages say, the same class is silent. Its project defines `FPROG_TYPES` ("No value" below):
 
@@ -68,29 +104,6 @@ line to the caller and to the rules.
 
 I/O, clocks, randomness and `async` work belong to the shell around the core, another project or the unmarked types
 of a mixed one: the shell does the work and hands plain values to the core.
-
-## Unions
-
-A union is a C# 15 `union` type or a `closed` class or record. The compiler knows its cases, so a `switch`
-expression that names every case needs no catch-all arm.
-
-```csharp
-public closed record Shape;
-public sealed record Circle(double Radius) : Shape;
-public sealed record Square(double Side) : Shape;
-
-public static class Geometry
-{
-    public static double Area(Shape shape) => shape switch
-    {
-        Circle c => Math.PI * c.Radius * c.Radius,
-        Square s => s.Side * s.Side,
-    };
-}
-```
-
-The union rules keep it that way: every case is named, no arm swallows the cases added later, and no empty union
-value is created.
 
 ## No value
 
@@ -125,14 +138,8 @@ their messages.
 
 ## Use it with a coding agent
 
-Turn the findings into errors, so that a build with a finding fails. In `.editorconfig`:
-
-```ini
-[*.cs]
-dotnet_analyzer_diagnostic.category-Functional.severity = error
-```
-
-Tell the agent what the core is. A block for the `AGENTS.md` of your repository:
+A finding in the core fails the build, so an agent sees it as it sees a compiler error. Tell the agent what the core
+is. A block for the `AGENTS.md` of your repository:
 
 ```markdown
 ## Functional core
@@ -156,67 +163,84 @@ Tell the agent what the core is. A block for the `AGENTS.md` of your repository:
 
 ## Rules
 
-All rules have category `Functional`. FP0901 has severity `Error` and the tag `NotConfigurable`, so
-`#pragma warning disable`, `<NoWarn>` and `.editorconfig` leave its findings in place; the other rules have severity
-`Warning`.
+The rules come in two categories. `Unions` holds the rules that run on every union in the compilation; they report
+warnings by default, since they also reach code that nobody marked. `Functional` holds the rules that run because of
+`[Fprog.FunctionalCore]`: the rules inside the core, FP0803 outside it and FP0901 in the source; they report errors
+by default, since the attribute is the opt-in. FP0901 also carries the tag `NotConfigurable`, so
+`#pragma warning disable`, `<NoWarn>` and `.editorconfig` leave its findings in place. "Configure" shows how to
+raise or lower a category or a rule.
 
-| ID | Inside the core, the rule reports | Write instead |
-| --- | --- | --- |
-| FP0101 | a `void` result: method, operator, local function, delegate | return the new value |
-| FP0102 | a hidden input: clock, local time zone, platform, new GUID, current culture, hash code, process-wide or mutable static state, including members that read it without naming it, such as `new DateTimeOffset(dateTime)`, and the enumeration order of a hash set or dictionary whose key hashes differently in each process, such as `string.Join(",", names)` over an `ImmutableHashSet<string>` | take the value as a parameter; the message names the input and what to write. For hash order: sort before the order matters, as in `Order(StringComparer.Ordinal)` or a dictionary's `OrderBy(pair => pair.Key, StringComparer.Ordinal)`, or hold a sorted collection with `StringComparer.Ordinal`; membership, size, set algebra, `Count`, `Sum` and conversion to another hash set stay silent |
-| FP0103 | a `ref` or `out` parameter | return `Fprog.Option<T>` or `Fprog.Result<T, TError>` for a value that can be missing or fail, a record otherwise; `in` and `ref readonly` are allowed |
-| FP0104 | a write into memory the caller owns | return a changed copy: `with`, an immutable collection |
-| FP0105 | a change of state after construction | return a new instance |
-| FP0106 | formatting, parsing, comparing, sorting or searching by the current culture, including LINQ to Objects `orderby` on a string key, sorting with `Comparer<string>.Default`, searching a string span with a string as the comparable, and creating a sorted collection of strings without a comparer (`names.ToImmutableSortedSet()`, `ImmutableSortedSet<string>.Empty`, `new SortedSet<string>()`) | pass an explicit culture for formatting and parsing, `StringComparison.Ordinal` for comparison, or `StringComparer.Ordinal` for sorting, binary search and sorted collections, as in `names.ToImmutableSortedSet(StringComparer.Ordinal)` |
-| FP0107 | a pointer or `unsafe` code | `Span<T>`, `ReadOnlySpan<T>`, `Memory<T>` |
-| FP0201 | a field without `readonly` or `const` | `readonly`, and a new instance for a new value |
-| FP0202 | a property with a `set` accessor | `init` or get-only, and a `with` copy |
-| FP0203 | a mutable collection or writable memory in a field or property of a core type: record, class, struct, interface or static class, instance or static | `ImmutableArray<T>`, `ImmutableList<T>`, `ImmutableDictionary<TKey, TValue>`, a frozen collection; an `ImmutableSortedSet` or `ImmutableSortedDictionary` with `StringComparer.Ordinal` when the order leaves the collection |
-| FP0301 | `throw`, a `Throw…` helper, a `[DoesNotReturn]` call | return `Fprog.Result<T, TError>` or `Fprog.Option<T>`, or an error case of a union of your own |
-| FP0302 | partial operations: a framework member that fails for ordinary input, such as `Parse`, `Convert.ToInt32(long)`, `First`, `Single`, `new DateTime(y, m, d)`, `new Uri(text)`, `Math.Clamp(v, lo, hi)` with unchecked bounds, `text.Substring(start)` without a length test, `list.Sort()` over a type without `IComparable`, a format from a variable; a dictionary indexer, an unguarded index or integer division, or a downcast | return `Fprog.Option<T>` or `Fprog.Result<T, TError>` for the failing inputs, and reach them with `TryParse`, `TryGetValue`, a list pattern, or a test that rules out the failing arguments, such as `lo <= hi`; the message names the alternative. Constant arguments that work stay silent: `new DateTime(2026, 1, 1)`, `value.ToString("D4", CultureInfo.InvariantCulture)`, distinct constant keys in a dictionary initializer, and so do `Encoding.UTF8.GetString(bytes)` and `path.Substring(path.LastIndexOf('/') + 1)`. For a narrowing integer conversion, check the range before casting |
-| FP0303 | `null` or `default` as a result, `T?` in a return type, the `!` operator | `Fprog.Option<T>`, `Fprog.Result<T, TError>`, or a union of your own with an empty case |
-| FP0304 | the default `ImmutableArray<T>`, which wraps no array: `default`, `default(ImmutableArray<T>)`, `new ImmutableArray<T>()`, `new()`, also as a parameter's default value | `[]` or `ImmutableArray<T>.Empty`; test a value from outside with `IsDefault` or `IsDefaultOrEmpty` |
-| FP0401 | a class or record that is neither `sealed`, `static` nor `closed` | add the modifier |
-| FP0405 | a flag tuple in a result type: a tuple with a `bool` and an element of another type, such as `(bool Found, string Name)`, also inside a type argument such as `IEnumerable<(bool, int)>` | `Fprog.Option<T>`, `Fprog.Result<T, TError>` or a union of your own; a record for a `bool` that is data of its own |
-| FP0601 | a runtime type test on `object`, `dynamic` or a type parameter; any `dynamic` | a constraint and its member, a function parameter, a union |
-| FP0701 | a closure that captures a variable assigned after its declaration or passed by writable reference, including as an extension receiver | capture a local that is assigned once, or pass the value in |
-| FP0801 | a shell type: I/O, network, processes, threads, JSON serialization, regular expressions, third-party libraries, your types outside the core; `lock` | take the result as a parameter, or return a value that describes the effect |
-| FP0802 | an asynchronous type or an `async` lambda | await in the shell and pass the plain result |
-
-| ID | On unions and closed classes, the rule reports | Write instead |
-| --- | --- | --- |
-| FP0403 | a direct subtype of a closed class that is neither `sealed` nor `closed` | add the modifier |
-| FP0404 | zero initialization of a union struct whose `Value` is an auto-property | create the union from one of its cases |
-| FP0501 | a catch-all in a `switch`: `_`, `var x`, `default:`, `{ }`, a `not` pattern, the base type | one arm or label per case |
-| FP0502 | a `switch` statement that leaves a case unhandled | add the missing labels |
-| FP0503 | `is` or `as` that picks one case | a `switch` that names every case |
+| ID | Category | Severity | On unions and closed classes, the rule reports | Write instead |
+| --- | --- | --- | --- | --- |
+| FP0403 | `Unions` | Warning | a direct subtype of a closed class that is neither `sealed` nor `closed` | add the modifier |
+| FP0404 | `Unions` | Warning | zero initialization of a union struct whose `Value` is an auto-property | create the union from one of its cases |
+| FP0501 | `Unions` | Warning | a catch-all in a `switch`: `_`, `var x`, `default:`, `{ }`, a `not` pattern, the base type | one arm or label per case |
+| FP0502 | `Unions` | Warning | a `switch` statement that leaves a case unhandled | add the missing labels |
+| FP0503 | `Unions` | Warning | `is` or `as` that picks one case | a `switch` that names every case |
 
 FP0501, FP0502 and FP0503 apply to a closed class when the compiler can list every case for the type being matched.
 For a type parameter, the most derived class constraint determines those cases.
 
-| ID | Outside the core, the rule reports | Write instead |
-| --- | --- | --- |
-| FP0803 | a type that derives from a core class or implements a core interface | keep the implementation in the core, or compose |
+| ID | Category | Severity | Inside the core, the rule reports | Write instead |
+| --- | --- | --- | --- | --- |
+| FP0101 | `Functional` | Error | a `void` result: method, operator, local function, delegate | return the new value |
+| FP0102 | `Functional` | Error | a hidden input: clock, local time zone, platform, new GUID, current culture, hash code, process-wide or mutable static state, including members that read it without naming it, such as `new DateTimeOffset(dateTime)`, and the enumeration order of a hash set or dictionary whose key hashes differently in each process, such as `string.Join(",", names)` over an `ImmutableHashSet<string>` | take the value as a parameter; the message names the input and what to write. For hash order: sort before the order matters, as in `Order(StringComparer.Ordinal)` or a dictionary's `OrderBy(pair => pair.Key, StringComparer.Ordinal)`, or hold a sorted collection with `StringComparer.Ordinal`; membership, size, set algebra, `Count`, `Sum` and conversion to another hash set stay silent |
+| FP0103 | `Functional` | Error | a `ref` or `out` parameter | return `Fprog.Option<T>` or `Fprog.Result<T, TError>` for a value that can be missing or fail, a record otherwise; `in` and `ref readonly` are allowed |
+| FP0104 | `Functional` | Error | a write into memory the caller owns | return a changed copy: `with`, an immutable collection |
+| FP0105 | `Functional` | Error | a change of state after construction | return a new instance |
+| FP0106 | `Functional` | Error | formatting, parsing, comparing, sorting or searching by the current culture, including LINQ to Objects `orderby` on a string key, sorting with `Comparer<string>.Default`, searching a string span with a string as the comparable, and creating a sorted collection of strings without a comparer (`names.ToImmutableSortedSet()`, `ImmutableSortedSet<string>.Empty`, `new SortedSet<string>()`) | pass an explicit culture for formatting and parsing, `StringComparison.Ordinal` for comparison, or `StringComparer.Ordinal` for sorting, binary search and sorted collections, as in `names.ToImmutableSortedSet(StringComparer.Ordinal)` |
+| FP0107 | `Functional` | Error | a pointer or `unsafe` code | `Span<T>`, `ReadOnlySpan<T>`, `Memory<T>` |
+| FP0201 | `Functional` | Error | a field without `readonly` or `const` | `readonly`, and a new instance for a new value |
+| FP0202 | `Functional` | Error | a property with a `set` accessor | `init` or get-only, and a `with` copy |
+| FP0203 | `Functional` | Error | a mutable collection or writable memory in a field or property of a core type: record, class, struct, interface or static class, instance or static | `ImmutableArray<T>`, `ImmutableList<T>`, `ImmutableDictionary<TKey, TValue>`, a frozen collection; an `ImmutableSortedSet` or `ImmutableSortedDictionary` with `StringComparer.Ordinal` when the order leaves the collection |
+| FP0301 | `Functional` | Error | `throw`, a `Throw…` helper, a `[DoesNotReturn]` call | return `Fprog.Result<T, TError>` or `Fprog.Option<T>`, or an error case of a union of your own |
+| FP0302 | `Functional` | Error | partial operations: a framework member that fails for ordinary input, such as `Parse`, `Convert.ToInt32(long)`, `First`, `Single`, `new DateTime(y, m, d)`, `new Uri(text)`, `Math.Clamp(v, lo, hi)` with unchecked bounds, `text.Substring(start)` without a length test, `list.Sort()` over a type without `IComparable`, a format from a variable; a dictionary indexer, an unguarded index or integer division, or a downcast | return `Fprog.Option<T>` or `Fprog.Result<T, TError>` for the failing inputs, and reach them with `TryParse`, `TryGetValue`, a list pattern, or a test that rules out the failing arguments, such as `lo <= hi`; the message names the alternative. Constant arguments that work stay silent: `new DateTime(2026, 1, 1)`, `value.ToString("D4", CultureInfo.InvariantCulture)`, distinct constant keys in a dictionary initializer, and so do `Encoding.UTF8.GetString(bytes)` and `path.Substring(path.LastIndexOf('/') + 1)`. For a narrowing integer conversion, check the range before casting |
+| FP0303 | `Functional` | Error | `null` or `default` as a result, `T?` in a return type, the `!` operator | `Fprog.Option<T>`, `Fprog.Result<T, TError>`, or a union of your own with an empty case |
+| FP0304 | `Functional` | Error | the default `ImmutableArray<T>`, which wraps no array: `default`, `default(ImmutableArray<T>)`, `new ImmutableArray<T>()`, `new()`, also as a parameter's default value | `[]` or `ImmutableArray<T>.Empty`; test a value from outside with `IsDefault` or `IsDefaultOrEmpty` |
+| FP0401 | `Functional` | Error | a class or record that is neither `sealed`, `static` nor `closed` | add the modifier |
+| FP0405 | `Functional` | Error | a flag tuple in a result type: a tuple with a `bool` and an element of another type, such as `(bool Found, string Name)`, also inside a type argument such as `IEnumerable<(bool, int)>` | `Fprog.Option<T>`, `Fprog.Result<T, TError>` or a union of your own; a record for a `bool` that is data of its own |
+| FP0601 | `Functional` | Error | a runtime type test on `object`, `dynamic` or a type parameter; any `dynamic` | a constraint and its member, a function parameter, a union |
+| FP0701 | `Functional` | Error | a closure that captures a variable assigned after its declaration or passed by writable reference, including as an extension receiver | capture a local that is assigned once, or pass the value in |
+| FP0801 | `Functional` | Error | a shell type: I/O, network, processes, threads, JSON serialization, regular expressions, third-party libraries, your types outside the core; `lock` | take the result as a parameter, or return a value that describes the effect |
+| FP0802 | `Functional` | Error | an asynchronous type or an `async` lambda | await in the shell and pass the plain result |
 
-| ID | In the source, the rule reports | Write instead |
-| --- | --- | --- |
-| FP0901 | a switch that turns a rule off for core code: a `#pragma warning disable` that names an `FP` rule, or no rule, over lines of a core type; a `[SuppressMessage]` or `[UnconditionalSuppressMessage]` with an `FP` check id on a core type or inside one, or at assembly or module level where it applies to core code. An attribute's finding has no location, since the attribute would suppress one inside its symbol; the message names its file and line | change the code as the finding says; a rule is switched off in `.editorconfig`, where the owner sees it |
+| ID | Category | Severity | Outside the core, the rule reports | Write instead |
+| --- | --- | --- | --- | --- |
+| FP0803 | `Functional` | Error | a type that derives from a core class or implements a core interface | keep the implementation in the core, or compose |
+
+| ID | Category | Severity | In the source, the rule reports | Write instead |
+| --- | --- | --- | --- | --- |
+| FP0901 | `Functional` | Error | a switch that turns a rule off for core code: a `#pragma warning disable` that names an `FP` rule, or no rule, over lines of a core type; a `[SuppressMessage]` or `[UnconditionalSuppressMessage]` with an `FP` check id on a core type or inside one, or at assembly or module level where it applies to core code. An attribute's finding has no location, since the attribute would suppress one inside its symbol; the message names its file and line | change the code as the finding says; a rule is switched off in `.editorconfig`, where the owner sees it |
 
 The exact definition of each rule, including the span it reports, is the rule catalog in
 [AGENTS.md](https://github.com/ANcpLua/ancplua-fprog/blob/main/AGENTS.md).
 
 ## Configure
 
-Change one rule in `.editorconfig`, for example `dotnet_diagnostic.FP0802.severity = none`. `.editorconfig`,
-`.globalconfig`, the project files and `Directory.Build.*` hold the owner's switches: a severity, `<NoWarn>`,
-`<WarningsNotAsErrors>`, `<TreatWarningsAsErrors>` and the analyzers a project references. FP0901 reports the
-switches in the source, `#pragma warning disable` and `[SuppressMessage]`, and leaves these files alone, so review
-them after an agent has worked on the repository.
+`.editorconfig` sets the severity of a category or of one rule:
 
-FP0302 accepts a guarded division or index when the code between the test and the use leaves its subjects as they
-are, and for the code that a member calls it relies on the rules that report the effects: FP0102, FP0104, FP0105,
-FP0201, FP0202, FP0203, FP0801, FP0802 and FP0803. Switching one of them off can leave a guarded use that fails. FP0901 makes
-such a switch in the source visible in the core; in `.editorconfig` it is the owner's decision.
+```ini
+[*.cs]
+# Union findings fail the build as well.
+dotnet_analyzer_diagnostic.category-Unions.severity = error
+# One core rule reports a warning while the code moves into the core.
+dotnet_diagnostic.FP0301.severity = warning
+```
+
+`dotnet_analyzer_diagnostic.category-Functional.severity = warning` lowers every rule of category `Functional` at
+once, apart from FP0901, which stays an error.
+
+Lowering or suppressing FP0102, FP0104, FP0105, FP0201, FP0202, FP0203, FP0801, FP0802 or FP0803 weakens FP0302's
+guards, so lowering one of them is a decision about FP0302 too. FP0302 accepts a guarded division or index when the
+code between the test and the use leaves its subjects as they are, and for the code that a member calls it relies
+on these rules, which report the effects that could change a subject. A guard holds while they stay silent: a
+finding of one of them that the build lets pass can leave a guarded use that fails. FP0901 makes a suppression in
+the source visible in the core; in `.editorconfig` the decision is the owner's.
+
+`.editorconfig`, `.globalconfig`, the project files and `Directory.Build.*` hold the owner's switches: a severity,
+`<NoWarn>`, `<WarningsNotAsErrors>`, `<TreatWarningsAsErrors>` and the analyzers a project references. FP0901
+reports the switches in the source, `#pragma warning disable` and `[SuppressMessage]`, and leaves these files alone,
+so review them after an agent has worked on the repository.
 
 `[assembly: SuppressMessage("Functional", "FP0901")]` switches FP0901 off for the whole compilation. This CI step
 fails when a C# file holds a string that starts with `FP0901`, the way a `SuppressMessage` names it:

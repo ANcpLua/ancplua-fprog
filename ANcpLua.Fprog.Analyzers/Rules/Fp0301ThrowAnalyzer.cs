@@ -16,9 +16,9 @@ namespace ancplua_fprog.Rules;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class Fp0301ThrowAnalyzer : DiagnosticAnalyzer
 {
-    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Create(
+    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Functional(
         "FP0301",
-        "Do not throw in the functional core",
+        "Return failures as values in the functional core",
         "Return the failure as a value instead of throwing: Fprog.Result<T, TError> or Fprog.Option<T>, which the package compiles into the project that defines FPROG_TYPES, or an error case of a union of your own that the caller matches");
 
     /// <inheritdoc />

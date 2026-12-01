@@ -25,11 +25,10 @@ public sealed class Fp0901SourceSuppressionAnalyzer : DiagnosticAnalyzer
 {
     private const string EveryRule = "every rule";
 
-    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Create(
+    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Functional(
         "FP0901",
         "Switch rules off in .editorconfig, not in the source of the functional core",
         "{0} switches off {1} in the functional core; remove it and change the code as the finding says: a rule is switched off in .editorconfig, where the owner sees it",
-        DiagnosticSeverity.Error,
         WellKnownDiagnosticTags.NotConfigurable);
 
     /// <inheritdoc />

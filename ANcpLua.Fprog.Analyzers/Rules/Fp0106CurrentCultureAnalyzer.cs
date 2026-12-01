@@ -14,9 +14,9 @@ namespace ancplua_fprog.Rules;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class Fp0106CurrentCultureAnalyzer : DiagnosticAnalyzer
 {
-    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Create(
+    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Functional(
         "FP0106",
-        "Avoid dependence on the current culture",
+        "Pass the culture or comparer explicitly",
         "Format and parse with CultureInfo.InvariantCulture or a supplied culture. Compare text with StringComparison.Ordinal. To sort text, pass StringComparer.Ordinal or a supplied comparer to the ordering call or to the sorted collection, as in OrderBy(key, StringComparer.Ordinal) or names.ToImmutableSortedSet(StringComparer.Ordinal).");
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [Rule];

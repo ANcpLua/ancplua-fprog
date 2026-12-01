@@ -9,7 +9,7 @@ namespace ancplua_fprog.Rules;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class Fp0801ShellBoundaryAnalyzer : DiagnosticAnalyzer
 {
-    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Create(
+    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Functional(
         "FP0801",
         "Keep Shell types and locks outside the functional core",
         "'{0}' is outside the functional core; take its result as a parameter or return a value that describes the effect for the shell to run, and mark a pure type [Fprog.FunctionalCore] or list a trusted library in fprog_pure_apis");

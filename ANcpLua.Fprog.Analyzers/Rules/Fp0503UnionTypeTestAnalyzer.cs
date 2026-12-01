@@ -13,7 +13,7 @@ namespace ancplua_fprog.Rules;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class Fp0503UnionTypeTestAnalyzer : DiagnosticAnalyzer
 {
-    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Create(
+    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Unions(
         "FP0503",
         "Match union cases in a switch",
         "Pick the case of '{0}' in a switch that names every case instead of testing for one with 'is' or 'as'");

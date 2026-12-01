@@ -9,7 +9,7 @@ namespace ancplua_fprog.Rules;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class Fp0802AsyncBoundaryAnalyzer : DiagnosticAnalyzer
 {
-    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Create(
+    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Functional(
         "FP0802",
         "Keep asynchronous work outside the functional core",
         "'{0}' is asynchronous; await it in the shell and pass the plain result to the core, or return a value that describes the work for the shell to run");

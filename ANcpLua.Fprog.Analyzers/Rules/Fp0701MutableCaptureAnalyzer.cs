@@ -24,9 +24,9 @@ namespace ancplua_fprog.Rules;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class Fp0701MutableCaptureAnalyzer : DiagnosticAnalyzer
 {
-    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Create(
+    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Functional(
         "FP0701",
-        "Do not capture a variable that is reassigned",
+        "Capture a variable that is assigned once, or pass the value in",
         "The closure captures '{0}', which is assigned after its declaration; capture a local that is assigned once instead, or pass the value to the closure as a parameter");
 
     /// <inheritdoc />

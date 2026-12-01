@@ -13,9 +13,9 @@ namespace ancplua_fprog.Rules;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class Fp0304DefaultImmutableArrayAnalyzer : DiagnosticAnalyzer
 {
-    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Create(
+    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Functional(
         "FP0304",
-        "Do not create the default ImmutableArray<T> in the functional core",
+        "Create an empty ImmutableArray<T> with [] or ImmutableArray<T>.Empty",
         "The default ImmutableArray<{0}> wraps no array, so Length, the indexer and a list pattern throw NullReferenceException; write [] or ImmutableArray<{0}>.Empty, and test a value from outside the core with IsDefault or IsDefaultOrEmpty");
 
     /// <inheritdoc />

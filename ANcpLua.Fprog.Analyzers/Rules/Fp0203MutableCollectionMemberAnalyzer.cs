@@ -9,9 +9,9 @@ namespace ancplua_fprog.Rules;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class Fp0203MutableCollectionMemberAnalyzer : DiagnosticAnalyzer
 {
-    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Create(
+    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Functional(
         "FP0203",
-        "Do not store mutable collections or memory in the functional core",
+        "Hold immutable collections in the functional core",
         "Hold an immutable collection instead: ImmutableArray<T>, ImmutableList<T>, ImmutableDictionary<TKey, TValue> or a frozen collection, sorted with an explicit comparer when its order leaves the collection, and string in place of StringBuilder");
 
     /// <inheritdoc />

@@ -9,9 +9,9 @@ namespace ancplua_fprog.Rules;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class Fp0105FieldStateChangeAnalyzer : DiagnosticAnalyzer
 {
-    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Create(
+    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Functional(
         "FP0105",
-        "Do not change state held in a field of the functional core",
+        "Keep state as constructed and return a new instance",
         "Keep the state held in '{0}' as constructed and return a new instance with the changed value instead");
 
     /// <inheritdoc />

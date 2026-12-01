@@ -24,7 +24,7 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
 
     private const string DivisionInstead = "check that the divisor is not 0 first";
 
-    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Create(
+    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Functional(
         "FP0302",
         "Use total operations in the functional core",
         "'{0}' fails for some inputs; return the failure as Fprog.Option<T> or Fprog.Result<T, TError>, which the package compiles into the project that defines FPROG_TYPES; instead of '{0}': {1}");

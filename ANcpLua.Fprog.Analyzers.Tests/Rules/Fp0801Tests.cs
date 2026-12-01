@@ -341,7 +341,7 @@ public sealed class Fp0801Tests(TestContext testContext)
                                                                     => {|#0:Same(values)[0]|}.Next();
                                                             }
                                                             """ + AcquiredValues, Config, testContext.CancellationToken,
-            new DiagnosticResult("FP0801", DiagnosticSeverity.Warning).WithLocation(0).WithArguments("Cursor"));
+            new DiagnosticResult("FP0801", DiagnosticSeverity.Error).WithLocation(0).WithArguments("Cursor"));
     }
 
     [TestMethod]

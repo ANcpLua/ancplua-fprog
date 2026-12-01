@@ -5,6 +5,26 @@ rule catalog in [AGENTS.md](AGENTS.md).
 
 ## 0.9.0 (unreleased)
 
+* The rules that run because of `[Fprog.FunctionalCore]`, every rule inside the core and FP0803, report errors by
+  default, as FP0901 does: the attribute is the opt-in, so a finding in the core fails `dotnet build` with no
+  `.editorconfig` (category `Functional`). A project with findings in its core fails to build after the update.
+  `dotnet_analyzer_diagnostic.category-Functional.severity = warning` in `.editorconfig` keeps the warnings of 0.8.0
+  while the code moves, and FP0901 stays an error. Lowering FP0102, FP0104, FP0105, FP0201, FP0202, FP0203, FP0801,
+  FP0802 or FP0803 weakens the guards of FP0302, which relies on them (README, "Configure").
+* FP0403, FP0404, FP0501, FP0502 and FP0503 have the new category `Unions` and stay warnings by default. They run on
+  every union in the compilation, marked or not, so a project on C# 15 can adopt them without a functional core.
+  `dotnet_analyzer_diagnostic.category-Unions.severity = error` raises them; a line for `category-Functional` no
+  longer reaches them.
+* Rule titles say what to write: FP0101 "Return a value in place of void in the functional core", FP0102 "Take every
+  input of the functional core as an argument", FP0103 "Return every output as part of the result in the functional
+  core", FP0104 "Return a changed copy instead of writing through a parameter", FP0105 "Keep state as constructed and
+  return a new instance", FP0106 "Pass the culture or comparer explicitly", FP0107 "Use spans in place of pointers and
+  unsafe code in the functional core", FP0201 "Keep fields and primary-constructor parameters immutable in the
+  functional core", FP0202 "Use init or get-only properties in the functional core", FP0203 "Hold immutable
+  collections in the functional core", FP0301 "Return failures as values in the functional core", FP0501 "Write one
+  arm or label per union case instead of a catch-all", FP0601 "Work through the static type instead of testing the
+  runtime type" and FP0701 "Capture a variable that is assigned once, or pass the value in". A `[SuppressMessage]`
+  whose check id carries an old title still matches, since the compiler reads the id up to the `:`.
 * FP0302 and FP0102 report from the member table (AGENTS.md, "The member table"): 3,726 reviewed rows for the
   3,609 framework members that document an exception, have a `Try` sibling, were on the former hand lists or were
   added by hand. A member's row is `total`, `partial`, `limit`, `hidden(kind)` or `effect`. FP0302 reports a

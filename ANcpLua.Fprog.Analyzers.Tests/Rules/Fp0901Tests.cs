@@ -519,7 +519,7 @@ public sealed class Fp0901Tests(TestContext testContext)
                            [SuppressMessage("Functional", "FP0803")]
                            public sealed class Shell : ICounter
                            {
-                               [SuppressMessage("Functional", "FP0501")]
+                               [SuppressMessage("Unions", "FP0501")]
                                public int Get() => 1;
                            }
 
@@ -537,7 +537,7 @@ public sealed class Fp0901Tests(TestContext testContext)
         return VerifyAsync("""
                            using System.Diagnostics.CodeAnalysis;
 
-                           [assembly: SuppressMessage("Functional", "FP0501")]
+                           [assembly: SuppressMessage("Unions", "FP0501")]
 
                            public static class Shell
                            {

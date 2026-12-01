@@ -21,9 +21,9 @@ namespace ancplua_fprog.Rules;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class Fp0103RefOutParameterAnalyzer : DiagnosticAnalyzer
 {
-    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Create(
+    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Functional(
         "FP0103",
-        "Do not use ref or out parameters in the functional core",
+        "Return every output as part of the result in the functional core",
         "Return the value that parameter '{0}' carries as part of the result instead: Fprog.Option<T> or Fprog.Result<T, TError> for a value that can be missing or fail, which the package compiles into the project that defines FPROG_TYPES, otherwise a record or a tuple of the values; for input, take a plain or 'in' parameter");
 
     /// <inheritdoc />

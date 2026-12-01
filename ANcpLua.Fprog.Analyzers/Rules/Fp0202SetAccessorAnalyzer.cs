@@ -15,9 +15,9 @@ namespace ancplua_fprog.Rules;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class Fp0202SetAccessorAnalyzer : DiagnosticAnalyzer
 {
-    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Create(
+    private static readonly DiagnosticDescriptor Rule = FpDescriptors.Functional(
         "FP0202",
-        "Do not declare set accessors in the functional core",
+        "Use init or get-only properties in the functional core",
         "Replace 'set' with 'init', or remove it for a get-only property, and produce a changed copy with a 'with' expression");
 
     /// <inheritdoc />

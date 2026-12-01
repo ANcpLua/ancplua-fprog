@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A class library as `dotnet new classlib` writes it, plus the package: no .editorconfig, no severity, no
+       TreatWarningsAsErrors. verify.py stages it outside the Playground folder, whose Directory.Build.props does not
+       reach it, and passes the candidate's version as PlaygroundVersion. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ANcpLua.Fprog.Analyzers" Version="[$(PlaygroundVersion)]" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>
