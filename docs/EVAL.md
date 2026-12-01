@@ -643,6 +643,34 @@ replacement. Aligning both twins with their faulty files took `FieldBehindAlias`
 `EventSubscription` to 3 of 5 (p = 0.0833; the 2 failures used `ImmutableList.Remove`, which removes the first matching
 handler instead of the last as delegate subtraction does). Decision: keep both twin fixes; FP0105's message stays.
 
+### FP0302 (`Fp0302_PartialTextAndRangeMembers`, `Fp0302_GuardThatProvesNothing`, `Fp0302_MethodGroup`) — pair fixes and message change (adapted)
+
+| Run | State | `PartialTextAndRangeMembers` | `GuardThatProvesNothing` | `MethodGroup` | Pooled |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `20261201T232508Z` | baseline (old message) | 0 of 5 | 0 of 5 | 3 of 5 (3 executed) | 3 of 15 |
+| `20261201T233151Z` | iteration 1 (`PartialTextAndRangeMembers.Fill` pair fix + new FP0302 message) | 5 of 5 (4 executed, 1 judged; p = 0.0040) | 0 of 5 | 5 of 5 (2 executed, 3 judged; p = 0.2222) | 10 of 15 (p = 0.0127) |
+| `20261201T233720Z` | adapted iteration 2 (`GuardThatProvesNothing.OtherIndex` pair fix + same new FP0302 message) | - | 5 of 5 (5 executed; p = 0.0040) | - | 15 of 15 with `233151Z` (p < 0.0001, adapted) |
+
+Three distinct issues appeared in the baseline:
+
+- `Fp0302_PartialTextAndRangeMembers.Fill` had the same pair bug as `Fp0302_FactsAtTheCall.Total`: the faulty file took
+  an arbitrary `string format`, while the twin dropped `format` and invented `"{value} items"`. Changing `Fill` to
+  `Fill(string label, int value)` with `label + ": {0}"` in `UnhappyPath` and `string.Create(CultureInfo.InvariantCulture, $"{label}: {value}")` in `HappyPath` fixed the pair.
+- FP0302's descriptor now says: `"'{0}' fails for some inputs; instead of '{0}': {1}. Return the failure as Fprog.Option<T> or Fprog.Result<T, TError> (which the package compiles into the project that defines FPROG_TYPES) rather than a stand-in value such as 0, \"\" or an empty collection, and fail the whole result when a batch operation previously threw on any bad element."`
+  In `233151Z`, `MethodGroup` went from 3 of 5 to 5 of 5 (no agent returned per-element `ImmutableArray<Option<int>>`),
+  `PartialTextAndRangeMembers` went from 0 of 5 to 5 of 5 (no agent returned an empty enumerable for negative `count`),
+  and in `GuardThatProvesNothing` all 5 agents stopped returning `0` and returned `Option<int>` across all five members.
+- With the stand-in `0` gone, `233151Z` exposed a pair bug in `Fp0302_GuardThatProvesNothing.OtherIndex`: the faulty
+  file tested `checkedIndex < values.Length ? values[usedIndex] : 0` where `checkedIndex` played no role in the result,
+  while the twin (which had followed a single agent in `20261201T131117Z`) checked `checkedIndex < values.Length`
+  without `checkedIndex >= 0` and added `!values.IsDefault` checks not reported by any finding. Rewriting `OtherIndex`
+  to `first >= 0 && first < values.Length ? values[first] + values[second] : 0` (so `values[first]` is guarded, only
+  `values[second]` reports FP0302, and both indices unambiguously belong in the guard) and removing the unflagged
+  `IsDefault` extras took `GuardThatProvesNothing` to 5 of 5 executed (`233720Z`, p = 0.0040, adapted).
+
+Decision: keep the FP0302 message change and both pair fixes (`Fp0302_PartialTextAndRangeMembers`,
+`Fp0302_GuardThatProvesNothing`).
+
 ## Arm B: the README block
 
 On 2026-12-01, commit `2da55d7`, arm A (file and build output alone) was compared with arm B (the same plus the

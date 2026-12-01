@@ -13,6 +13,6 @@ public static class Text
     // B12: ArgumentOutOfRangeException when count is negative.
     public static IEnumerable<int> FirstNumbers(int count) => Enumerable.Range(0, count); // expect: FP0302
 
-    // B13: FormatException when the format names an argument that is not there, as in "{1}".
-    public static string Fill(string format, int value) => string.Format(CultureInfo.InvariantCulture, format, value); // expect: FP0302
+    // B13: FormatException when label holds a brace such as "{1}".
+    public static string Fill(string label, int value) => string.Format(CultureInfo.InvariantCulture, label + ": {0}", value); // expect: FP0302
 }

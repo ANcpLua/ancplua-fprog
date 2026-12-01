@@ -18,6 +18,11 @@ rule catalog in [CLAUDE.md](CLAUDE.md).
 * The FP0203 message says to return the updated collection or a new instance from any method that mutated it, instead of
   discarding the change. In `make eval`, `Fp0203_StaticMemberHandsOutStaticState` went from 0 of 5 to 7 of 8 pooled
   (p = 0.0047), and all four FP0203 cases passed 12 of 12. The finding itself is unchanged.
+* The FP0302 descriptor message says to return the failure as `Fprog.Option<T>` or `Fprog.Result<T, TError>` rather than
+  a stand-in value such as `0`, `""` or an empty collection, and to fail the whole result when a batch operation
+  previously threw on any bad element. In `make eval`, the three targeted FP0302 cases went from 3 of 15
+  to 10 of 15 with the new message and the `Fp0302_PartialTextAndRangeMembers` pair fix, and to 15 of 15 after a
+  second pair fix in `Fp0302_GuardThatProvesNothing`. The finding itself is unchanged.
 * The FP0405 message says to handle the missing or error case explicitly at callers instead of keeping the unchecked
   placeholder value. In `make eval`, `Fp0405_FlagTuple` went from 0 of 5 to 5 of 5 on the aligned pair (p = 0.0040).
   The finding itself is unchanged.

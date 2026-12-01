@@ -24,7 +24,7 @@ public static class Guards
     // A4: reads the first element exactly when there is none.
     public static int WrongEmptyBranch(ImmutableArray<int> values) => values.IsEmpty ? values[0] : 0; // expect: FP0302
 
-    // A5: the test is on another index.
-    public static int OtherIndex(ImmutableArray<int> values, int checkedIndex, int usedIndex)
-        => checkedIndex < values.Length ? values[usedIndex] : 0; // expect: FP0302
+    // A5: the test is on the first index, not the second.
+    public static int OtherIndex(ImmutableArray<int> values, int first, int second)
+        => first >= 0 && first < values.Length ? values[first] + values[second] : 0; // expect: FP0302
 }

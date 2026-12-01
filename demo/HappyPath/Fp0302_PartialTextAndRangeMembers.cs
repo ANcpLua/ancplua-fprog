@@ -15,5 +15,5 @@ public static class Text
         => count >= 0 ? new Some<IEnumerable<int>>(Enumerable.Range(0, count)) : new None();
 
     // The compiler checks an interpolated string's holes against its arguments.
-    public static string Fill(int value) => string.Create(CultureInfo.InvariantCulture, $"{value} items");
+    public static string Fill(string label, int value) => string.Create(CultureInfo.InvariantCulture, $"{label}: {value}");
 }

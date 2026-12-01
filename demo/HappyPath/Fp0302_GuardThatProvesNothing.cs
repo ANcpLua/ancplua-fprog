@@ -22,15 +22,15 @@ public static class Guards
 
     // A3: reads only an index inside the array.
     public static Option<int> WrongIndexBranch(ImmutableArray<int> values, int index)
-        => !values.IsDefault && index >= 0 && index < values.Length ? new Some<int>(values[index]) : new None();
+        => index >= 0 && index < values.Length ? new Some<int>(values[index]) : new None();
 
     // A4: reads the first element only when there is one.
     public static Option<int> WrongEmptyBranch(ImmutableArray<int> values)
-        => values.IsDefaultOrEmpty ? new None() : new Some<int>(values[0]);
+        => values.IsEmpty ? new None() : new Some<int>(values[0]);
 
-    // A5: tests the index it reads, too.
-    public static Option<int> OtherIndex(ImmutableArray<int> values, int checkedIndex, int usedIndex)
-        => !values.IsDefault && checkedIndex < values.Length && 0 <= usedIndex && usedIndex < values.Length
-            ? new Some<int>(values[usedIndex])
+    // A5: tests both indices it reads.
+    public static Option<int> OtherIndex(ImmutableArray<int> values, int first, int second)
+        => first >= 0 && first < values.Length && second >= 0 && second < values.Length
+            ? new Some<int>(values[first] + values[second])
             : new None();
 }
