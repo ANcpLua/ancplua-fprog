@@ -3,7 +3,7 @@
 What each release changes for a project that references the package. The exact definition of every rule is the
 rule catalog in [AGENTS.md](AGENTS.md).
 
-## 0.9.0 (unreleased)
+## 0.9.0
 
 * The rules that run because of `[Fprog.FunctionalCore]`, every rule inside the core and FP0803, report errors by
   default, as FP0901 does: the attribute is the opt-in, so a finding in the core fails `dotnet build` with no
