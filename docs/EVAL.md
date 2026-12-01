@@ -284,6 +284,13 @@ and removed the internal extras of three twins, since the judge read one of them
 fixed `EvalTool compare`, which now calls public types only and no longer overflows the stack on a nested type of a
 generic type such as `List<int>.Enumerator`.
 
+The alignment did not keep the agents' results out. The agent that rewrote the 29 twins checked each against the
+result of run `20261201T131117Z` by execution. It kept the `"high"` key of `Limits` in `Fp0302_FactsAtTheCall`
+because that run's agent wrote the same, and it followed that run's agent in `Fp0302_GuardThatProvesNothing`. The
+second round revisited only twins whose trial had failed, so a twin that differs from its file where an agent happened
+to agree was not looked at. The reruns use the same model, which tends to repeat its choices. Until an audit derives
+every twin from its faulty file alone, read the numbers below as an upper bound.
+
 On 2026-12-01, with `sonnet`, `TRIALS=1 ARMS=A`: run `20261201T142508Z` on `6d291d4` reran the 41 cases without the
 same job (17 minutes, 2,676,691 tokens): 19 now pass. Run `20261201T144537Z` on `68ca590` reran four of the rest
 (188,931 tokens): three pass. With the 52 cases that passed in the reduced run, the latest trial of each case gives
