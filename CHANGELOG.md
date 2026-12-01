@@ -70,6 +70,7 @@ rule catalog in [AGENTS.md](AGENTS.md).
   `foreach`, a spread into an array, `First`, `ToList`, `ToImmutableArray` and passing the collection as
   `IEnumerable<T>` or `IReadOnlySet<T>` report; membership, size, the collection's own set algebra, set comparison,
   `Any`, `All`, `Count`, `Contains`, `Min`, `Max`, an integral or `decimal` `Sum`, `Order(StringComparer.Ordinal)`,
+  a dictionary's `OrderBy(pair => pair.Key, StringComparer.Ordinal)`,
   conversion to another hash-ordered collection or to a sorted one with a comparer, and `Select`, `Where`,
   `SelectMany`, `OfType`, `Cast` and `Distinct` chains that end in one of these stay silent (AGENTS.md, "Hash order").
   A helper that takes `IReadOnlySet<T>` to test membership reports at its call; type the parameter as the

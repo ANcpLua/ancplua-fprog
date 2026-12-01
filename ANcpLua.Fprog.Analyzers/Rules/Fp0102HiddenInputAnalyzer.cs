@@ -19,7 +19,7 @@ public sealed class Fp0102HiddenInputAnalyzer : DiagnosticAnalyzer
     private const string HashOrderKind = "a per-process hash seed through its enumeration order";
 
     private const string HashOrderInstead =
-        "sort before the order matters, as in Order(StringComparer.Ordinal), or hold an ImmutableSortedSet or ImmutableSortedDictionary created with StringComparer.Ordinal";
+        "sort before the order matters, as in Order(StringComparer.Ordinal) or, for a dictionary, OrderBy(pair => pair.Key, StringComparer.Ordinal), or hold an ImmutableSortedSet or ImmutableSortedDictionary created with StringComparer.Ordinal";
 
     private static readonly DiagnosticDescriptor Rule = FpDescriptors.Create(
         "FP0102",

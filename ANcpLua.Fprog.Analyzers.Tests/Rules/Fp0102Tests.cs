@@ -782,6 +782,54 @@ public sealed class Fp0102Tests(TestContext testContext)
     }
 
     [TestMethod]
+    public Task FP0102_HashOrderDictionaryOrderedByItsKey_NoReport()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Frozen;
+                           using System.Collections.Immutable;
+                           using System.Linq;
+
+                           [Fprog.FunctionalCore]
+                           public static class ByKey
+                           {
+                               public static string FirstKey(ImmutableDictionary<string, int> prices)
+                               {
+                                   foreach (var pair in prices.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+                                       return pair.Key;
+
+                                   return "";
+                               }
+
+                               public static ImmutableArray<int> Values(FrozenDictionary<string, int> prices)
+                                   => [.. prices.OrderByDescending(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Value)];
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0102_HashOrderDictionaryOrderedByAnotherKey_Reports()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+                           using System.Linq;
+
+                           [Fprog.FunctionalCore]
+                           public static class ByOther
+                           {
+                               public static string Culture(ImmutableDictionary<string, int> prices) => {|FP0102:prices|}.OrderBy(pair => pair.Key).First().Key;
+                               public static string Value(ImmutableDictionary<string, int> prices) => {|FP0102:prices|}.OrderBy(pair => pair.Value).First().Key;
+
+                               public static string Renamed(ImmutableDictionary<string, int> prices)
+                                   => {|FP0102:prices|}.Select(pair => KeyValuePair.Create(pair.Key.ToUpperInvariant(), pair.Value))
+                                       .OrderBy(pair => pair.Key, StringComparer.Ordinal).First().Key;
+                           }
+                           """);
+    }
+
+    [TestMethod]
     public Task FP0102_HashOrderChainEndsOrderFree_NoReport()
     {
         return VerifyAsync("""

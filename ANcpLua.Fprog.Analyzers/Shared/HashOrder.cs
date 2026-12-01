@@ -126,6 +126,8 @@ internal static class HashOrder
     public static bool LetsOrderOut(IOperation source, Compilation compilation)
     {
         var current = source;
+        // The pairs of a dictionary have distinct keys, until a chain changes the elements.
+        var distinctKeys = IsHashOrdered(source.Type, out var sourceType, out _) && IsDictionary(sourceType);
         for (var step = 0; step < 64; step++)
         {
             while (current.Parent is IConversionOperation conversion)
@@ -134,7 +136,7 @@ internal static class HashOrder
             switch (current.Parent)
             {
                 case IArgumentOperation argument:
-                    switch (ArgumentUse(argument, compilation))
+                    switch (ArgumentUse(argument, distinctKeys, compilation))
                     {
                         case Use.OrderFree:
                             return false;
@@ -142,6 +144,7 @@ internal static class HashOrder
                             return true;
                         case Use.Chain when argument.Parent is { } chain:
                             current = chain;
+                            distinctKeys = false;
                             continue;
                         default:
                             return IsEnumerableOutside(current.Type);
@@ -196,7 +199,7 @@ internal static class HashOrder
         Passed
     }
 
-    private static Use ArgumentUse(IArgumentOperation argument, Compilation compilation)
+    private static Use ArgumentUse(IArgumentOperation argument, bool distinctKeys, Compilation compilation)
     {
         var call = argument.Parent;
         var method = call switch
@@ -233,12 +236,12 @@ internal static class HashOrder
                 : Use.Ordered;
 
         return method.ContainingType is { } owner && SystemTypes.IsLinqOperatorClass(owner)
-            ? LinqUse(method, parameter, arguments, compilation)
+            ? LinqUse(method, parameter, arguments, distinctKeys, compilation)
             : Use.Passed;
     }
 
     private static Use LinqUse(IMethodSymbol method, IParameterSymbol parameter, ImmutableArray<IArgumentOperation> arguments,
-        Compilation compilation)
+        bool distinctKeys, Compilation compilation)
     {
         var source = parameter.Ordinal == 0;
         switch (method.Name)
@@ -252,7 +255,7 @@ internal static class HashOrder
                     ? Use.OrderFree
                     : Use.Ordered;
             case "OrderBy" or "OrderByDescending" when source:
-                return IsIdentitySelector(arguments) && SortedCollections.OrdersWithoutCulture(method.TypeArguments[1],
+                return SelectsDistinctKey(arguments, distinctKeys) && SortedCollections.OrdersWithoutCulture(method.TypeArguments[1],
                     SortedCollections.ComparerArgument(arguments), compilation)
                     ? Use.OrderFree
                     : Use.Ordered;
@@ -284,17 +287,34 @@ internal static class HashOrder
         return null;
     }
 
-    /// <summary>A key selector written as a lambda that returns its parameter, as the one of <c>orderby name</c>.</summary>
-    private static bool IsIdentitySelector(ImmutableArray<IArgumentOperation> arguments)
+    /// <summary>
+    ///     A key selector written as a lambda that returns its parameter, as the one of <c>orderby name</c>, or, over the
+    ///     pairs of a dictionary, the <c>Key</c> of its parameter. Either key differs between two elements.
+    /// </summary>
+    private static bool SelectsDistinctKey(ImmutableArray<IArgumentOperation> arguments, bool distinctKeys)
     {
         var selector = arguments.FirstOrDefault(static argument => argument.Parameter?.Ordinal == 1)?.Value;
         while (selector is IConversionOperation or IDelegateCreationOperation)
             selector = selector is IConversionOperation conversion ? conversion.Operand : ((IDelegateCreationOperation)selector).Target;
 
-        return selector is IAnonymousFunctionOperation { Symbol.Parameters.Length: 1, Body.Operations.Length: 1 } lambda
-               && lambda.Body.Operations[0] is IReturnOperation returned
-               && Unwrap(returned.ReturnedValue) is IParameterReferenceOperation reference
-               && SymbolEqualityComparer.Default.Equals(reference.Parameter, lambda.Symbol.Parameters[0]);
+        if (selector is not IAnonymousFunctionOperation { Symbol.Parameters.Length: 1, Body.Operations.Length: 1 } lambda
+            || lambda.Body.Operations[0] is not IReturnOperation returned)
+            return false;
+
+        var element = lambda.Symbol.Parameters[0];
+        return Unwrap(returned.ReturnedValue) switch
+        {
+            IParameterReferenceOperation reference => SymbolEqualityComparer.Default.Equals(reference.Parameter, element),
+            IPropertyReferenceOperation { Property.Name: "Key", Instance: IParameterReferenceOperation reference }
+                => distinctKeys && SymbolEqualityComparer.Default.Equals(reference.Parameter, element),
+            _ => false
+        };
+    }
+
+    private static bool IsDictionary(INamedTypeSymbol? collection)
+    {
+        var outer = collection is { ContainingType: { } owner } && Mutators.IsNestedBuilder(collection) ? owner : collection;
+        return outer is { Arity: 2 };
     }
 
     private static IOperation? Unwrap(IOperation? operation)

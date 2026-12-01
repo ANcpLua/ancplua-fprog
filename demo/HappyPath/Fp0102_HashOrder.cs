@@ -20,5 +20,14 @@ public static class Listing
         return "";
     }
 
+    // C10 over the same dictionary type: its keys are distinct, so ordering them by an ordinal comparer is total.
+    public static string FirstKeyOrdered(ImmutableDictionary<string, int> prices)
+    {
+        foreach (var pair in prices.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+            return pair.Key;
+
+        return "";
+    }
+
     public static bool Known(ImmutableDictionary<string, int> prices, string name) => prices.ContainsKey(name);
 }

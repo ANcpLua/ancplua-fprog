@@ -342,8 +342,9 @@ list and reads the seed over an `ImmutableHashSet<string>`.
     constant nor `Comparer<string>.Default` (`ToImmutableSortedSet(StringComparer.Ordinal)`,
     `new SortedSet<string>(set, StringComparer.Ordinal)`, `[with(StringComparer.Ordinal), .. set]`);
   - `Any`, `All`, `Count`, `LongCount`, `Contains`, `Min` and `Max`; `Sum` with an integral or `decimal` result;
-    `Order` and `OrderDescending`, and `OrderBy` and `OrderByDescending` with a lambda that returns its parameter,
-    when they sort without the culture in the same sense;
+    `Order` and `OrderDescending`, and `OrderBy` and `OrderByDescending` with a lambda that returns its parameter or,
+    over the pairs of the dictionary itself, whose keys are distinct, the `Key` of its parameter, when they sort
+    without the culture in the same sense: `prices.OrderBy(pair => pair.Key, StringComparer.Ordinal)`;
   - the second sequence of `Except`, `Intersect`, `ExceptBy` and `IntersectBy`, which the operator reads as a set;
   - a chain of `Select`, `Where` and `SelectMany` without the index, `OfType`, `Cast`, and `Distinct` without a
     comparer, that ends in an order-free use;
@@ -356,8 +357,9 @@ list and reads the seed over an `ImmutableHashSet<string>`.
   as `IEnumerable<T>`, `IReadOnlySet<T>` or `IReadOnlyDictionary<TKey, TValue>`, returned or stored as one.
   `ToHashSet`, `ToDictionary`, `ToList` and `ToArray` keep the order they were filled in, so they let it out.
 
-The message says what to write instead: sort before the order matters, as in `Order(StringComparer.Ordinal)`, or
-hold an `ImmutableSortedSet` or `ImmutableSortedDictionary` created with `StringComparer.Ordinal`.
+The message says what to write instead: sort before the order matters, as in `Order(StringComparer.Ordinal)` or,
+for a dictionary, `OrderBy(pair => pair.Key, StringComparer.Ordinal)`, or hold an `ImmutableSortedSet` or
+`ImmutableSortedDictionary` created with `StringComparer.Ordinal`.
 
 ### FP0106: current culture
 
