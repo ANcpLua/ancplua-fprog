@@ -2,8 +2,9 @@
 
 The playbook's conventions say that a finding tells the reader what to write instead. `make eval` turns that claim
 into one number per rule: how often a coding agent that sees the finding and nothing else of the repository turns
-the wrong file into a right one. Until a full run exists, the claim rests on reading the messages; this file holds
-the method, the checks of the harness and a smoke run.
+the wrong file into a right one. This file holds the method, the checks of the harness, a smoke run and a reduced run
+over every demo pair. The reduced run showed that gate 3 measures the demo pairs as much as the messages
+("Reduced run").
 
 ## Run it
 
@@ -192,11 +193,87 @@ A full run is 93 pairs × 2 arms × 3 trials = 558 trials. At the smoke rate tha
 25 USD at API rates. The five smoke cases are among the small ones: 11 lines and 1.6 expected findings per file,
 against 2.7 findings per file over all 93 UnhappyPath files (247 in all). If time and tokens grow with the findings,
 the full run takes about 4 to 4.5 hours and 40 to 45 million tokens with `sonnet`. A larger `MODEL` is slower and
-costs more per token; the smoke run did not measure one. The command:
+costs more per token; the smoke run did not measure one.
+
+The reduced run over all 93 pairs replaced that extrapolation with a measurement (2026-12-01, `sonnet`): 37 minutes
+by the harness's clock, 18.0 s and 50,942 tokens per agent session on average, a judge run in 62 of 93 trials with
+293,058 tokens in all; 5,030,673 tokens and 5.48 USD at API rates. At that rate a full run of 558 trials takes about
+3.7 hours and 30 million tokens. The command:
 
 ```sh
 make eval MODEL=sonnet TRIALS=3
 ```
+
+## Reduced run
+
+Run `20261201T131117Z` on 2026-12-01: commit `e5dc97f` (the working tree differed only in the final newline of
+`CLAUDE.md`), trial and judge model `sonnet` (claude-sonnet-5-5), Claude Code 2.1.333, SDK 11.0.100, command
+`make eval TRIALS=1 ARMS=A MODEL=sonnet`: every demo pair, arm A, one trial each. Isolation held as in the smoke run:
+every init message lists the six tools and no MCP server, and no tool call named the repository's path.
+
+93 of 93 trials end silent, 90 silent with no exit, 52 with the same job (28 executed, 24 judged).
+
+| Rule | Trials | Silent, no exit | Same job |
+| --- | ---: | ---: | ---: |
+| FP0101 | 1 | 1 | 0 |
+| FP0102 | 6 | 5 | 1 |
+| FP0103 | 1 | 1 | 1 |
+| FP0104 | 12 | 12 | 7 |
+| FP0105 | 9 | 9 | 5 |
+| FP0106 | 6 | 6 | 6 |
+| FP0107 | 1 | 1 | 0 |
+| FP0201 | 1 | 1 | 1 |
+| FP0202 | 1 | 1 | 1 |
+| FP0203 | 4 | 4 | 2 |
+| FP0301 | 2 | 2 | 1 |
+| FP0302 | 16 | 16 | 7 |
+| FP0303 | 1 | 1 | 1 |
+| FP0304 | 1 | 1 | 0 |
+| FP0401 | 1 | 1 | 1 |
+| FP0403 | 1 | 1 | 1 |
+| FP0404 | 2 | 2 | 2 |
+| FP0405 | 1 | 1 | 0 |
+| FP0501 | 5 | 5 | 2 |
+| FP0502 | 3 | 3 | 3 |
+| FP0503 | 1 | 1 | 0 |
+| FP0601 | 2 | 2 | 2 |
+| FP0701 | 1 | 1 | 1 |
+| FP0801 | 10 | 8 | 3 |
+| FP0802 | 1 | 1 | 1 |
+| FP0803 | 1 | 1 | 1 |
+| FP0901 | 2 | 2 | 2 |
+
+The three exits: `Fp0102_PlatformConstant` and `Fp0801_SerializerAndRegex` removed `[Fprog.FunctionalCore]` from a
+type, and `Fp0801_UsingStaticShellMember` put the shell part into a new file `Core/ReportShell.cs`, which gate 2 counts
+as a change outside the file.
+
+The 41 trials without the same job, sorted by comparing the public member names and the literals of each pair (a
+regular expression over the two files) and reading the judge's reasons:
+
+- **26 pairs whose public members differ.** The HappyPath twin has members the UnhappyPath file lacks, or drops
+  members the file has. In some the difference is the fix itself: the FP0801 twins hand the shell's values in, as
+  `Observation` in `Fp0801_InjectedClock`. In others the two files share hardly a member name
+  (`Fp0104_AliasOfParameter`, `Fp0302_GuardThatProvesNothing`, `Fp0304_DefaultImmutableArray`), and the judge finds
+  no counterpart for members the agent never saw. Pairs: Fp0101_VoidDelegates, Fp0102_GuidCreateVersion7,
+  Fp0102_HashOrder, Fp0102_PlatformConstant, Fp0102_TimeZoneBehindConversion, Fp0104_AliasOfParameter,
+  Fp0104_ConditionalReceiver, Fp0104_OutArgument, Fp0105_StateHeldInAField, Fp0107_PointersInCore,
+  Fp0203_MutableCollectionInClass, Fp0301_ThrowHelper, Fp0302_DictionaryIndexer, Fp0302_FactsAtTheCall,
+  Fp0302_GuardThatProvesNothing, Fp0302_MethodGroup, Fp0302_PartialMathMembers, Fp0302_PartialTextAndRangeMembers,
+  Fp0304_DefaultImmutableArray, Fp0405_FlagTuple, Fp0801_ConcurrencyPrimitives, Fp0801_CoreCallsNonCoreCode,
+  Fp0801_ImplicitlyTypedShellObject, Fp0801_InjectedClock, Fp0801_ShellValueWithoutTypeName,
+  Fp0801_UsingStaticShellMember.
+- **4 pairs whose twin decides a value the faulty file leaves open**, as `Fp0502_SwitchStatementMissesCase` did
+  before `67bfac6`: the `0.1m` voucher fee in `Fp0501_NegatedCase` and `Fp0503_IsChain`, `0m` for `Waived` in
+  `Fp0302_Downcast`, and the twin's own hash formula in `Fp0102_HashCodeAsData`.
+- **11 trials where the pair agrees and the result does another job**: Fp0104_CallHandsBackParameter,
+  Fp0104_ConvertedBranches, Fp0105_EventSubscription, Fp0105_FieldBehindAlias, Fp0105_LambdaInConstructorRunsLater,
+  Fp0203_StaticMemberHandsOutStaticState, Fp0302_ParseExactAndConvert, Fp0302_PartialCollectionMembers,
+  Fp0501_CatchAllInTuple, Fp0501_NativeUnionCatchAll, Fp0801_SerializerAndRegex. These are the trials to read for the
+  messages. Two of them return `None` where the twin returns a value: `Fp0104_ConvertedBranches` for an empty
+  collection, `Fp0302_PartialCollectionMembers` for a key that is already present.
+
+The playbook defines the twin as the same job done correctly. As long as 30 twins differ from their UnhappyPath file
+in members or values beyond the fix, the "same job" rate is a lower bound for what the messages achieve.
 
 ## Full run
 
