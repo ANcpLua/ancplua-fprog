@@ -18,18 +18,20 @@ public static class Report
     // A value type gives no null for an empty source, so MinBy throws there.
     public static (string, int) Lightest(ImmutableArray<(string Name, int Weight)> parcels) => parcels.MinBy(static parcel => parcel.Weight); // expect: FP0302
 
-    // The format arrives at run time; "Q" or an unbalanced quote throws.
-    public static string Total(decimal amount, string format) => amount.ToString(format, CultureInfo.InvariantCulture); // expect: FP0302
+    // A caller's label can contain '{' or '}', so passing it in the composite format throws FormatException.
+    public static string Total(string label, decimal amount)
+        => string.Format(CultureInfo.InvariantCulture, label + ": {0:F2}", amount); // expect: FP0302
 
-    // There is no 30 February.
-    public static DateTime Start() => new DateTime(2026, 2, 30); // expect: FP0302
+    // A runtime day can lie outside February 2026, so the constructor throws.
+    public static DateTime Start(int day) => new DateTime(2026, 2, day); // expect: FP0302
 
-    // The second Add of "low" throws.
-    public static ImmutableDictionary<string, int> Limits() => ImmutableDictionary<string, int>.Empty.Add("low", 1).Add("low", 9); // expect: FP0302
+    // The first Add has a distinct constant key on an empty dictionary; the second takes a key that may already be "low".
+    public static ImmutableDictionary<string, int> Limits(string key, int value)
+        => ImmutableDictionary<string, int>.Empty.Add("low", 1).Add(key, value); // expect: FP0302
 
-    // An encoding from the caller can carry an exception fallback, which throws for invalid bytes.
-    public static string Label(Encoding encoding, byte[] bytes) => encoding.GetString(bytes); // expect: FP0302
+    // UTF8Encoding with throwOnInvalidBytes throws for invalid UTF-8 bytes.
+    public static string Label(byte[] bytes) => new UTF8Encoding(false, true).GetString(bytes); // expect: FP0302
 
-    // A path without '/' gives -1, and Substring(-1) throws.
-    public static string FileName(string path) => path.Substring(path.LastIndexOf('/')); // expect: FP0302
+    // A path without '/' gives -1, and Substring(0, -1) throws.
+    public static string Directory(string path) => path.Substring(0, path.LastIndexOf('/')); // expect: FP0302
 }

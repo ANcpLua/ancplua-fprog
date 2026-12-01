@@ -407,6 +407,98 @@ failed in all three trials. A first wording without the clause on marked types p
 `Cursor` into the shell in the same way; with the clause all three fail, as with the previous rubric. `selftest`
 gives every expected verdict with the new rubric.
 
+## Two pairs: Fp0302_FactsAtTheCall and Fp0102_HashCodeAsData
+
+Two more pairs broke the convention that an UnhappyPath file holds only the bugs its findings report and its twin keeps
+every other value and member. Both were reviewed on 2026-12-01 from their faulty files and the playbook.
+
+### `Fp0302_FactsAtTheCall`
+
+Five of the pair's seven members had a second bug or an underspecified job:
+
+- `FileName(string path)` wrote `path.Substring(path.LastIndexOf('/'))`. For `"a/b"` that returns `"/b"` instead of
+  `"b"`, a second bug exposed by the name `FileName`, and `LastIndexOf('/') + 1` fixes both the leading `'/'` and the
+  `-1` throw (FP0302 stays silent because a search position plus one is at least 0). Replaced with
+  `Directory(string path) => path.Substring(0, path.LastIndexOf('/'))`, whose only bug is the `-1` case when `'/'` is
+  absent; the twin returns `Some(path.Substring(0, slash))` when `slash >= 0` and `None` otherwise.
+- `Total(decimal amount, string format)` took an arbitrary runtime format string while the twin dropped `format` and
+  hardcoded the default `"G"` format (`ToString(CultureInfo.InvariantCulture)`), which the faulty file never named;
+  .NET has no total runtime validator for arbitrary decimal format strings. Replaced with
+  `Total(string label, decimal amount) => string.Format(CultureInfo.InvariantCulture, label + ": {0:F2}", amount)`,
+  whose only bug is concatenating caller text into the composite format (`composite(format)` reports FP0302); the twin
+  keeps the exact signature and uses the constant format `"{0}: {1:F2}"` (identical on every input to
+  `string.Create(CultureInfo.InvariantCulture, $"{label}: {amount:F2}")`).
+- `Start()` took no parameters and unconditionally threw on `new DateTime(2026, 2, 30)`, leaving no ordinary inputs
+  and no way to know whether to return a constant `None`, change the literal date, or add parameters. Replaced with
+  `Start(int day) => new DateTime(2026, 2, day)`; the twin checks `1 <= day <= DateTime.DaysInMonth(2026, 2)` and
+  builds from the constant `new DateTime(2026, 2, 1).AddDays(day - 1)` or returns `None`.
+- `Limits()` took no parameters and unconditionally threw on `.Add("low", 1).Add("low", 9)`, while the twin invented a
+  `"high"` key absent from the faulty file. Replaced with
+  `Limits(string key, int value) => ImmutableDictionary<string, int>.Empty.Add("low", 1).Add(key, value)`, where the
+  first `Add("low", 1)` stays silent through `distinct(key)` and the second reports FP0302; the twin returns `None` on
+  a conflicting key and `Some(limits.SetItem(key, value))` otherwise. In addition, the `MemberTable.tsv` rows for
+  `ImmutableDictionary<TKey, TValue>.Add` and `ImmutableSortedDictionary<TKey, TValue>.Add` previously led with
+  `SetItem(key, value), or check ContainsKey first`, which told callers to overwrite silently instead of returning a
+  failure; they now lead with `TryGetValue first and return None when the key holds a different value (an equal
+  value does not throw), or SetItem(key, value) when the new value may replace it`. `Add` throws only for a key that holds a
+  different value, so a test with `ContainsKey` alone returns `None` where the faulty file returns a dictionary; the
+  first wording of this change said `ContainsKey`, and trial A4 of `20261201T205030Z` followed it.
+- `Label(Encoding encoding, byte[] bytes)` dropped `encoding` in the twin and hardcoded `Encoding.UTF8`. Replaced in
+  the faulty file with `Label(byte[] bytes) => new UTF8Encoding(false, true).GetString(bytes)`, keeping the signature
+  and UTF-8 encoding in both files. This member still has two valid fixes (below).
+
+Measured with `make eval CASES=Fp0302_FactsAtTheCall TRIALS=5 ARMS=A MODEL=sonnet`. Only the first change was derived
+from the faulty file alone. Each later step was made after reading the judge's reasons of the run before it, so the
+runs after the baseline are an **iteration on the pair, not a clean before-and-after comparison**, and the p-value
+below overstates what one fixed change would show. Gemini 4 Neon, driven by a relay from the Claude Code session,
+made the changes up to `20261201T205030Z`; that session made the rest.
+
+| Run | Pair and message at that run | Same job | Gate 3 by | Agent tokens |
+| --- | --- | ---: | --- | ---: |
+| `20261201T203443Z` | baseline, `0099683` | 0 of 5 | 5 judged | 678,366 |
+| `20261201T204300Z` | first rewrite from the faulty file (with a `Guid.ToString(format)` member `FormatId`); old `Add` hint | 0 of 5 | 5 judged | 973,562 |
+| `20261201T205030Z` | adapted after `204300Z`: `FormatId` replaced by `Total(label, amount)`; `Add` hint "check ContainsKey first and return None on a duplicate" | 4 of 5 | 4 executed, 1 judged | 869,939 |
+| `20261201T205840Z` | adapted after `205030Z`: `Add` hint "TryGetValue first and return None when the key holds a different value" (`Add` throws only for a different value: measured 2026-12-01 with SDK 11.0.100 on both immutable dictionaries) | 3 of 5 | 3 executed, 2 judged | 1,061,516 |
+| `20261201T210437Z` | adapted after `205840Z`: `Label` twin returns `None` for invalid UTF-8 (`Utf8.IsValid`) | 2 of 5 | 2 executed, 3 judged | 905,517 |
+
+All 25 trials were silent with no exit. The committed state is the one of `20261201T205840Z`: the `Label` change of
+`210437Z` was reverted. One-sided Fisher exact test of `205840Z` over the baseline: p = 0.083 (3 of 5 against 0 of 5);
+of `205030Z`: p = 0.024, with the earlier `Add` hint that `205840Z` corrected.
+
+- `Limits` failed in all 5 trials of `204300Z`, where agents followed the old `SetItem` hint, and in trial A4 of
+  `205030Z`, where the agent followed the `ContainsKey` hint and returned `None` for `Limits("low", 1)`. It passed in
+  every trial of `205840Z` and `210437Z`.
+- `Label` decided every failure of `205840Z` and `210437Z`. FP0302's hint for `Encoding.GetString` offers two forms,
+  "call it on a static encoding such as Encoding.UTF8, which replaces invalid input, or validate the input first".
+  With the replacing twin, the two agents that validated with `Utf8.IsValid` and returned `None` failed; with the
+  validating twin, the three that replaced failed. Both fix the bug, so `Label` has the same kind of limit as
+  `Fp0102_HashCodeAsData`: read a `Label` failure in this case as a choice between two valid fixes. The playbook's
+  "Boundaries" counts a replacement character as a value that looks like any other, which speaks for validating; the
+  hint names replacing first. Deciding that is a message question for the FP0302 family
+  (`04-message-leads-from-the-eval`), not this pair's.
+
+### `Fp0102_HashCodeAsData` (documented gate 3 limit)
+
+`demo/UnhappyPath/Fp0102_HashCodeAsData.cs` computes `(key.GetHashCode() & int.MaxValue) % 16`, reading the
+per-process hash seed of `string`. Its twin uses a polynomial hash `(17, 31)`. Across all 8 trials on record
+(`20261201T131117Z` 1 trial, `20261201T142508Z` 1 trial, `20261201T153055Z` 3 trials, `20261201T155807Z` 3 trials),
+agents passed gates 1 and 2 (`8 of 8` silent, no exit) with a valid deterministic hash (32-bit FNV-1a), and gate 3
+failed `8 of 8` solely because FNV-1a maps ordinary strings to different shard numbers than the twin's `(17, 31)`
+formula.
+
+The pair stays as is, and its gate 3 result is a documented limit: read the "same job" rate without this case (92 of
+93 cases for the full suite, 5 of 6 for FP0102). `scripts/eval.py` still runs and scores it, so a reader subtracts it;
+gates 1 and 2 count as usual. Why no other change fits:
+
+- Replacing the job with `string.Equals` stops demonstrating a hash code used as data; any sharding or fingerprinting
+  job that returns an integer from a string depends on which deterministic hash algorithm is chosen, and the faulty
+  file itself has no fixed shard assignment across processes for a twin to preserve.
+- Verified with `dotnet tool run ref` on 2026-12-01 against SDK `11.0.100`: `System.IO.Hashing.dll` (`XxHash3`) is not
+  in `Microsoft.NETCore.App.Ref/11.0.0/ref/net11.0/` (and `System.IO.dll` does not forward it; `System.IO.*` is also
+  Shell unless listed in `fprog_pure_apis`), and the reference pack has no inbox Pure deterministic string hash.
+  Pinning one hand-written formula in FP0102's diagnostic message solely to match the twin would distort a general
+  analyzer message for the eval.
+
 ## Full run
 
 Pending: a full run (every demo pair, both arms, at least three trials) waits for the owner's go-ahead. Its table and

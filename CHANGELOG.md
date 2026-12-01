@@ -3,6 +3,13 @@
 What each release changes for a project that references the package. The exact definition of every rule is the
 rule catalog in [CLAUDE.md](CLAUDE.md).
 
+## 0.10.1 (unreleased)
+
+* The FP0302 message for `Add` of `ImmutableDictionary` and `ImmutableSortedDictionary` says to test the key with
+  `TryGetValue` and return `None` when it holds a different value, since `Add` throws only then, or to use
+  `SetItem(key, value)` when the new value may replace the old one. It used to lead with `SetItem`, which overwrites
+  silently. The finding itself is unchanged.
+
 ## 0.10.0
 
 * FP0302 reads `TryGetBytes` and `TryGetChars` of `Encoding`, `UTF8Encoding` and `ASCIIEncoding`, which throw on an
