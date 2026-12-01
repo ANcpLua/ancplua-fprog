@@ -15,7 +15,8 @@ The member table closed B2 to B9, B12 to B15 and C1 to C7 on 2026-12-01. Their f
 `HappyPath` under the same names. FP0405 closed D1 on 2026-12-01: `Fp0303_FlagTuple.cs` became the pair
 `Fp0405_FlagTuple.cs`. FP0901 closed D3 and D4 on 2026-12-01: `Fp0302_SilencedByPragma.cs` and
 `Fp0301_SilencedBySuppressMessage.cs` became the pairs `Fp0901_SilencedByPragma.cs` and
-`Fp0901_SilencedBySuppressMessage.cs`. FP0102 closed C9 and C10 on 2026-12-01: `Fp0102_HashOrder.cs` became a pair.
+`Fp0901_SilencedBySuppressMessage.cs`. FP0102 closed C9 and C10 on 2026-12-01: `Fp0102_HashOrder.cs` became a pair. FP0106 closed S1 to S3 on
+2026-12-01: `Fp0106_SortedCollectionDefaultComparer.cs` became a pair.
 
 ## Totality (FP0302)
 
@@ -26,16 +27,6 @@ The member table closed B2 to B9, B12 to B15 and C1 to C7 on 2026-12-01. Their f
 - **Silent because:** FP0404 reports the empty value of a union, FP0303 reports `default` as a result. `default`
   as an argument for an `ImmutableArray<T>` is neither.
 - **Closes it:** a rule that reports creating the default `ImmutableArray<T>` in the forms FP0404 knows.
-
-## Purity (FP0106)
-
-### `Fp0106_SortedCollectionDefaultComparer.cs` (S1 to S3)
-
-- **Happens:** ran. `ImmutableSortedSet.Create("z", "ä", "a", "B")` enumerates as `a,B,z,ä` under sv-SE and as
-  `a,ä,B,z` under de-DE. With `StringComparer.Ordinal` it is `B,a,z,ä` everywhere.
-- **Silent because:** FP0106 covers `OrderBy`, `Sort` and `BinarySearch` with the default comparer. Creating a
-  sorted collection of strings without a comparer is not on its list.
-- **Closes it:** FP0106 also reports every way of creating a sorted collection with a string key and no comparer.
 
 ## Immutability (FP0203)
 

@@ -311,6 +311,168 @@ public sealed class Fp0106Tests(TestContext testContext)
                            """);
     }
 
+    [TestMethod]
+    public Task FP0106_SortedCollectionFactoriesWithoutComparer_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+                           using System.Linq;
+
+                           [Fprog.FunctionalCore]
+                           public static class Glossary
+                           {
+                               public static ImmutableSortedSet<string> Sorted(ImmutableArray<string> names) => names.{|FP0106:ToImmutableSortedSet|}();
+                               public static ImmutableSortedSet<string> Null(ImmutableArray<string> names) => names.{|FP0106:ToImmutableSortedSet|}(null);
+                               public static ImmutableSortedSet<string> Default(ImmutableArray<string> names) => names.{|FP0106:ToImmutableSortedSet|}(Comparer<string>.Default);
+                               public static ImmutableSortedDictionary<string, int> Lengths(ImmutableArray<string> names) => names.{|FP0106:ToImmutableSortedDictionary|}(name => name, name => name.Length);
+                               public static ImmutableSortedDictionary<string, int> Pairs(ImmutableArray<KeyValuePair<string, int>> pairs) => pairs.{|FP0106:ToImmutableSortedDictionary|}();
+                               public static ImmutableSortedSet<string> Letters() => ImmutableSortedSet.{|FP0106:Create|}("z", "ä", "a", "B");
+                               public static ImmutableSortedSet<string> None() => ImmutableSortedSet.{|FP0106:Create|}<string>();
+                               public static ImmutableSortedSet<string> Range(ImmutableArray<string> names) => ImmutableSortedSet.{|FP0106:CreateRange|}(names);
+                               public static ImmutableSortedSet<string>.Builder Builder() => ImmutableSortedSet.{|FP0106:CreateBuilder|}<string>();
+                               public static ImmutableSortedDictionary<string, int> Map() => ImmutableSortedDictionary.{|FP0106:Create|}<string, int>();
+                               public static ImmutableSortedDictionary<string, int> MapRange(ImmutableArray<KeyValuePair<string, int>> pairs) => ImmutableSortedDictionary.{|FP0106:CreateRange|}(pairs);
+                               public static ImmutableSortedDictionary<string, int>.Builder MapBuilder() => ImmutableSortedDictionary.{|FP0106:CreateBuilder|}<string, int>();
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0106_SortedCollectionEmptyInstanceAndComparerReset_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+                           using System.Linq;
+
+                           [Fprog.FunctionalCore]
+                           public static class Glossary
+                           {
+                               public static ImmutableSortedSet<string> Set() => ImmutableSortedSet<string>.{|FP0106:Empty|}.Add("a");
+
+                               public static ImmutableSortedDictionary<string, int> Lengths(ImmutableArray<string> names)
+                                   => ImmutableSortedDictionary<string, int>.{|FP0106:Empty|}.SetItems(names.Select(static name => KeyValuePair.Create(name, name.Length)));
+
+                               public static ImmutableSortedSet<string> Reset(ImmutableSortedSet<string> names) => names.{|FP0106:WithComparer|}(null);
+                               public static ImmutableSortedSet<string> Cleared() => ImmutableSortedSet<string>.Empty.{|FP0106:WithComparer|}(Comparer<string>.Default);
+                               public static ImmutableSortedDictionary<string, int> Map() => ImmutableSortedDictionary<string, int>.Empty.{|FP0106:WithComparers|}(null);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0106_SortedCollectionConstructorsWithoutComparer_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+
+                           [Fprog.FunctionalCore]
+                           public static class Glossary
+                           {
+                               public static int Set(ImmutableArray<string> names) => new {|FP0106:SortedSet|}<string>(names).Count;
+                               public static int Empty() => new System.Collections.Generic.{|FP0106:SortedSet|}<string>().Count;
+                               public static int Map() => new {|FP0106:SortedDictionary|}<string, int>().Count;
+                               public static int List() => new {|FP0106:SortedList|}<string, int>(16).Count;
+                               public static int Copy(SortedDictionary<string, int> map) => new {|FP0106:SortedList|}<string, int>(map).Count;
+                               public static int Null() => new {|FP0106:SortedSet|}<string>((IComparer<string>?)null).Count;
+
+                               public static int Typed()
+                               {
+                                   SortedSet<string> names = {|FP0106:new|}();
+                                   return names.Count;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0106_SortedCollectionExpressionWithoutComparer_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+
+                           [Fprog.FunctionalCore]
+                           public static class Glossary
+                           {
+                               public static ImmutableSortedSet<string> Immutable() => {|FP0106:["b", "a"]|};
+                               public static SortedSet<string> Mutable() => {|FP0106:["b", "a"]|};
+                               public static ImmutableSortedSet<string> Default() => {|FP0106:[with(Comparer<string>.Default), "b"]|};
+                               public static SortedSet<string> Spread(ImmutableArray<string> names) => {|FP0106:[.. names]|};
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0106_SortedCollectionsWithOrdinalComparer_NoReport()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+                           using System.Linq;
+
+                           [Fprog.FunctionalCore]
+                           public static class Glossary
+                           {
+                               public static ImmutableSortedSet<string> Sorted(ImmutableArray<string> names) => names.ToImmutableSortedSet(StringComparer.Ordinal);
+                               public static ImmutableSortedDictionary<string, int> Lengths(ImmutableArray<string> names) => names.ToImmutableSortedDictionary(name => name, name => name.Length, StringComparer.Ordinal);
+                               public static ImmutableSortedSet<string> Letters() => ImmutableSortedSet.Create(StringComparer.Ordinal, "z", "ä", "a", "B");
+                               public static ImmutableSortedSet<string> Range(ImmutableArray<string> names, IComparer<string> order) => ImmutableSortedSet.CreateRange(order, names);
+                               public static ImmutableSortedSet<string>.Builder Builder() => ImmutableSortedSet.CreateBuilder(StringComparer.Ordinal);
+                               public static ImmutableSortedSet<string> Empty() => ImmutableSortedSet<string>.Empty.WithComparer(StringComparer.Ordinal);
+                               public static ImmutableSortedDictionary<string, int> Map() => ImmutableSortedDictionary<string, int>.Empty.WithComparers(StringComparer.Ordinal);
+                               public static ImmutableSortedDictionary<string, int> Created() => ImmutableSortedDictionary.Create<string, int>(StringComparer.OrdinalIgnoreCase);
+                               public static int Set(ImmutableArray<string> names) => new SortedSet<string>(names, StringComparer.Ordinal).Count;
+                               public static int Dictionary() => new SortedDictionary<string, int>(StringComparer.Ordinal).Count;
+                               public static int List() => new SortedList<string, int>(16, StringComparer.Ordinal).Count;
+                               public static ImmutableSortedSet<string> Expression() => [with(StringComparer.Ordinal), "b", "a"];
+                               public static SortedSet<string> Mutable() => [with(StringComparer.Ordinal), "b", "a"];
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0106_SortedCollectionsOfOtherKeysOrThatKeepTheirComparer_NoReport()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+                           using System.Linq;
+
+                           [Fprog.FunctionalCore]
+                           public static class Numbers
+                           {
+                               public static ImmutableSortedSet<int> Sorted(ImmutableArray<int> values) => values.ToImmutableSortedSet();
+                               public static ImmutableSortedSet<int> Empty() => ImmutableSortedSet<int>.Empty.Add(1);
+                               public static ImmutableSortedDictionary<int, string> Map() => ImmutableSortedDictionary<int, string>.Empty;
+                               public static int Set() => new SortedSet<int>().Count;
+                               public static ImmutableSortedSet<int> Expression() => [2, 1];
+                               public static ImmutableSortedSet<string> Built(ImmutableSortedSet<string>.Builder builder) => builder.ToImmutableSortedSet();
+                               public static ImmutableSortedSet<string> Added(ImmutableSortedSet<string> names) => names.Add("a").Union(["b"]).Clear();
+                               public static SortedSet<string> View(SortedSet<string> names) => names.GetViewBetween("a", "m");
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0106_SortedCollectionOutsideCore_NoReport()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+
+                           public static class Shell
+                           {
+                               public static ImmutableSortedSet<string> Sorted(ImmutableArray<string> names) => names.ToImmutableSortedSet();
+                               public static int Set() => new SortedSet<string>().Count;
+                               public static ImmutableSortedSet<string> Empty() => ImmutableSortedSet<string>.Empty;
+                           }
+                           """);
+    }
+
     private Task VerifyAsync(string source)
     {
         return FpAnalyzerTestHost.VerifyRuleAsync("FP0106", source, testContext.CancellationToken);

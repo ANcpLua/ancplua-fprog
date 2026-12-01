@@ -27,7 +27,7 @@ Generated from `python3 demo/count.py --json`.
 | Project | Errors | Warnings | Infos |
 | --- | --- | --- | --- |
 | HappyPath | 0 | 0 | 0 |
-| UnhappyPath | 3 | 214 | 0 |
+| UnhappyPath | 3 | 219 | 0 |
 | KnownGaps | 0 | 0 | 0 |
 
 | UnhappyPath file | Errors | Warnings | IDs |
@@ -63,6 +63,7 @@ Generated from `python3 demo/count.py --json`.
 | `Fp0105_StructReplacesItself.cs` | 0 | 1 | FP0105 x1 |
 | `Fp0106_FormattingByCulture.cs` | 0 | 2 | FP0106 x2 |
 | `Fp0106_QueryOrdersText.cs` | 0 | 2 | FP0106 x2 |
+| `Fp0106_SortedCollectionDefaultComparer.cs` | 0 | 5 | FP0106 x4, FP0302 x1 |
 | `Fp0106_SortingStringsByCulture.cs` | 0 | 1 | FP0106 x1 |
 | `Fp0106_SpanBinarySearch.cs` | 0 | 1 | FP0106 x1 |
 | `Fp0106_SpanStringComparer.cs` | 0 | 1 | FP0106 x1 |

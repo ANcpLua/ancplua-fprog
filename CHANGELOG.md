@@ -74,6 +74,13 @@ rule catalog in [AGENTS.md](AGENTS.md).
   `SelectMany`, `OfType`, `Cast` and `Distinct` chains that end in one of these stay silent (AGENTS.md, "Hash order").
   A helper that takes `IReadOnlySet<T>` and only tests membership reports at its call; type the parameter as the
   collection.
+* Newly reported by FP0106: creating a sorted collection of strings that sorts by the current culture, because its
+  comparer is missing, a null constant or `Comparer<string>.Default`: `ToImmutableSortedSet()`,
+  `ToImmutableSortedDictionary(…)`, `ImmutableSortedSet.Create("z", "a")`, `CreateRange`, `CreateBuilder`,
+  `ImmutableSortedSet<string>.Empty`, `WithComparer(null)`, `new SortedSet<string>()`, `new SortedDictionary<string,
+  int>()`, `new SortedList<string, int>()` and `ImmutableSortedSet<string> s = ["b", "a"]`. The same calls with
+  `StringComparer.Ordinal`, `Empty.WithComparer(StringComparer.Ordinal)` and `[with(StringComparer.Ordinal), …]` stay
+  silent, as do sorted collections of other keys.
 * No longer reported: `GetHashCode` of `int`, `long`, `char`, `bool`, `double`, enums, `Guid`, `DateTime`,
   `TimeSpan` and `decimal` (FP0102: the hash comes from the value); `Parse` and `ParseExact` of a type named in
   `fprog_pure_apis` and of a non-framework interface through a type parameter (FP0302: members outside the table

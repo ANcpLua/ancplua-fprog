@@ -17,7 +17,7 @@ public sealed class Fp0106CurrentCultureAnalyzer : DiagnosticAnalyzer
     private static readonly DiagnosticDescriptor Rule = FpDescriptors.Create(
         "FP0106",
         "Avoid dependence on the current culture",
-        "Format and parse with CultureInfo.InvariantCulture or a supplied culture. Compare text with StringComparison.Ordinal. To sort text, use StringComparer.Ordinal or a supplied comparer in an ordering call such as OrderBy(key, StringComparer.Ordinal).");
+        "Format and parse with CultureInfo.InvariantCulture or a supplied culture. Compare text with StringComparison.Ordinal. To sort text, pass StringComparer.Ordinal or a supplied comparer to the ordering call or to the sorted collection, as in OrderBy(key, StringComparer.Ordinal) or names.ToImmutableSortedSet(StringComparer.Ordinal).");
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [Rule];
 
@@ -26,6 +26,8 @@ public sealed class Fp0106CurrentCultureAnalyzer : DiagnosticAnalyzer
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
         context.RegisterOperationAction(AnalyzeInvocation, OperationKind.Invocation);
+        context.RegisterOperationAction(AnalyzeSortedCreation, OperationKind.ObjectCreation, OperationKind.FieldReference,
+            OperationKind.PropertyReference, OperationKind.CollectionExpression);
         context.RegisterOperationAction(AnalyzeConcatenation, OperationKind.Binary);
         context.RegisterSyntaxNodeAction(AnalyzeInterpolation, SyntaxKind.InterpolatedStringExpression);
     }
@@ -59,11 +61,67 @@ public sealed class Fp0106CurrentCultureAnalyzer : DiagnosticAnalyzer
 
         if (!IsCultureSensitiveStringComparison(method)
             && !SortsStrings(invocation, compilation)
-            && !HasProviderOverload(method))
+            && !HasProviderOverload(method)
+            && !CreatesSortedByCulture(invocation, compilation))
             return null;
 
         var name = MemberSyntax.NameToken(syntax);
         return name.RawKind != 0 ? name.GetLocation() : null;
+    }
+
+    /// <summary>
+    ///     A call that creates a sorted collection of strings, or gives one a new comparer, and leaves the comparer
+    ///     missing, a null constant or <c>Comparer&lt;string&gt;.Default</c>: the factories of
+    ///     <c>ImmutableSortedSet</c> and <c>ImmutableSortedDictionary</c>, and <c>WithComparer</c> or
+    ///     <c>WithComparers</c>. A call that receives a sorted collection or builder keeps its comparer.
+    /// </summary>
+    private static bool CreatesSortedByCulture(IInvocationOperation invocation, Compilation compilation)
+    {
+        var method = invocation.TargetMethod;
+        var creates = method.IsStatic
+            ? method.ContainingType is { Name: "ImmutableSortedSet" or "ImmutableSortedDictionary", ContainingType: null } factory
+              && Mutators.IsCollectionsChild(factory.ContainingNamespace, "Immutable")
+              && !method.Parameters.Any(static parameter => SortedCollections.IsSorted(parameter.Type, out _))
+            : method.Name is "WithComparer" or "WithComparers" && SortedCollections.IsSorted(method.ContainingType, out _);
+
+        return creates && SortedCollections.IsSorted(invocation.Type, out var key) && key?.SpecialType == SpecialType.System_String
+               && !SortedCollections.OrdersWithoutCulture(key, SortedCollections.ComparerArgument(invocation.Arguments), compilation);
+    }
+
+    /// <summary>
+    ///     A constructor of <c>SortedSet&lt;string&gt;</c>, <c>SortedDictionary&lt;string, TValue&gt;</c> or
+    ///     <c>SortedList&lt;string, TValue&gt;</c>, a collection expression of a sorted type, or the <c>Empty</c> instance
+    ///     of <c>ImmutableSortedSet&lt;string&gt;</c> or <c>ImmutableSortedDictionary&lt;string, TValue&gt;</c>, whose
+    ///     sort reads the current culture (AGENTS.md, "FP0106: current culture").
+    /// </summary>
+    private static void AnalyzeSortedCreation(OperationAnalysisContext context)
+    {
+        var operation = context.Operation;
+        if (!SortedCollections.IsSorted(operation.Type, out var key) || key?.SpecialType != SpecialType.System_String
+                                                                      || !CoreScope.IsInCore(context.ContainingSymbol))
+            return;
+
+        var location = operation switch
+        {
+            IObjectCreationOperation creation when !SortedCollections.OrdersWithoutCulture(key,
+                SortedCollections.ComparerArgument(creation.Arguments), context.Compilation) => creation.Syntax switch
+            {
+                ObjectCreationExpressionSyntax written => MemberSyntax.RightmostNameToken(written.Type).GetLocation(),
+                ImplicitObjectCreationExpressionSyntax implicitCreation => implicitCreation.NewKeyword.GetLocation(),
+                _ => null
+            },
+            ICollectionExpressionOperation collection when !SortedCollections.OrdersWithoutCulture(key,
+                SortedCollections.ConstructComparer(collection), context.Compilation) => collection.Syntax.GetLocation(),
+            IFieldReferenceOperation { Field: { IsStatic: true, Name: "Empty" } } or IPropertyReferenceOperation { Property: { IsStatic: true, Name: "Empty" } }
+                when operation.Parent is not IInvocationOperation { TargetMethod.Name: "WithComparer" or "WithComparers" } withComparer
+                     || withComparer.Instance != operation => MemberSyntax.NameToken(operation.Syntax) is { RawKind: not 0 } name
+                ? name.GetLocation()
+                : null,
+            _ => null
+        };
+
+        if (location is not null && !operation.IsImplicit)
+            context.ReportDiagnostic(Diagnostic.Create(Rule, location));
     }
 
     private static bool HasProviderOverload(IMethodSymbol method)
