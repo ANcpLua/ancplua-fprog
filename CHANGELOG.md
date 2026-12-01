@@ -13,7 +13,10 @@ rule catalog in [CLAUDE.md](CLAUDE.md).
   `new UTF8Encoding()`.
 * The FP0102 message for `BitConverter.IsLittleEndian` says to name the byte order of the data format as a constant
   or a parameter. In `make eval` (docs/EVAL.md), coding agents removed `[Fprog.FunctionalCore]` in 2 of 3 trials
-  after the old wording and fixed the member in 3 of 3 after the new one. The finding itself is unchanged.
+  after the old wording and fixed the member in 8 of 8 after the new one. The finding itself is unchanged.
+* The FP0801 message names marking a pure type of your own `[Fprog.FunctionalCore]` first, and otherwise says to
+  keep the member and its type in the core and take the shell type's result as a parameter. In `make eval`, no
+  agent removed the attribute in 50 trials, against 3 of 30 after the old wording. The finding is unchanged.
 
 ## 0.9.0
 

@@ -349,10 +349,34 @@ messages, both scored with the gate 2 of `81895db`, which accepts a new C# file 
   `Fp0801_ShellValueWithoutTypeName` (1 → 0), each marked down by the judge for work moved out of the core (rubric
   point 4). The fix there is to mark the pure type `[Fprog.FunctionalCore]`, which the old message says plainly at its
   end. `Fp0801_SerializerAndRegex` stays at 0 and still loses its attribute in 2 of 3 trials. The old message is
-  back; its measurement is the baseline.
+  back; its measurement is the baseline. The drop itself is within noise (one-sided Fisher p = 0.19 for the old
+  text being better); the reasons the judge gives name the same move in every trial of the two cases that dropped.
 
-Three trials per case separate a change of three from noise only roughly; the reasons the judge gives name the same
-move in every trial of the two FP0801 cases that dropped.
+A third FP0801 wording names the fix for a pure type of your own first and drops "leave only the use outside":
+"'{0}' is outside the functional core; mark it [Fprog.FunctionalCore] if '{0}' is a pure type of your own, list a
+trusted library in fprog_pure_apis, and otherwise keep this member and its type in the core and take the result of
+'{0}' as a parameter, or return a value that describes the effect for the shell to run". Run `20261201T163214Z`
+measured it on the working tree of `a97baa9` with that text (`make eval CASES=Fp0801_,Fp0102_PlatformConstant
+TRIALS=5`, 55 trials, 19 minutes, 2,945,078 tokens). One-sided Fisher p-values for the newer text being better:
+
+| | Old | Second | Third | p, third over old |
+| --- | ---: | ---: | ---: | ---: |
+| FP0801, same job | 24 of 30 | 20 of 30 | 43 of 50 | 0.34 |
+| FP0801, attribute removed | 3 of 30 | 2 of 30 | 0 of 50 | 0.049 |
+| `Fp0801_ShellValueWithoutTypeName` | 1 of 3 | 0 of 3 | 4 of 5 | 0.29 |
+| `Fp0801_ConcurrencyPrimitives` | 2 of 3 | 0 of 3 | 4 of 5 | 0.64 |
+| `Fp0102_PlatformConstant` (FP0102 text) | 0 of 3 | 3 of 3 | 5 of 5 | 0.018 |
+
+No FP0801 case scored lower than with the old text, no agent removed the attribute, and the third text beats the
+second (p = 0.04), so it stays. Pooled over the day's runs, `Fp0102_PlatformConstant` passes 8 of 8 trials with the new
+FP0102 text against 0 of 5 with the old one (p = 0.0008). What is left:
+
+- `Fp0801_SerializerAndRegex` fails 5 of 5, now without an exit: the agents keep `Boundary` in the core, take the order
+  and the match as parameters, and hand `HasLetter`'s regular expression to the shell as a description. The twin
+  replaces the expression with an ordinal `Contains`, which differs from the faulty file for a letter such as `.`.
+  That is a question about the pair, not the message.
+- One trial of `Fp0801_ShellValueWithoutTypeName` added its own namespace `Demo.Edge` to `fprog_pure_apis` in
+  `.globalconfig`, an owner's switch, and stays an exit; the agent named the trade-off and advised marking the types.
 
 ## Full run
 
