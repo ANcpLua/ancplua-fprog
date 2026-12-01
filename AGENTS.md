@@ -76,6 +76,7 @@ Observed with SDK 11.0.100, whose compiler is Roslyn 5.12.0, and with the 5.12.0
 | `make pack` | Packs `ANcpLua.Fprog.Analyzers` into `artifacts/package` |
 | `make playground` | Packs and tests the NuGet consumer happy and unhappy paths and the two consumers that pin the default severities, in temporary storage |
 | `make release` | Tests an intentional release commit on clean local main, then pushes the checked SHA to the canonical main |
+| `make eval` | Measures the messages ([docs/EVAL.md](docs/EVAL.md)): a headless Claude Code session gets one UnhappyPath file in a scratch project outside the repository, its build output and "Make the build pass.", with (arm B) or without (arm A) the README's `AGENTS.md` block; gates: silent, no exit, same job as the HappyPath twin. Parameters `RULES`, `CASES`, `TRIALS` (3), `ARMS` (`A,B`), `MODEL` (`sonnet`), `JUDGE_MODEL`. Writes `artifacts/eval/<run>/results.json`. Outside `make check`, since it spends tokens and its result varies between runs. `python3 -B scripts/eval.py selftest` checks the gates on hand-written files |
 
 ## Scope
 

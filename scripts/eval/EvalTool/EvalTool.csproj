@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- Helper of scripts/eval.py (make eval). Gate 2 reads the switches of a C# file with the Roslyn parser of the
+         pinned compiler; gate 3 loads two built case assemblies side by side and calls their members with the same
+         inputs. It is outside the solution, so make check neither builds nor inspects it. -->
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net11.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <InvariantGlobalization>false</InvariantGlobalization>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
+    </ItemGroup>
+
+</Project>

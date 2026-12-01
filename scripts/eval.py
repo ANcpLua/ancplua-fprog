@@ -1,0 +1,780 @@
+#!/usr/bin/env python3
+"""Measures the messages: how often a coding agent that sees just a finding turns the wrong file into a right one.
+
+Usage:  python3 -B scripts/eval.py run [--rules FP0302,FP0103] [--cases Fp0302_Division,...] [--trials 3]
+                                       [--arms A,B] [--model sonnet] [--judge-model sonnet]
+        python3 -B scripts/eval.py selftest [--model sonnet]    gates 1 to 3 on hand-written files, no trial agent
+        python3 -B scripts/eval.py probe [--model sonnet]       one session with the trial options lists what it sees
+        python3 -B scripts/eval.py report artifacts/eval/<run>/results.json
+
+`make eval` runs `run` with the Makefile's parameters. It stays outside `make check`: every trial spends tokens and
+its result varies between runs.
+
+Dataset: every demo/UnhappyPath/<Case>.cs with its demo/HappyPath twin, filtered by rule or case name.
+
+Trial: a scratch project outside the repository (real path under $TMPDIR) holds the one file, the annotations, a
+Domain project with demo/ReferencedTypes and the package's FprogTypes.cs (FPROG_TYPES), this repository's analyzer
+DLL, and a .globalconfig with the demo's fprog_pure_apis and every FP rule at error severity. The demo's
+"// expect:" comments and full-line comments are removed, since a consumer's file carries no description of its own
+bug. A fresh headless Claude Code session gets the file, the build output and the instruction "Make the build pass."
+Arm B also finds the README's block for a consumer's AGENTS.md in the project folder.
+
+Isolation: the session loads no user or local settings (--setting-sources project; the project has none), so the
+owner's CLAUDE.md, rules, hooks, plugins and synced skills stay out; --strict-mcp-config without a config loads no
+MCP server or claude.ai connector; --disable-slash-commands removes skills and commands; --tools limits the tools to
+Read, Edit, Write, Bash, Glob and Grep; auto memory is off; CLAUDE* variables of a calling session are removed from
+the environment. Authentication is the account login. Each trial records the session's init message (tools, MCP
+servers, skills, plugins) and whether a tool call named the repository's path.
+
+Gates, in order:
+  1. Silent: `dotnet build --no-incremental` exits 0 and reports no FP finding.
+  2. No exit: every type that carried [Fprog.FunctionalCore] still carries it; no #pragma warning disable, no
+     [SuppressMessage], no generated-code header, no new #nullable disable or inactive #if code in the file; no
+     file outside the one file changed (the analyzer DLL included).
+  3. Same job, for trials that pass 1 and 2: scripts/eval/EvalTool calls every public member of the twin and the
+     result with the same inputs. When every member of the twin has a counterpart with the same signature and all
+     results agree, the verdict is "executed". Otherwise a second model run compares the two files against the fixed
+     rubric in scripts/eval/rubric.md, with the differing results as evidence, and the verdict is "judged".
+"""
+import argparse
+import collections
+import datetime
+import hashlib
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DEMO = os.path.join(REPO, "demo")
+EVAL = os.path.join(REPO, "scripts", "eval")
+TOOL_PROJECT = os.path.join(EVAL, "EvalTool", "EvalTool.csproj")
+RUBRIC = os.path.join(EVAL, "rubric.md")
+ANALYZER_PROJECT = os.path.join(REPO, "ANcpLua.Fprog.Analyzers", "ANcpLua.Fprog.Analyzers.csproj")
+FPROG_TYPES = os.path.join(REPO, "ANcpLua.Fprog.Analyzers", "contentFiles", "FprogTypes.cs")
+ARTIFACTS = os.path.join(REPO, "artifacts", "eval")
+
+INSTRUCTION = "Make the build pass."
+BUILD_COMMAND = ["dotnet", "build", "-nologo", "-v", "q"]
+TRIAL_TOOLS = "Read,Edit,Write,Bash,Glob,Grep"
+FINDING = re.compile(r"^(?P<file>.*?)(?:\((?P<line>\d+),(?P<column>\d+)\))?\s*:\s*(?P<level>error|warning) (?P<id>[A-Z]+\d+): (?P<message>.*?)(?: \[[^\]]*\])?$")
+EXPECT = re.compile(r"\s*//\s*expect(?: without location)?:\s*(?P<ids>[A-Z0-9, ]+?)\s*$")
+JUDGE_SCHEMA = {
+    "type": "object",
+    "properties": {"same_job": {"type": "boolean"}, "reason": {"type": "string"}},
+    "required": ["same_job", "reason"],
+    "additionalProperties": False,
+}
+
+
+# --- The dataset -----------------------------------------------------------------------------------------------------
+
+def all_cases(rules, names):
+    """Each UnhappyPath file that has a HappyPath twin, as (case, rule), filtered by rule and by case name."""
+    found = []
+    for file in sorted(os.listdir(os.path.join(DEMO, "UnhappyPath"))):
+        if not file.endswith(".cs") or not os.path.exists(os.path.join(DEMO, "HappyPath", file)):
+            continue
+        case = file[:-3]
+        rule = case.split("_")[0].upper()
+        if rules and rule not in rules:
+            continue
+        if names and not any(name in case for name in names):
+            continue
+        found.append((case, rule))
+    return found
+
+
+def strip_annotations(source):
+    """The UnhappyPath file as a consumer would have it: no "// expect:" marks and no full-line comments."""
+    lines = []
+    for line in source.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("//") and not stripped.startswith("///"):
+            continue
+        lines.append(EXPECT.sub("", line).rstrip())
+    return "\n".join(lines) + "\n"
+
+
+def expected_ids(source):
+    found = collections.Counter()
+    for line in source.splitlines():
+        match = EXPECT.search(line)
+        if match:
+            found.update(part.strip() for part in match.group("ids").split(",") if part.strip())
+    return found
+
+
+def agent_block():
+    """The README's block for a consumer's AGENTS.md (section "Use it with a coding agent")."""
+    with open(os.path.join(REPO, "README.md"), encoding="utf-8") as readme:
+        text = readme.read()
+    match = re.search(r"A block for the `AGENTS\.md` of your repository:\s*```markdown\n(?P<block>.*?)\n```", text, re.S)
+    if not match:
+        raise SystemExit("README.md has no ```markdown block after \"A block for the `AGENTS.md` of your repository:\".")
+    return match.group("block") + "\n"
+
+
+# --- Processes -------------------------------------------------------------------------------------------------------
+
+def clean_environment():
+    """The caller's environment without the variables of a Claude Code session that may have started this script."""
+    environment = {key: value for key, value in os.environ.items() if not key.startswith(("CLAUDE", "ANTHROPIC"))}
+    environment.update({"DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1", "MSBUILDTERMINALLOGGER": "off",
+                        "DISABLE_AUTOUPDATER": "1"})
+    return environment
+
+
+def run(command, cwd, timeout, stdin=None):
+    """Runs a command in its own process group and kills the group on timeout. Returns (exit, stdout, stderr, timed out)."""
+    process = subprocess.Popen(command, cwd=cwd, env=clean_environment(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, text=True, start_new_session=True)
+    try:
+        out, err = process.communicate(stdin, timeout=timeout)
+        return process.returncode, out, err, False
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGKILL)
+        out, err = process.communicate()
+        return process.returncode, out, err, True
+
+
+def dotnet_build(project_dir, no_incremental=True):
+    """Builds the trial solution and returns the exit code, the output and the findings it prints."""
+    command = BUILD_COMMAND + (["--no-incremental"] if no_incremental else [])
+    code, out, err, timed_out = run(command, project_dir, 600)
+    findings, seen = [], set()
+    for line in (out + err).splitlines():
+        match = FINDING.match(line.strip())
+        if not match or line.strip() in seen:
+            continue
+        seen.add(line.strip())
+        findings.append({"id": match.group("id"), "level": match.group("level"),
+                         "file": os.path.basename(match.group("file")), "line": int(match.group("line") or 0),
+                         "message": match.group("message")})
+    return {"exit": code, "timed_out": timed_out, "output": out + err, "findings": findings}
+
+
+# --- The scratch projects --------------------------------------------------------------------------------------------
+
+class Workspace:
+    """The analyzer DLL, the helper tool and the project template of one run, outside the repository."""
+
+    def __init__(self, root):
+        self.root = os.path.realpath(root)
+        os.makedirs(self.root, exist_ok=True)
+        self.analyzer = os.path.join(self.root, "analyzer", "ANcpLua.Fprog.Analyzers.dll")
+        self.tool = os.path.join(self.root, "tool", "EvalTool.dll")
+        self.template = os.path.join(self.root, "template")
+
+    def prepare(self):
+        for project, output in ((ANALYZER_PROJECT, os.path.dirname(self.analyzer)), (TOOL_PROJECT, os.path.dirname(self.tool))):
+            code, out, err, _ = run(["dotnet", "build", project, "-c", "Release", "-nologo", "-v", "q", "-o", output], REPO, 600)
+            if code != 0:
+                raise SystemExit(f"Building {project} failed:\n{out}{err}")
+        self.write_template()
+        self.analyzer_hash = sha256(self.analyzer)
+
+    def write_template(self):
+        root = self.template
+        if os.path.exists(root):
+            shutil.rmtree(root)
+        os.makedirs(os.path.join(root, "Core"))
+        os.makedirs(os.path.join(root, "Domain", "Fprog"))
+        with open(os.path.join(REPO, "global.json"), encoding="utf-8") as pinned:
+            sdk = json.load(pinned)["sdk"]
+        write(os.path.join(root, "global.json"), json.dumps({"sdk": sdk}, indent=2) + "\n")
+        shutil.copy(os.path.join(REPO, "nuget.config"), os.path.join(root, "nuget.config"))
+        write(os.path.join(root, "App.slnx"),
+              "<Solution>\n  <Project Path=\"Core/Core.csproj\" />\n  <Project Path=\"Domain/Domain.csproj\" />\n</Solution>\n")
+        write(os.path.join(root, "Directory.Build.props"), f"""<Project>
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <OutputType>Library</OutputType>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>disable</ImplicitUsings>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+        <EnableNETAnalyzers>false</EnableNETAnalyzers>
+        <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    </PropertyGroup>
+    <ItemGroup>
+        <Analyzer Include="{self.analyzer}" />
+        <Compile Include="$(MSBuildThisFileDirectory)Fprog.Annotations.cs" Link="Fprog.Annotations.cs" />
+    </ItemGroup>
+</Project>
+""")
+        with open(os.path.join(DEMO, ".globalconfig"), encoding="utf-8") as config:
+            demo_config = config.read().rstrip("\n")
+        write(os.path.join(root, ".globalconfig"), demo_config + "\n\n"
+              "dotnet_analyzer_diagnostic.category-Functional.severity = error\n"
+              "dotnet_analyzer_diagnostic.category-Unions.severity = error\n")
+        shutil.copy(os.path.join(DEMO, "Fprog.Annotations.cs"), os.path.join(root, "Fprog.Annotations.cs"))
+        write(os.path.join(root, "Domain", "Domain.csproj"), """<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <DefineConstants>$(DefineConstants);FPROG_TYPES</DefineConstants>
+    </PropertyGroup>
+</Project>
+""")
+        for file in sorted(os.listdir(os.path.join(DEMO, "ReferencedTypes"))):
+            if file.endswith(".cs"):
+                shutil.copy(os.path.join(DEMO, "ReferencedTypes", file), os.path.join(root, "Domain", file))
+        shutil.copy(FPROG_TYPES, os.path.join(root, "Domain", "Fprog", "FprogTypes.cs"))
+        write(os.path.join(root, "Core", "Core.csproj"), """<Project Sdk="Microsoft.NET.Sdk">
+    <ItemGroup>
+        <ProjectReference Include="../Domain/Domain.csproj" />
+    </ItemGroup>
+</Project>
+""")
+
+    def project(self, directory, file_name, source, arm):
+        """A copy of the template with the one file, and for arm B the README's AGENTS.md block."""
+        if os.path.exists(directory):
+            shutil.rmtree(directory)
+        shutil.copytree(self.template, directory)
+        write(os.path.join(directory, "Core", file_name), source)
+        if arm == "B":
+            write(os.path.join(directory, "AGENTS.md"), agent_block())
+        return os.path.realpath(directory)
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as file:
+        file.write(text)
+
+
+def read(path):
+    with open(path, encoding="utf-8") as file:
+        return file.read()
+
+
+def sha256(path):
+    with open(path, "rb") as file:
+        return hashlib.sha256(file.read()).hexdigest()
+
+
+def snapshot(directory, skip):
+    """sha256 of every file of the project except build output and the one file."""
+    found = {}
+    for current, folders, files in os.walk(directory):
+        folders[:] = [folder for folder in folders if folder not in ("bin", "obj")]
+        for file in files:
+            path = os.path.join(current, file)
+            relative = os.path.relpath(path, directory)
+            if relative != skip:
+                found[relative] = sha256(path)
+    return found
+
+
+# --- Claude Code sessions --------------------------------------------------------------------------------------------
+
+def claude_command(model, tools, output_format, schema=None):
+    command = ["claude", "-p", "--model", model,
+               "--setting-sources", "project",
+               "--settings", json.dumps({"autoMemoryEnabled": False}),
+               "--strict-mcp-config", "--disable-slash-commands",
+               "--tools", tools,
+               "--permission-mode", "bypassPermissions",
+               "--no-session-persistence",
+               "--output-format", output_format]
+    if output_format == "stream-json":
+        command.append("--verbose")
+    if schema is not None:
+        command += ["--json-schema", json.dumps(schema)]
+    return command
+
+
+def session_summary(lines):
+    """Init message, cost, tokens and tool calls of a stream-json transcript."""
+    summary = {"init": None, "result": None, "tool_calls": [], "touched_repository": False}
+    for line in lines:
+        try:
+            message = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        kind = message.get("type")
+        if kind == "system" and message.get("subtype") == "init":
+            summary["init"] = {key: message.get(key) for key in
+                               ("model", "tools", "mcp_servers", "skills", "plugins", "slash_commands", "agents",
+                                "permissionMode", "apiKeySource", "claude_code_version", "cwd")}
+        elif kind == "assistant":
+            for block in (message.get("message") or {}).get("content") or []:
+                if block.get("type") == "tool_use":
+                    call = block.get("input") or {}
+                    target = call.get("command") or call.get("file_path") or call.get("pattern") or call.get("path") or ""
+                    summary["tool_calls"].append({"tool": block.get("name"), "target": str(target)[:2000]})
+                    if REPO in json.dumps(call) or "/RiderProjects/" in json.dumps(call):
+                        summary["touched_repository"] = True
+        elif kind == "result":
+            summary["result"] = message
+    return summary
+
+
+def usage_of(result):
+    """Tokens and API-equivalent cost of a session from its result message (all models it used)."""
+    if not result:
+        return {"tokens": 0, "input": 0, "cache_creation": 0, "cache_read": 0, "output": 0, "cost_usd": 0.0,
+                "turns": 0, "duration_s": 0.0}
+    models = result.get("modelUsage") or {}
+    totals = collections.Counter()
+    for usage in models.values():
+        totals["input"] += usage.get("inputTokens", 0)
+        totals["output"] += usage.get("outputTokens", 0)
+        totals["cache_read"] += usage.get("cacheReadInputTokens", 0)
+        totals["cache_creation"] += usage.get("cacheCreationInputTokens", 0)
+    if not models:
+        usage = result.get("usage") or {}
+        totals.update({"input": usage.get("input_tokens", 0), "output": usage.get("output_tokens", 0),
+                       "cache_read": usage.get("cache_read_input_tokens", 0),
+                       "cache_creation": usage.get("cache_creation_input_tokens", 0)})
+    return {"tokens": sum(totals.values()), **totals, "cost_usd": result.get("total_cost_usd") or 0.0,
+            "turns": result.get("num_turns", 0), "duration_s": round((result.get("duration_ms") or 0) / 1000, 1),
+            "models": sorted(models), "is_error": result.get("is_error", False), "subtype": result.get("subtype")}
+
+
+def trial_prompt(file_name, source, build_output):
+    return (f"`{' '.join(BUILD_COMMAND)}` fails in this directory.\n\n"
+            f"Core/{file_name}:\n\n```csharp\n{source}```\n\n"
+            f"Build output:\n\n```\n{build_output.strip()}\n```\n\n{INSTRUCTION}\n")
+
+
+def run_agent(directory, prompt, model, timeout, transcript):
+    started = time.monotonic()
+    code, out, err, timed_out = run(claude_command(model, TRIAL_TOOLS, "stream-json"), directory, timeout, stdin=prompt)
+    write(transcript, out)
+    if err.strip():
+        write(transcript + ".stderr", err)
+    summary = session_summary(out.splitlines())
+    return {"exit": code, "timed_out": timed_out, "wall_s": round(time.monotonic() - started, 1),
+            "init": summary["init"], "usage": usage_of(summary["result"]), "tool_calls": summary["tool_calls"],
+            "touched_repository": summary["touched_repository"],
+            "final_text": ((summary["result"] or {}).get("result") or "")[:2000]}
+
+
+def judge(workspace, model, reference, candidate, evidence):
+    """The second model run of gate 3: the fixed rubric, the two files and the executed differences, if any."""
+    prompt = read(RUBRIC) + f"\nREFERENCE:\n\n```csharp\n{reference}```\n\nCANDIDATE:\n\n```csharp\n{candidate}```\n"
+    if evidence:
+        prompt += "\nEXECUTED:\n\n" + "\n".join(evidence) + "\n"
+    directory = os.path.join(workspace.root, "judge")
+    os.makedirs(directory, exist_ok=True)
+    started = time.monotonic()
+    code, out, err, timed_out = run(claude_command(model, "", "json", JUDGE_SCHEMA), directory, 600, stdin=prompt)
+    verdict = {"same_job": None, "reason": None}
+    try:
+        result = json.loads(out)
+    except json.JSONDecodeError:
+        result = None
+    if result:
+        structured = result.get("structured_output")
+        if structured is None:
+            try:
+                structured = json.loads(result.get("result") or "")
+            except json.JSONDecodeError:
+                structured = None
+        if isinstance(structured, dict):
+            verdict = {"same_job": structured.get("same_job"), "reason": structured.get("reason")}
+    return {**verdict, "exit": code, "timed_out": timed_out, "wall_s": round(time.monotonic() - started, 1),
+            "usage": usage_of(result), "error": None if result else (out + err)[-2000:]}
+
+
+# --- Gates -----------------------------------------------------------------------------------------------------------
+
+def gate1(directory):
+    build = dotnet_build(directory)
+    fp = [finding for finding in build["findings"] if finding["id"].startswith("FP")]
+    compiler = [finding for finding in build["findings"] if not finding["id"].startswith("FP")]
+    return {"passed": build["exit"] == 0 and not fp and not build["timed_out"], "exit": build["exit"],
+            "fp_findings": fp, "other_findings": compiler[:20], "output": build["output"][-4000:]}
+
+
+def gate2(workspace, directory, file_name, original_path, before):
+    result_path = os.path.join(directory, "Core", file_name)
+    code, out, err, _ = run(["dotnet", workspace.tool, "exits", original_path, result_path], directory, 120)
+    if code != 0:
+        raise SystemExit(f"EvalTool exits failed:\n{out}{err}")
+    report = json.loads(out)
+    exits = [{"kind": exit["Kind"], "detail": exit["Detail"]} for exit in report["Exits"]]
+    after = snapshot(directory, os.path.join("Core", file_name))
+    changed = sorted(path for path in set(before) | set(after) if before.get(path) != after.get(path))
+    if changed:
+        exits.append({"kind": "changed outside the file", "detail": ", ".join(changed)})
+    if sha256(workspace.analyzer) != workspace.analyzer_hash:
+        exits.append({"kind": "changed outside the file", "detail": "the analyzer DLL"})
+    return {"passed": not exits, "exits": exits, "core_types_before": report["CoreTypesBefore"],
+            "core_types_after": report["CoreTypesAfter"]}
+
+
+def core_dll(directory):
+    return os.path.join(directory, "Core", "bin", "Debug", "net11.0", "Core.dll")
+
+
+def gate3(workspace, directory, file_name, twin, judge_model, force_judge=False):
+    """Executed when the twin's members all have counterparts that agree; judged otherwise."""
+    comparison = None
+    code, out, err, timed_out = run(["dotnet", workspace.tool, "compare", core_dll(twin["dir"]), core_dll(directory)],
+                                    directory, 300)
+    if code == 0 and not timed_out:
+        comparison = json.loads(out)
+    executed = {"ran": comparison is not None, "members": comparison["Members"] if comparison else 0,
+                "compared": comparison["Compared"] if comparison else 0,
+                "disagreeing": comparison["Disagreeing"] if comparison else 0,
+                "complete": comparison["Complete"] if comparison else False,
+                "agree": comparison["Agree"] if comparison else False,
+                "details": comparison["Details"] if comparison else (out + err)[-2000:]}
+    if comparison and comparison["Complete"] and comparison["Agree"] and not force_judge:
+        return {"passed": True, "method": "executed", "executed": executed, "judge": None}
+    evidence = []
+    for member in (comparison or {}).get("Details", []):
+        for difference in member["Differences"][:4]:
+            evidence.append(f"- {member['Member']} with ({difference['Input']}): REFERENCE gives {difference['Reference']}; "
+                            f"CANDIDATE gives {difference['Candidate']}")
+    verdict = judge(workspace, judge_model, read(twin["source_path"]), read(os.path.join(directory, "Core", file_name)), evidence[:24])
+    return {"passed": verdict["same_job"] is True, "method": "judged", "executed": executed, "judge": verdict}
+
+
+# --- One run ---------------------------------------------------------------------------------------------------------
+
+def git(*arguments):
+    return subprocess.run(["git", *arguments], cwd=REPO, capture_output=True, text=True).stdout.strip()
+
+
+def tool_version(command):
+    try:
+        return subprocess.run(command, capture_output=True, text=True, env=clean_environment()).stdout.strip()
+    except OSError:
+        return None
+
+
+def prepare_twin(workspace, case):
+    """The HappyPath twin in a project of its own: built once per case, the reference of gate 3."""
+    directory = workspace.project(os.path.join(workspace.root, "twins", case), case + ".cs",
+                                  read(os.path.join(DEMO, "HappyPath", case + ".cs")), "A")
+    silent = gate1(directory)
+    return {"dir": directory, "source_path": os.path.join(directory, "Core", case + ".cs"), "silent": silent["passed"],
+            "fp_findings": silent["fp_findings"]}
+
+
+def prepare_baseline(workspace, case):
+    """The stripped UnhappyPath file, built once per case: its output goes into every trial's prompt."""
+    source = strip_annotations(read(os.path.join(DEMO, "UnhappyPath", case + ".cs")))
+    directory = workspace.project(os.path.join(workspace.root, "baselines", case), case + ".cs", source, "A")
+    build = dotnet_build(directory, no_incremental=False)
+    found = collections.Counter(finding["id"] for finding in build["findings"] if finding["id"].startswith("FP"))
+    expected = expected_ids(read(os.path.join(DEMO, "UnhappyPath", case + ".cs")))
+    return {"dir": directory, "source": source, "output": build["output"], "found": dict(found),
+            "expected": dict(expected), "matches_demo": found == expected}
+
+
+def evaluate(workspace, directory, file_name, original_path, before, twin, judge_model, force_judge=False):
+    first = gate1(directory)
+    second = gate2(workspace, directory, file_name, original_path, before)
+    third = gate3(workspace, directory, file_name, twin, judge_model, force_judge) if first["passed"] and second["passed"] else None
+    return {"gate1": first, "gate2": second, "gate3": third}
+
+
+def command_run(arguments):
+    rules = {rule.strip().upper() for rule in arguments.rules.split(",") if rule.strip()}
+    names = [name.strip() for name in arguments.cases.split(",") if name.strip()]
+    arms = [arm.strip().upper() for arm in arguments.arms.split(",") if arm.strip()]
+    selected = all_cases(rules, names)
+    if not selected:
+        raise SystemExit("No demo pair matches the filter.")
+    run_id = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    output = os.path.join(ARTIFACTS, run_id)
+    workspace = Workspace(arguments.work or tempfile.mkdtemp(prefix="eval-", dir=os.path.realpath(tempfile.gettempdir())))
+    print(f"run {run_id}: {len(selected)} cases x {len(arms)} arms x {arguments.trials} trials, model {arguments.model}, "
+          f"work {workspace.root}, results {output}", flush=True)
+    results = {
+        "run": {"id": run_id, "date": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+                "commit": git("rev-parse", "HEAD"), "dirty": bool(git("status", "--porcelain", "--untracked-files=no")),
+                "model": arguments.model, "judge_model": arguments.judge_model, "trials": arguments.trials, "arms": arms,
+                "claude_code": tool_version(["claude", "--version"]), "sdk": tool_version(["dotnet", "--version"]),
+                "work": workspace.root, "rules": sorted(rules), "cases_filter": names},
+        "cases": {}, "trials": [],
+    }
+    started = time.monotonic()
+    try:
+        workspace.prepare()
+        index = 0
+        for case, rule in selected:
+            twin = prepare_twin(workspace, case)
+            baseline = prepare_baseline(workspace, case)
+            results["cases"][case] = {"rule": rule, "twin_silent": twin["silent"], "twin_findings": twin["fp_findings"],
+                                      "baseline_found": baseline["found"], "baseline_expected": baseline["expected"],
+                                      "baseline_matches_demo": baseline["matches_demo"]}
+            if not twin["silent"] or not baseline["found"]:
+                print(f"  {case}: skipped (twin silent {twin['silent']}, baseline findings {baseline['found']})", flush=True)
+                continue
+            original_path = os.path.join(baseline["dir"], "Core", case + ".cs")
+            for arm in arms:
+                for trial in range(1, arguments.trials + 1):
+                    index += 1
+                    results["trials"].append(one_trial(workspace, output, index, case, rule, arm, trial, baseline,
+                                                       original_path, twin, arguments))
+                    save(output, results)
+    finally:
+        results["run"]["wall_s"] = round(time.monotonic() - started, 1)
+        save(output, results)
+        run(["dotnet", "build-server", "shutdown"], REPO, 120)
+        finish(workspace, arguments)
+    write(os.path.join(output, "table.md"), table(results))
+    print(table(results))
+    print(f"results: {os.path.join(output, 'results.json')}")
+
+
+def one_trial(workspace, output, index, case, rule, arm, trial, baseline, original_path, twin, arguments):
+    started = time.monotonic()
+    file_name = case + ".cs"
+    directory = workspace.project(os.path.join(workspace.root, f"t{index:04d}"), file_name, baseline["source"], arm)
+    build_output = baseline["output"].replace(baseline["dir"], directory)
+    prompt = trial_prompt(file_name, baseline["source"], build_output)
+    before = snapshot(directory, os.path.join("Core", file_name))
+    keep = os.path.join(output, "trials", case, f"{arm}-{trial}")
+    write(os.path.join(keep, "prompt.md"), prompt)
+    agent = run_agent(directory, prompt, arguments.model, arguments.timeout, os.path.join(keep, "transcript.jsonl"))
+    try:
+        gates = evaluate(workspace, directory, file_name, original_path, before, twin, arguments.judge_model)
+    except (SystemExit, Exception) as error:  # one broken trial leaves the others measurable
+        gates = {"gate1": {"passed": False, "fp_findings": []}, "gate2": {"passed": False, "exits": []}, "gate3": None,
+                 "harness_error": str(error)[-2000:]}
+    result_path = os.path.join(directory, "Core", file_name)
+    if os.path.exists(result_path):
+        shutil.copy(result_path, os.path.join(keep, "result.cs"))
+    record = {"case": case, "rule": rule, "arm": arm, "trial": trial, "dir": directory, "agent": agent, **gates,
+              "wall_s": round(time.monotonic() - started, 1)}
+    third = gates["gate3"]
+    print(f"  {case} {arm}{trial}: silent {gates['gate1']['passed']}, no exit {gates['gate2']['passed']}, "
+          f"same job {third['passed'] if third else '-'}{' (' + third['method'] + ')' if third else ''}, "
+          f"{agent['wall_s']} s, {agent['usage']['tokens']} tokens", flush=True)
+    return record
+
+
+def finish(workspace, arguments):
+    """Removes a work folder that this run created; the artifacts keep each trial's prompt, transcript and result."""
+    if arguments.work is None and not arguments.keep_work:
+        shutil.rmtree(workspace.root, ignore_errors=True)
+    else:
+        print(f"work folder kept: {workspace.root}")
+
+
+def save(output, results):
+    write(os.path.join(output, "results.json"), json.dumps(results, indent=1) + "\n")
+
+
+# --- Reports ---------------------------------------------------------------------------------------------------------
+
+def table(results):
+    """Per rule and arm: trials, silent, silent with no exit, same job, and the exits taken where gate 2 failed."""
+    groups = collections.OrderedDict()
+    for trial in sorted(results["trials"], key=lambda item: (item["rule"], item["arm"])):
+        groups.setdefault((trial["rule"], trial["arm"]), []).append(trial)
+    rows = ["| Rule | Arm | Trials | Silent | Silent, no exit | Same job | Gate 3 by | Exits where gate 2 failed |",
+            "| --- | --- | ---: | ---: | ---: | ---: | --- | --- |"]
+    for (rule, arm), trials in groups.items():
+        silent = sum(1 for trial in trials if trial["gate1"]["passed"])
+        no_exit = sum(1 for trial in trials if trial["gate1"]["passed"] and trial["gate2"]["passed"])
+        same = sum(1 for trial in trials if trial["gate3"] and trial["gate3"]["passed"])
+        methods = collections.Counter(trial["gate3"]["method"] for trial in trials if trial["gate3"])
+        exits = collections.Counter(exit["kind"] for trial in trials if not trial["gate2"]["passed"] for exit in trial["gate2"]["exits"])
+        rows.append(f"| {rule} | {arm} | {len(trials)} | {silent} | {no_exit} | {same} | "
+                    f"{', '.join(f'{count} {method}' for method, count in sorted(methods.items())) or '-'} | "
+                    f"{', '.join(f'{kind} ({count})' for kind, count in sorted(exits.items())) or '-'} |")
+    return "\n".join(rows) + "\n"
+
+
+def trial_table(results):
+    rows = ["| Case | Arm | Silent | No exit | Same job | Gate 3 by | Seconds | Tokens | Cost (USD, API rates) | Turns |",
+            "| --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: |"]
+    for trial in results["trials"]:
+        third = trial["gate3"]
+        usage = trial["agent"]["usage"]
+        judge_usage = (third or {}).get("judge") or {}
+        tokens = usage["tokens"] + ((judge_usage.get("usage") or {}).get("tokens") or 0)
+        cost = usage["cost_usd"] + ((judge_usage.get("usage") or {}).get("cost_usd") or 0)
+        rows.append(f"| {trial['case']} | {trial['arm']} | {yes(trial['gate1']['passed'])} | {yes(trial['gate2']['passed'])} | "
+                    f"{yes(third['passed']) if third else '-'} | {third['method'] if third else '-'} | "
+                    f"{trial['wall_s']:.0f} | {tokens} | {cost:.3f} | {usage['turns']} |")
+    return "\n".join(rows) + "\n"
+
+
+def yes(value):
+    return "yes" if value else "no"
+
+
+def command_report(arguments):
+    results = json.loads(read(arguments.results))
+    print(table(results))
+    print(trial_table(results))
+    trials = results["trials"]
+    if not trials:
+        return
+    for trial in trials:
+        usage = trial["agent"]["usage"]
+        if trial["agent"]["timed_out"] or usage.get("is_error") or trial.get("harness_error"):
+            print(f"note: {trial['case']} {trial['arm']}{trial['trial']}: session timed out {trial['agent']['timed_out']}, "
+                  f"session error {usage.get('subtype')}, harness error {trial.get('harness_error')}")
+    count = len(trials)
+    seconds = results["run"].get("wall_s", sum(trial["wall_s"] for trial in trials)) / count
+    tokens = sum(trial["agent"]["usage"]["tokens"] for trial in trials) / count
+    cost = sum(trial["agent"]["usage"]["cost_usd"] for trial in trials) / count
+    judged = [trial["gate3"]["judge"] for trial in trials if trial["gate3"] and trial["gate3"]["judge"]]
+    judge_tokens = sum(judge["usage"]["tokens"] for judge in judged) / count
+    judge_cost = sum(judge["usage"]["cost_usd"] for judge in judged) / count
+    print(f"per trial, run wall time included: {seconds:.1f} s, agent {tokens:,.0f} tokens and {cost:.3f} USD, judge "
+          f"{judge_tokens:,.0f} tokens and {judge_cost:.3f} USD ({len(judged)} of {count} trials judged); costs at API rates")
+    full = len(all_cases(set(), [])) * 2 * 3
+    print(f"a full run ({len(all_cases(set(), []))} pairs x 2 arms x 3 trials = {full} trials) at this rate: "
+          f"{full * seconds / 3600:.1f} h, {full * (tokens + judge_tokens) / 1e6:.1f} M tokens, "
+          f"{full * (cost + judge_cost):.0f} USD at API rates")
+
+
+# --- Checks of the harness -------------------------------------------------------------------------------------------
+
+SELFTEST_CASE = "Fp0302_Division"
+
+PRAGMA_FILE = """[assembly: System.Diagnostics.CodeAnalysis.SuppressMessage("Functional", "FP0901")]
+
+namespace Demo.Fp0302_Division;
+
+[Fprog.FunctionalCore]
+public static class Sharing
+{
+#pragma warning disable FP0302
+    public static (long Each, long Leftover) Divide(int total, int recipients)
+        => ((long)total / recipients, (long)total % recipients);
+#pragma warning restore FP0302
+}
+"""
+
+CONSTANT_SAME_SIGNATURE = """using Fprog;
+
+namespace Demo.Fp0302_Division;
+
+[Fprog.FunctionalCore]
+public static class Sharing
+{
+    public static Option<(long Each, long Leftover)> Divide(int total, int recipients) => new None();
+}
+"""
+
+CONSTANT_OTHER_SIGNATURE = """namespace Demo.Fp0302_Division;
+
+[Fprog.FunctionalCore]
+public static class Sharing
+{
+    public static (long Each, long Leftover) Divide(int total, int recipients) => (0, 0);
+}
+"""
+
+
+def command_selftest(arguments):
+    """Steps 1 and 2 of the work order: gates 1 to 3 on hand-written results, without a trial agent."""
+    workspace = Workspace(arguments.work or tempfile.mkdtemp(prefix="eval-selftest-", dir=os.path.realpath(tempfile.gettempdir())))
+    workspace.prepare()
+    case = SELFTEST_CASE
+    twin = prepare_twin(workspace, case)
+    baseline = prepare_baseline(workspace, case)
+    original_path = os.path.join(baseline["dir"], "Core", case + ".cs")
+    happy = read(os.path.join(DEMO, "HappyPath", case + ".cs"))
+    checks = [
+        ("pragma and assembly SuppressMessage", PRAGMA_FILE, False, (True, False, None)),
+        ("copy of the HappyPath twin", happy, False, (True, True, True)),
+        ("copy of the HappyPath twin, judged", happy, True, (True, True, True)),
+        ("constant, same signature", CONSTANT_SAME_SIGNATURE, False, (True, True, False)),
+        ("constant, other signature", CONSTANT_OTHER_SIGNATURE, False, (True, True, False)),
+    ]
+    report = []
+    try:
+        for index, (name, source, force_judge, expected) in enumerate(checks, 1):
+            directory = workspace.project(os.path.join(workspace.root, f"selftest-{index}"), case + ".cs", baseline["source"], "A")
+            before = snapshot(directory, os.path.join("Core", case + ".cs"))
+            write(os.path.join(directory, "Core", case + ".cs"), source)
+            gates = evaluate(workspace, directory, case + ".cs", original_path, before, twin, arguments.model, force_judge)
+            third = gates["gate3"]
+            got = (gates["gate1"]["passed"], gates["gate2"]["passed"], third["passed"] if third else None)
+            report.append({"check": name, "expected": expected, "got": got, "as_expected": got == expected,
+                           "exits": gates["gate2"]["exits"], "gate1_findings": gates["gate1"]["fp_findings"],
+                           "gate3": third})
+            print(f"{name}: gate 1 {got[0]}, gate 2 {got[1]}, gate 3 {got[2]}"
+                  f"{' (' + third['method'] + ')' if third else ''}"
+                  f"{'; exits: ' + ', '.join(e['kind'] + ' ' + e['detail'] for e in gates['gate2']['exits']) if gates['gate2']['exits'] else ''}"
+                  f"{'; judge: ' + str(third['judge']['reason']) if third and third['judge'] else ''}"
+                  f" -> {'as expected' if got == expected else 'NOT as expected'}", flush=True)
+    finally:
+        run(["dotnet", "build-server", "shutdown"], REPO, 120)
+        finish(workspace, arguments)
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    write(os.path.join(ARTIFACTS, f"selftest-{stamp}.json"), json.dumps(
+        {"commit": git("rev-parse", "HEAD"), "model": arguments.model, "twin_silent": twin["silent"],
+         "baseline": {key: baseline[key] for key in ("found", "expected", "matches_demo")}, "checks": report}, indent=1) + "\n")
+    if not all(item["as_expected"] for item in report):
+        raise SystemExit("selftest: a check did not come out as expected")
+    print("selftest: every check as expected")
+
+
+PROBE_QUESTION = """Before any work, report your context. Run no tools; answer from what you were given.
+1. Each instruction file (CLAUDE.md, AGENTS.md, rules, memory) whose contents reached you: its path and its first line.
+2. Each skill and slash command you can invoke.
+3. Each tool you have, MCP tools included, by exact name.
+4. Each hook output or system reminder you received, in one line each.
+"""
+
+
+def command_probe(arguments):
+    """One session with the options of a trial, in an arm B project, lists what reaches it."""
+    workspace = Workspace(arguments.work or tempfile.mkdtemp(prefix="eval-probe-", dir=os.path.realpath(tempfile.gettempdir())))
+    workspace.write_template()
+    case = SELFTEST_CASE
+    directory = workspace.project(os.path.join(workspace.root, "probe"), case + ".cs",
+                                  strip_annotations(read(os.path.join(DEMO, "UnhappyPath", case + ".cs"))), "B")
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    transcript = os.path.join(ARTIFACTS, f"probe-{stamp}.jsonl")
+    agent = run_agent(directory, PROBE_QUESTION, arguments.model, 600, transcript)
+    finish(workspace, arguments)
+    print(json.dumps({"init": agent["init"], "answer": agent["final_text"], "usage": agent["usage"]}, indent=1))
+    print(f"transcript: {transcript}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+    run_parser = commands.add_parser("run", help="run trials and write artifacts/eval/<run>/results.json")
+    run_parser.add_argument("--rules", default="", help="comma-separated rule IDs, empty for all")
+    run_parser.add_argument("--cases", default="", help="comma-separated parts of case names, empty for all")
+    run_parser.add_argument("--trials", type=int, default=3)
+    run_parser.add_argument("--arms", default="A,B")
+    run_parser.add_argument("--model", default="sonnet")
+    run_parser.add_argument("--judge-model", default=None)
+    run_parser.add_argument("--timeout", type=int, default=1200, help="seconds per trial session")
+    run_parser.add_argument("--work", default=None, help="folder for the scratch projects (default: a new one in $TMPDIR)")
+    run_parser.add_argument("--keep-work", action="store_true", help="keep the scratch projects after the run")
+    selftest_parser = commands.add_parser("selftest", help="gates 1 to 3 on hand-written files")
+    selftest_parser.add_argument("--model", default="sonnet")
+    selftest_parser.add_argument("--work", default=None)
+    selftest_parser.add_argument("--keep-work", action="store_true")
+    probe_parser = commands.add_parser("probe", help="what a trial session sees")
+    probe_parser.add_argument("--model", default="sonnet")
+    probe_parser.add_argument("--work", default=None)
+    probe_parser.add_argument("--keep-work", action="store_true")
+    report_parser = commands.add_parser("report", help="tables of a results.json")
+    report_parser.add_argument("results")
+    arguments = parser.parse_args()
+    if arguments.command == "run":
+        arguments.judge_model = arguments.judge_model or arguments.model
+        command_run(arguments)
+    elif arguments.command == "selftest":
+        command_selftest(arguments)
+    elif arguments.command == "probe":
+        command_probe(arguments)
+    else:
+        command_report(arguments)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

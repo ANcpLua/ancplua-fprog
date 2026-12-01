@@ -9,7 +9,7 @@ public static class Fees
         {
             case Card: return 0.3m;
             case Cash: return 0m;
-            case Voucher: return 0.1m;
+            case Voucher: return 0m;
         }
 
         return 0m;

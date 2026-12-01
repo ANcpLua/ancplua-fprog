@@ -62,3 +62,16 @@ playground: ## Pack and run the analyzer package's production consumer tests loc
 
 release: ## Test a committed NuGet-Release on local main and push only if it passes
 	python3 -B scripts/release.py local --push
+
+# make eval spends tokens and its result varies between runs, so make check leaves it out (docs/EVAL.md).
+RULES ?=
+CASES ?=
+TRIALS ?= 3
+ARMS ?= A,B
+MODEL ?= sonnet
+JUDGE_MODEL ?= $(MODEL)
+
+.PHONY: eval
+eval: ## Measure the messages: headless agents fix each demo case from its findings (spends tokens)
+	python3 -B scripts/eval.py run --rules '$(RULES)' --cases '$(CASES)' --trials '$(TRIALS)' --arms '$(ARMS)' \
+	  --model '$(MODEL)' --judge-model '$(JUDGE_MODEL)'
