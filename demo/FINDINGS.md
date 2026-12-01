@@ -7,7 +7,7 @@ The entries below come from a review of commit `eb338ac` on 2026-11-28. Each cas
 was compiled inside a type marked `[Fprog.FunctionalCore]`, got no finding, and was then run where the entry says
 "ran". The run-time results are from SDK 11.0.100 on linux-x64.
 
-Four more cases from the same review are boundaries and stand in "Boundaries" in [AGENTS.md](../AGENTS.md):
+Four more cases from the same review are boundaries and stand in "Boundaries" in [CLAUDE.md](../CLAUDE.md):
 B1 `Math.Abs(int.MinValue)`, B10 `checked(a + b)` and B11 `decimal` multiplication fail only at the numeric limit
 (`limit` rows of the member table, or built-in operators); D2 returns a sentinel value.
 

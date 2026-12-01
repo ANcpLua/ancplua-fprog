@@ -18,7 +18,7 @@ namespace ancplua_fprog.Rules;
 ///     <c>[SuppressMessage]</c> or <c>[UnconditionalSuppressMessage]</c> whose check id is an FP rule, inside a core
 ///     type or at assembly or module level where it reaches one. The descriptor is an error tagged
 ///     <see cref="WellKnownDiagnosticTags.NotConfigurable" />, so <c>#pragma</c>, <c>NoWarn</c> and
-///     <c>.editorconfig</c> leave the finding in place (AGENTS.md, rule catalog).
+///     <c>.editorconfig</c> leave the finding in place (CLAUDE.md, rule catalog).
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class Fp0901SourceSuppressionAnalyzer : DiagnosticAnalyzer

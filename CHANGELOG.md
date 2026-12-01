@@ -1,7 +1,7 @@
 # Changelog
 
 What each release changes for a project that references the package. The exact definition of every rule is the
-rule catalog in [AGENTS.md](AGENTS.md).
+rule catalog in [CLAUDE.md](CLAUDE.md).
 
 ## 0.9.0
 
@@ -25,7 +25,7 @@ rule catalog in [AGENTS.md](AGENTS.md).
   arm or label per union case instead of a catch-all", FP0601 "Work through the static type instead of testing the
   runtime type" and FP0701 "Capture a variable that is assigned once, or pass the value in". A `[SuppressMessage]`
   whose check id carries an old title still matches, since the compiler reads the id up to the `:`.
-* FP0302 and FP0102 report from the member table (AGENTS.md, "The member table"): 3,732 reviewed rows for the
+* FP0302 and FP0102 report from the member table (CLAUDE.md, "The member table"): 3,732 reviewed rows for the
   3,615 framework members that document an exception, have a `Try` sibling, were on the former hand lists or were
   added by hand. A member's row is `total`, `partial`, `limit`, `hidden(kind)` or `effect`. FP0302 reports a
   `partial` member unless the call's constants and the conditions on the way to it meet the row's precondition, and
@@ -42,7 +42,7 @@ rule catalog in [AGENTS.md](AGENTS.md).
   `Math.Clamp(x, 0.0, 1.0)`, `Math.Round(amount, 2)`, `Enumerable.Range(0, values.Length)`,
   `text.Length >= 3 ? text.Substring(0, 3) : text`, `parts != 0 ? Math.DivRem(total, parts) : …`,
   `new List<int>(16)`, `text.Split(',', 2, StringSplitOptions.TrimEntries)`.
-* A precondition also states facts that the analyzer decides at the call (AGENTS.md, "The member table"): whether a
+* A precondition also states facts that the analyzer decides at the call (CLAUDE.md, "The member table"): whether a
   type argument is comparable or holds null, whether a comparer orders by itself, whether a constant format or composite
   format works on a sample of its type, whether a provider is the invariant culture, and whether the keys a
   dictionary receives are distinct constants. A constructor or parser of a reviewed list (`DateTime`,
@@ -59,7 +59,7 @@ rule catalog in [AGENTS.md](AGENTS.md).
   1).Add("b", 2)` and `ToDictionary`, `ToImmutableDictionary` or `CreateRange` over pairs written in place with
   distinct constant keys. They report over a type without `IComparable`, an empty source of a value type, a format
   from a variable or one the type rejects, a constant that fails (`new DateTime(2026, 2, 30)`), a repeated key, and
-  a key, comparer or source the analyzer cannot read (AGENTS.md, "Boundaries").
+  a key, comparer or source the analyzer cannot read (CLAUDE.md, "Boundaries").
 * Two more facts read the call. `replacing` holds when the encoding is `Encoding.UTF8`, `Unicode`,
   `BigEndianUnicode`, `UTF32`, `ASCII` or `Latin1` as written there: these instances are read-only and replace invalid
   bytes and unpaired surrogates, so `Encoding.UTF8.GetString(bytes)`, `Encoding.ASCII.GetBytes(text)`, `GetChars`,
@@ -73,14 +73,14 @@ rule catalog in [AGENTS.md](AGENTS.md).
   search, whose empty or ignorable needle matches at the end. So `path.Substring(path.LastIndexOf('/') + 1)`,
   `var dot = path.LastIndexOf('.'); dot >= 0 ? path.Substring(dot) : ""`, `text.IndexOf(':') >= 0 ? text[0] : ' '`
   and `text[i]` in `for (var i = text.LastIndexOf('/'); i >= 0; i--)` stay silent, and
-  `path.Substring(path.LastIndexOf('/'))` reports, since a path without `/` gives -1 (AGENTS.md, "The member table"
+  `path.Substring(path.LastIndexOf('/'))` reports, since a path without `/` gives -1 (CLAUDE.md, "The member table"
   and "FP0302: partial members").
 * A third fact reads the receiver: `empty` holds when it is the static `Empty` of an immutable or frozen collection,
   written at the call. `WithComparers` of `ImmutableDictionary` and `ImmutableSortedDictionary` throws for keys that
   collide under the new comparer, and `Empty` holds none. So
   `ImmutableSortedDictionary<string, int>.Empty.WithComparers(StringComparer.Ordinal)`, the form FP0106 leads to,
   stays silent, while `WithComparers` on a dictionary from a parameter, a field, a local or `Empty.Add(…)` keeps
-  reporting (AGENTS.md, "The member table").
+  reporting (CLAUDE.md, "The member table").
 * Newly reported by FP0102: members that read the local time zone, the platform or process-wide state without naming
   it: `new DateTimeOffset(dateTime)`, the implicit conversion from `DateTime` to `DateTimeOffset`,
   `DateTime.IsDaylightSavingTime()`, `TimeZoneInfo.ConvertTime(dateTime, zone)`, `ConvertTimeToUtc`,
@@ -100,7 +100,7 @@ rule catalog in [AGENTS.md](AGENTS.md).
   `Any`, `All`, `Count`, `Contains`, `Min`, `Max`, an integral or `decimal` `Sum`, `Order(StringComparer.Ordinal)`,
   a dictionary's `OrderBy(pair => pair.Key, StringComparer.Ordinal)`,
   conversion to another hash-ordered collection or to a sorted one with a comparer, and `Select`, `Where`,
-  `SelectMany`, `OfType`, `Cast` and `Distinct` chains that end in one of these stay silent (AGENTS.md, "Hash order").
+  `SelectMany`, `OfType`, `Cast` and `Distinct` chains that end in one of these stay silent (CLAUDE.md, "Hash order").
   A helper that takes `IReadOnlySet<T>` to test membership reports at its call; type the parameter as the
   collection.
 * Newly reported by FP0106: creating a sorted collection of strings that sorts by the current culture, because its
@@ -131,7 +131,7 @@ rule catalog in [AGENTS.md](AGENTS.md).
 * `make member-table`, the first step of `make check` and of CI, regenerates the candidates from the pinned SDK and
   fails, naming the member, when a candidate has no row or a row has no candidate.
 * FP0302 accepts a guard when it keeps every failing value away from the use, and reports the use otherwise
-  (AGENTS.md, "FP0302: partial members"). The condition on the way to a division, an element read or
+  (CLAUDE.md, "FP0302: partial members"). The condition on the way to a division, an element read or
   `Nullable<T>.Value` has to rule out a zero divisor, an index outside the collection or a null value, read in
   three-valued logic over the understood fragment, and the subjects have to keep their value from the test to the
   use. The unsigned bounds idiom
@@ -216,13 +216,13 @@ rule catalog in [AGENTS.md](AGENTS.md).
   - a derived constructor that adds to a list its base type created (`Values.Add(first)`), a constructor of a
     class deriving from `List<T>` that adds to itself, and `keys.ToList().ForEach(key => _keys.Add(key))` in a
     constructor. Hand the values to the base constructor, or use a `foreach` loop.
-* New rule FP0405 (AGENTS.md, rule catalog) reports a flag tuple, a tuple type with a `bool` element and an element
+* New rule FP0405 (CLAUDE.md, rule catalog) reports a flag tuple, a tuple type with a `bool` element and an element
   of another type, in the result type of a core method, local function, lambda, property, positional record
   property, indexer, operator, conversion or delegate. It also finds the tuple inside a type argument
   (`IEnumerable<(bool, int)>`), an array, a nullable or a `ref` result, and behind `ValueTuple<…>` or an alias. A
   caller can read `Name` of `(bool Found, string Name)` without reading `Found`. A tuple of `bool` elements alone
   passes, as do flag tuples in fields, parameters and locals.
-* New rule FP0901 (AGENTS.md, rule catalog) reports a switch in the source that turns a rule off for core code: a
+* New rule FP0901 (CLAUDE.md, rule catalog) reports a switch in the source that turns a rule off for core code: a
   `#pragma warning disable` that names an `FP` rule, or no rule, over lines of a core type, and a `[SuppressMessage]`
   or `[UnconditionalSuppressMessage]` with an `FP` check id on a core type, inside one, or at assembly or module level
   where the compiler applies it to core code. It has severity `Error` and the tag `NotConfigurable`: under

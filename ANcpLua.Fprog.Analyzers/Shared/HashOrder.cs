@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.Operations;
 namespace ancplua_fprog.Shared;
 
 /// <summary>
-///     The enumeration order of hash-ordered collections (AGENTS.md, "FP0102: hidden inputs"). It follows the hash codes
+///     The enumeration order of hash-ordered collections (CLAUDE.md, "FP0102: hidden inputs"). It follows the hash codes
 ///     of the keys, and for most key types these change from process to process.
 /// </summary>
 internal static class HashOrder
@@ -121,7 +121,7 @@ internal static class HashOrder
 
     /// <summary>
     ///     Whether the use of <paramref name="source" /> lets its order out, that is, whether a result can differ between
-    ///     two enumeration orders (AGENTS.md, "FP0102: hidden inputs", order-free use).
+    ///     two enumeration orders (CLAUDE.md, "FP0102: hidden inputs", order-free use).
     /// </summary>
     public static bool LetsOrderOut(IOperation source, Compilation compilation)
     {

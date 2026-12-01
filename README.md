@@ -139,7 +139,7 @@ their messages.
 ## Use it with a coding agent
 
 A finding in the core fails the build, so an agent sees it as it sees a compiler error. Tell the agent what the core
-is. A block for the `AGENTS.md` of your repository:
+is. A block for your repository's `CLAUDE.md` (other agents read the same text from `AGENTS.md`):
 
 ```markdown
 ## Functional core
@@ -213,7 +213,7 @@ For a type parameter, the most derived class constraint determines those cases.
 | FP0901 | `Functional` | Error | a switch that turns a rule off for core code: a `#pragma warning disable` that names an `FP` rule, or no rule, over lines of a core type; a `[SuppressMessage]` or `[UnconditionalSuppressMessage]` with an `FP` check id on a core type or inside one, or at assembly or module level where it applies to core code. An attribute's finding has no location, since the attribute would suppress one inside its symbol; the message names its file and line | change the code as the finding says; a rule is switched off in `.editorconfig`, where the owner sees it |
 
 The exact definition of each rule, including the span it reports, is the rule catalog in
-[AGENTS.md](https://github.com/ANcpLua/ancplua-fprog/blob/main/AGENTS.md).
+[CLAUDE.md](https://github.com/ANcpLua/ancplua-fprog/blob/main/CLAUDE.md).
 
 ## Configure
 

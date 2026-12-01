@@ -7,7 +7,7 @@ using Microsoft.CodeAnalysis.Operations;
 namespace ancplua_fprog.Shared;
 
 /// <summary>
-///     The fact <c>distinct(…)</c> of the precondition grammar (AGENTS.md, "The member table"): the keys that a
+///     The fact <c>distinct(…)</c> of the precondition grammar (CLAUDE.md, "The member table"): the keys that a
 ///     dictionary receives are constants that its key comparer tells apart, so no key arrives twice.
 ///     <list type="bullet">
 ///         <item>

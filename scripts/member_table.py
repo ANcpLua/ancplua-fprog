@@ -1,4 +1,4 @@
-"""Check the member table against the candidates of the pinned SDK (AGENTS.md, "Purity classes").
+"""Check the member table against the candidates of the pinned SDK (CLAUDE.md, "Purity classes").
 
 The table is ANcpLua.Fprog.Analyzers/Shared/MemberTable.tsv. The build compiles it into the analyzer DLL. This
 script regenerates the candidates with member_candidates.py and fails, naming each member, when
@@ -20,7 +20,7 @@ Precondition grammar (MemberTable.cs parses the same):
     sum   := term (('+' | '-') term)*
     term  := '-'? (variable | literal)
 A variable is a parameter name of the member, `value` for a setter, or `n`: the size of the receiver of an instance
-member, or of the first argument of a static member or constructor. A fact is decided at analysis time (AGENTS.md,
+member, or of the first argument of a static member or constructor. A fact is decided at analysis time (CLAUDE.md,
 "The member table"): `comparable(T)` and `nullable(T)` name a type parameter of the member or of its type; `comparer`,
 `nonempty`, `format`, `composite`, `invariant`, `zonefree`, `zoned` and `dated` name one parameter; `distinct` names the parameter
 that holds the key or the pairs, then optionally the key selector and the key comparer; `replacing` and `empty` name one

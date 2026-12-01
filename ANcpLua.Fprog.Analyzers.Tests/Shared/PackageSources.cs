@@ -4,7 +4,7 @@ using System.IO;
 namespace ancplua_fprog.Tests.Shared;
 
 /// <summary>
-///     The source files the package compiles into a consuming project (AGENTS.md, "Package and release"), embedded
+///     The source files the package compiles into a consuming project (CLAUDE.md, "Package and release"), embedded
 ///     into the test assembly from <c>ANcpLua.Fprog.Analyzers/contentFiles</c>.
 /// </summary>
 internal static class PackageSources

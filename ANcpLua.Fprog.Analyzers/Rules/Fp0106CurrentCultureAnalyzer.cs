@@ -92,7 +92,7 @@ public sealed class Fp0106CurrentCultureAnalyzer : DiagnosticAnalyzer
     ///     A constructor of <c>SortedSet&lt;string&gt;</c>, <c>SortedDictionary&lt;string, TValue&gt;</c> or
     ///     <c>SortedList&lt;string, TValue&gt;</c>, a collection expression of a sorted type, or the <c>Empty</c> instance
     ///     of <c>ImmutableSortedSet&lt;string&gt;</c> or <c>ImmutableSortedDictionary&lt;string, TValue&gt;</c>, whose
-    ///     sort reads the current culture (AGENTS.md, "FP0106: current culture").
+    ///     sort reads the current culture (CLAUDE.md, "FP0106: current culture").
     /// </summary>
     private static void AnalyzeSortedCreation(OperationAnalysisContext context)
     {

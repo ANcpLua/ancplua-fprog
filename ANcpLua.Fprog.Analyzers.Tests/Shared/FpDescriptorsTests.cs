@@ -10,7 +10,7 @@ namespace ancplua_fprog.Tests.Shared;
 [TestClass]
 public sealed class FpDescriptorsTests
 {
-    /// <summary>The rules that run on every union in the compilation (AGENTS.md, "Scope").</summary>
+    /// <summary>The rules that run on every union in the compilation (CLAUDE.md, "Scope").</summary>
     private static readonly string[] UnionRules = ["FP0403", "FP0404", "FP0501", "FP0502", "FP0503"];
 
     [TestMethod]

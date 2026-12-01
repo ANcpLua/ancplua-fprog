@@ -13,7 +13,7 @@
 
     <!-- NuGet package: the analyzer DLL under analyzers/dotnet/cs, the Fprog attributes and the Option and Result
          types (compiled under FPROG_TYPES) as source content files, no lib/ folder and no dependencies. See
-         "Package and release" in AGENTS.md. -->
+         "Package and release" in CLAUDE.md. -->
     <PropertyGroup>
         <IsPackable>true</IsPackable>
         <PackageId>ANcpLua.Fprog.Analyzers</PackageId>
@@ -60,7 +60,7 @@
         <InternalsVisibleTo Include="ANcpLua.Fprog.Analyzers.Tests"/>
     </ItemGroup>
 
-    <!-- The member table (AGENTS.md, "Purity classes"): Shared/MemberTable.tsv is the reviewed source. The build
+    <!-- The member table (CLAUDE.md, "Purity classes"): Shared/MemberTable.tsv is the reviewed source. The build
          writes it into a UTF-8 string literal, so the DLL carries the table as data and reads no resource. -->
     <ItemGroup>
         <None Remove="Shared/MemberTable.tsv"/>

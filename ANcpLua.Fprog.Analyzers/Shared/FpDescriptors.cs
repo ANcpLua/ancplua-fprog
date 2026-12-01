@@ -2,7 +2,7 @@ using Microsoft.CodeAnalysis;
 
 namespace ancplua_fprog.Shared;
 
-/// <summary>Creates every rule's descriptor the same way (AGENTS.md, "Conventions").</summary>
+/// <summary>Creates every rule's descriptor the same way (CLAUDE.md, "Conventions").</summary>
 internal static class FpDescriptors
 {
     /// <summary>The category of the rules that run because of <c>[Fprog.FunctionalCore]</c>.</summary>

@@ -16,7 +16,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace ancplua_fprog.Tests.Shared;
 
 /// <summary>
-///     Generates conditions from the fragment that FP0302 understands (AGENTS.md, "FP0302: partial members"),
+///     Generates conditions from the fragment that FP0302 understands (CLAUDE.md, "FP0302: partial members"),
 ///     places them on the way to a positional read or a division, and compares the rule's verdict with a
 ///     brute-force search for a bad state that the condition, read in three-valued logic, does not rule out.
 ///     The subjects are <c>int</c>, <c>long</c> and <c>decimal</c> values.
@@ -81,7 +81,7 @@ public sealed class PartialUseGuardsTests(TestContext testContext)
     }
 
     /// <summary>
-    ///     The reading of <c>(uint)a &lt; (uint)b</c> in AGENTS.md agrees with the casts at the edges of the
+    ///     The reading of <c>(uint)a &lt; (uint)b</c> in CLAUDE.md agrees with the casts at the edges of the
     ///     <c>int</c> and <c>long</c> ranges: same sign and <c>a &lt; b</c>, or <c>a &gt;= 0 &gt; b</c>.
     /// </summary>
     [TestMethod]

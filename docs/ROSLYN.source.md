@@ -1,6 +1,6 @@
 # Roslyn API map
 
-The rule catalog, scope, and diagnostic spans are defined in [AGENTS.md](../AGENTS.md). The analyzers compile
+The rule catalog, scope, and diagnostic spans are defined in [CLAUDE.md](../CLAUDE.md). The analyzers compile
 against Roslyn 5.12.0, the version used by the pinned .NET 11.0.100 SDK and the test host. The tests use C# 15
 and the .NET 11 reference assemblies. FP0107 also tests the memory-safety preview by opting into `Preview`
 and `updated-memory-safety-rules` in the test host.
@@ -61,4 +61,4 @@ A read combines assignments to the whole local, its selected slot and any enclos
 | FP0901 | A semantic model action collects the active `PragmaWarningDirectiveTriviaSyntax` of a tree from `SyntaxNode.DescendantTrivia` and `GetStructure()`; `DisableOrRestoreKeyword` and `ErrorCodes` give each rule's region up to its `restore`. `SyntaxNode.FindToken` at both ends of a region gives its first and last token, and `GetDeclaredSymbol` on the type and delegate declarations that overlap them, or `GetEnclosingSymbol` in a `GlobalStatementSyntax`, decides core code. A syntax node action on `AttributeSyntax` binds the attribute with `SemanticModel.GetOperation` to an `IAttributeOperation`; its `IObjectCreationOperation` gives the `checkId` argument by `IArgumentOperation.Parameter` and `Scope` and `Target` from the initializer's property assignments. `DocumentationCommentId.GetSymbolsForDeclarationId` resolves a `~` target, and `INamespaceSymbol.ConstituentNamespaces` gives the part of a namespace that the source declares. The descriptor carries `WellKnownDiagnosticTags.NotConfigurable`, and an attribute's finding is reported at `Location.None`. |
 
 When using an API in a new rule, inspect its signature from the matching package with `dotnet tool run ref assembly`.
-The SDK observations and experimental API diagnostic are recorded in [AGENTS.md](../AGENTS.md).
+The SDK observations and experimental API diagnostic are recorded in [CLAUDE.md](../CLAUDE.md).

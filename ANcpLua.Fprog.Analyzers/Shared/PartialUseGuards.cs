@@ -9,7 +9,7 @@ namespace ancplua_fprog.Shared;
 
 /// <summary>
 ///     Decides whether the conditions on the way to a partial operation keep every failing value of its subjects
-///     away from it (AGENTS.md, "FP0302: partial members"). A use is guarded when its subjects are stable and no
+///     away from it (CLAUDE.md, "FP0302: partial members"). A use is guarded when its subjects are stable and no
 ///     bad state that agrees with the known facts satisfies the path condition, read in three-valued logic.
 ///     This file holds the subjects, the bad states and the known facts. The other parts: the path condition
 ///     (<c>PathCondition</c>), the reading of conditions (<c>Conditions</c>), stability (<c>Stability</c>), the index

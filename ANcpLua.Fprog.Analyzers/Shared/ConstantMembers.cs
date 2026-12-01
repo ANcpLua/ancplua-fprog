@@ -8,7 +8,7 @@ using Microsoft.CodeAnalysis.Operations;
 namespace ancplua_fprog.Shared;
 
 /// <summary>
-///     The constructors and parsers that the analyzer runs at analysis time (AGENTS.md, "The member table"). When every
+///     The constructors and parsers that the analyzer runs at analysis time (CLAUDE.md, "The member table"). When every
 ///     argument of a use is a compile-time constant, or the invariant culture or <c>TimeSpan.Zero</c>, the analyzer calls
 ///     the member on those values. A use that succeeds is a constant, like a constant operator: no rule reports it. Each
 ///     entry is a direct call; the analyzer uses no reflection. Each member is pure: it reads no clock, no time zone, no

@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.Operations;
 namespace ancplua_fprog.Shared;
 
 /// <summary>
-///     The facts of the precondition grammar (AGENTS.md, "The member table"). A fact is decided at analysis time from
+///     The facts of the precondition grammar (CLAUDE.md, "The member table"). A fact is decided at analysis time from
 ///     the use: its type arguments, the nullable state of an argument, or the value of a constant argument. A fact that
 ///     the use does not prove is unknown to the guard, so it never excuses a use.
 /// </summary>
@@ -17,7 +17,7 @@ internal static class MemberFacts
             "zonefree", "zoned", "dated", "replacing", "empty");
 
     // The static encodings whose fallbacks replace invalid input. Each instance is read-only, so its fallbacks stay
-    // replacement fallbacks (measured 2026-12-01 with SDK 11.0.100, AGENTS.md "The member table").
+    // replacement fallbacks (measured 2026-12-01 with SDK 11.0.100, CLAUDE.md "The member table").
     private static readonly ImmutableHashSet<string> ReplacingEncodings =
         ImmutableHashSet.Create(StringComparer.Ordinal, "UTF8", "Unicode", "BigEndianUnicode", "UTF32", "ASCII", "Latin1");
 

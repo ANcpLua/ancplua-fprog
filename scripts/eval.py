@@ -111,12 +111,12 @@ def expected_ids(source):
 
 
 def agent_block():
-    """The README's block for a consumer's AGENTS.md (section "Use it with a coding agent")."""
+    """The README's block for a consumer's CLAUDE.md (section "Use it with a coding agent"); arm B writes it as AGENTS.md (docs/EVAL.md)."""
     with open(os.path.join(REPO, "README.md"), encoding="utf-8") as readme:
         text = readme.read()
-    match = re.search(r"A block for the `AGENTS\.md` of your repository:\s*```markdown\n(?P<block>.*?)\n```", text, re.S)
+    match = re.search(r"A block for your repository's `CLAUDE\.md`[^\n]*:\s*```markdown\n(?P<block>.*?)\n```", text, re.S)
     if not match:
-        raise SystemExit("README.md has no ```markdown block after \"A block for the `AGENTS.md` of your repository:\".")
+        raise SystemExit("README.md has no ```markdown block after \"A block for your repository's `CLAUDE.md` …:\".")
     return match.group("block") + "\n"
 
 

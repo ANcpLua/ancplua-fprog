@@ -669,7 +669,7 @@ public sealed class Fp0901Tests(TestContext testContext)
     [TestMethod]
     public Task FP0901_AssemblySuppressionOfItselfSilencesTheRule_NoReport()
     {
-        // The open exit (AGENTS.md, "Boundaries"): a suppression of FP0901 for the whole compilation also removes the
+        // The open exit (CLAUDE.md, "Boundaries"): a suppression of FP0901 for the whole compilation also removes the
         // findings without a location, its own among them. The README gives the CI check for it.
         return VerifyAsync("""
                            using System.Diagnostics.CodeAnalysis;

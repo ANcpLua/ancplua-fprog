@@ -13,7 +13,7 @@ internal static partial class PartialUseGuards
     {
         /// <summary>
         ///     True when nothing the member does changes the value of <paramref name="path" /> between the test and the
-        ///     use (AGENTS.md, "FP0302: partial members", stable). Code the member calls is held to its own rules.
+        ///     use (CLAUDE.md, "FP0302: partial members", stable). Code the member calls is held to its own rules.
         /// </summary>
         private bool Stable(Path path, IOperation test)
         {

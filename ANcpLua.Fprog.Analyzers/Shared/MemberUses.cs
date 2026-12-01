@@ -56,7 +56,7 @@ internal sealed class MemberUse(
 }
 
 /// <summary>
-///     Finds the member table rows that an operation uses (AGENTS.md, "Purity classes"): calls, method groups,
+///     Finds the member table rows that an operation uses (CLAUDE.md, "Purity classes"): calls, method groups,
 ///     constructors, properties and indexers by accessor, fields, and user-defined operators and conversions.
 /// </summary>
 internal static class MemberUses
