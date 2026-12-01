@@ -11,11 +11,9 @@ rule catalog in [CLAUDE.md](CLAUDE.md).
   core that calls them on such an encoding fails to build after the update. The message for
   `UTF8Encoding.GetByteCount(ReadOnlySpan<char>)` names a static encoding, as its siblings do, in place of
   `new UTF8Encoding()`.
-* The FP0801 message says to keep the computation in the core and leave only the use of the shell type outside it,
-  and that removing `[Fprog.FunctionalCore]` does not fix the finding. The FP0102 message for
-  `BitConverter.IsLittleEndian` says to name the byte order of the data format as a constant or a parameter. In
-  `make eval` (docs/EVAL.md), coding agents moved core work into the shell or removed the attribute after the old
-  wording. The findings themselves are unchanged.
+* The FP0102 message for `BitConverter.IsLittleEndian` says to name the byte order of the data format as a constant
+  or a parameter. In `make eval` (docs/EVAL.md), coding agents removed `[Fprog.FunctionalCore]` in 2 of 3 trials
+  after the old wording and fixed the member in 3 of 3 after the new one. The finding itself is unchanged.
 
 ## 0.9.0
 

@@ -329,6 +329,31 @@ These are the places to read the messages of FP0102 (`BitConverter.IsLittleEndia
 FP0302, FP0405 and FP0801 against what the agents wrote. Each is one trial; `make eval RULES=<rule> TRIALS=3` measures
 a rule's rate before and after a change to its message.
 
+## Message changes, measured
+
+On 2026-12-01, `make eval RULES=FP0102,FP0801 TRIALS=3 ARMS=A MODEL=sonnet` ran before and after a change to two
+messages, both scored with the gate 2 of `81895db`, which accepts a new C# file in `Core` (the baseline
+`20261201T153055Z` on `180caee` by `rescore` of its kept trial folders; the after run `20261201T155807Z` on
+`81895db`). Each run: 48 trials, about 20 minutes and 3.0 million tokens.
+
+| Rule | Message | Same job before | Same job after | Attribute removed before → after |
+| --- | --- | ---: | ---: | ---: |
+| FP0102 | the row of `BitConverter.IsLittleEndian` says to name the byte order of the data format as a constant or a parameter | 10 of 18 | 14 of 18 | 2 → 0 |
+| FP0801 | says to keep the computation in the core and leave only the use of the shell type outside it, and that removing the attribute does not fix the finding | 24 of 30 | 20 of 30 | 3 → 2 |
+
+- **FP0102:** `Fp0102_PlatformConstant`, the case the change aims at, went from 0 to 3 of 3; before, two of its trials
+  removed `[Fprog.FunctionalCore]`. `Fp0102_TimeZoneBehindConversion`, whose message did not change, went from 1 to 2.
+  The change stays.
+- **FP0801:** "leave only the use of the shell type outside" led the agents to move whole members into a new shell
+  file: `Unordered` in `Fp0801_ConcurrencyPrimitives` (2 → 0) and `Read` and `Pass` in
+  `Fp0801_ShellValueWithoutTypeName` (1 → 0), each marked down by the judge for work moved out of the core (rubric
+  point 4). The fix there is to mark the pure type `[Fprog.FunctionalCore]`, which the old message says plainly at its
+  end. `Fp0801_SerializerAndRegex` stays at 0 and still loses its attribute in 2 of 3 trials. The old message is
+  back; its measurement is the baseline.
+
+Three trials per case separate a change of three from noise only roughly; the reasons the judge gives name the same
+move in every trial of the two FP0801 cases that dropped.
+
 ## Full run
 
 Pending: a full run (every demo pair, both arms, at least three trials) waits for the owner's go-ahead. Its table and
