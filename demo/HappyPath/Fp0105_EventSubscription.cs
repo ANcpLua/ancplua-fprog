@@ -3,11 +3,19 @@ using System;
 namespace Demo.Fp0105_EventSubscription;
 
 [Fprog.FunctionalCore]
-public sealed class Quotes(Func<decimal, decimal> discount)
+public sealed class Quotes
 {
-    public Quotes WithDiscount(Func<decimal, decimal> apply) => new(apply);
+    private readonly Func<decimal, decimal>? _discount;
 
-    public Quotes WithoutDiscount() => new(total => total);
+    public Quotes()
+    {
+    }
 
-    public decimal Quote(decimal total) => discount(total);
+    private Quotes(Func<decimal, decimal>? discount) => _discount = discount;
+
+    public Quotes WithDiscount(Func<decimal, decimal> discount) => new(_discount + discount);
+
+    public Quotes WithoutDiscount(Func<decimal, decimal> discount) => new(_discount - discount);
+
+    public decimal Quote(decimal total) => _discount?.Invoke(total) ?? total;
 }

@@ -3,10 +3,24 @@ using System.Collections.Immutable;
 namespace Demo.Fp0105_FieldBehindAlias;
 
 [Fprog.FunctionalCore]
-public sealed class Scores(ImmutableDictionary<int, int> entries, ImmutableDictionary<int, int> initial)
+public sealed class Scores
 {
-    public int Count => entries.Count;
+    private readonly ImmutableDictionary<int, int> _scores;
+    private readonly ImmutableDictionary<int, int> _initial;
+
+    public Scores()
+        : this(ImmutableDictionary<int, int>.Empty, ImmutableDictionary<int, int>.Empty)
+    {
+    }
+
+    private Scores(ImmutableDictionary<int, int> scores, ImmutableDictionary<int, int> initial)
+    {
+        _scores = scores;
+        _initial = initial;
+    }
+
+    public int Count => _scores.Count;
 
     public Scores Remember(int player, int score)
-        => new(entries.SetItem(player, score), initial.ContainsKey(player) ? initial : initial.SetItem(player, score));
+        => new(_scores.SetItem(player, score), _initial.ContainsKey(player) ? _initial : _initial.SetItem(player, score));
 }

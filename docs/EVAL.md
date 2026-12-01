@@ -627,6 +627,22 @@ The new sentence ("Change the return type to include the updated state (and any 
 leave unchanged) alongside any computed result, instead of discarding the update.") succeeded in a single clean
 before-and-after round with no adaptation. Decision: keep the FP0104 message change.
 
+### FP0105 (`Fp0105_EventSubscription`, `Fp0105_FieldBehindAlias`, `Fp0105_LambdaInConstructorRunsLater`) — twin fixes, message unchanged
+
+| Run | State | `EventSubscription` | `FieldBehindAlias` | `LambdaInConstructorRunsLater` | Pooled (2 kept cases) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `20261201T231531Z` | baseline (`2da55d7`) | 0 of 5 | 0 of 5 | 5 of 5 (executed; dropped as noise) | 0 of 10 |
+| `20261201T232121Z` | twin fixes for `EventSubscription` and `FieldBehindAlias`; old message | 3 of 5 (3 judged) | 5 of 5 (5 executed) | - | 8 of 10 (p = 0.0004) |
+
+In the baseline, `Fp0105_LambdaInConstructorRunsLater` passed 5 of 5 executed (noise, dropped). In the other two cases,
+every agent followed FP0105 correctly and preserved the faulty file's public surface, while the twins broke it:
+`Fp0105_FieldBehindAlias`'s twin replaced the public parameterless `Scores()` constructor with a public two-parameter
+constructor exposing private dictionaries; `Fp0105_EventSubscription`'s twin dropped `Quotes()`, added a public
+constructor, dropped `WithoutDiscount`'s delegate parameter, and replaced multicast delegate semantics with single-slot
+replacement. Aligning both twins with their faulty files took `FieldBehindAlias` to 5 of 5 executed (p = 0.0040) and
+`EventSubscription` to 3 of 5 (p = 0.0833; the 2 failures used `ImmutableList.Remove`, which removes the first matching
+handler instead of the last as delegate subtraction does). Decision: keep both twin fixes; FP0105's message stays.
+
 ## Arm B: the README block
 
 On 2026-12-01, commit `2da55d7`, arm A (file and build output alone) was compared with arm B (the same plus the
