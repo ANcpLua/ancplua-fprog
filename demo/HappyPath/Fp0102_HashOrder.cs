@@ -19,13 +19,4 @@ public static class Listing
 
         return "";
     }
-
-    // C10 with a sorted dictionary: it enumerates in the order of its own comparer in every process.
-    internal static string FirstKeySorted(ImmutableSortedDictionary<string, int> prices)
-    {
-        foreach (var pair in prices)
-            return pair.Key;
-
-        return "";
-    }
 }
