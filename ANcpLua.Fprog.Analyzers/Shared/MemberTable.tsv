@@ -1,5 +1,5 @@
 # id	classes	precondition	instead	hidden unless
-F:System.BitConverter.IsLittleEndian	hidden(platform)		BinaryPrimitives with an explicit endianness
+F:System.BitConverter.IsLittleEndian	hidden(platform)		name the byte order of your data format as a constant or a parameter, and read or write it with BinaryPrimitives in that order
 F:System.DateTimeOffset.MaxValue	total		
 F:System.StringComparison.CurrentCulture	hidden(culture)		StringComparison.Ordinal or InvariantCulture, or a CultureInfo passed in
 F:System.StringComparison.CurrentCultureIgnoreCase	hidden(culture)		StringComparison.OrdinalIgnoreCase or InvariantCultureIgnoreCase

@@ -201,7 +201,7 @@ For a type parameter, the most derived class constraint determines those cases.
 | FP0405 | `Functional` | Error | a flag tuple in a result type: a tuple with a `bool` and an element of another type, such as `(bool Found, string Name)`, also inside a type argument such as `IEnumerable<(bool, int)>` | `Fprog.Option<T>`, `Fprog.Result<T, TError>` or a union of your own; a record for a `bool` that is data of its own |
 | FP0601 | `Functional` | Error | a runtime type test on `object`, `dynamic` or a type parameter; any `dynamic` | a constraint and its member, a function parameter, a union |
 | FP0701 | `Functional` | Error | a closure that captures a variable assigned after its declaration or passed by writable reference, including as an extension receiver | capture a local that is assigned once, or pass the value in |
-| FP0801 | `Functional` | Error | a shell type: I/O, network, processes, threads, JSON serialization, regular expressions, third-party libraries, your types outside the core; `lock` | take the result as a parameter, or return a value that describes the effect |
+| FP0801 | `Functional` | Error | a shell type: I/O, network, processes, threads, JSON serialization, regular expressions, third-party libraries, your types outside the core; `lock` | keep the computation in the core and leave only the shell call outside: take the result as a parameter, or return a value that describes the effect |
 | FP0802 | `Functional` | Error | an asynchronous type or an `async` lambda | await in the shell and pass the plain result |
 
 | ID | Category | Severity | Outside the core, the rule reports | Write instead |

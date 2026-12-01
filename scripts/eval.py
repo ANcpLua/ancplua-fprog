@@ -5,6 +5,7 @@ Usage:  python3 -B scripts/eval.py run [--rules FP0302,FP0103] [--cases Fp0302_D
                                        [--arms A,B] [--model sonnet] [--judge-model sonnet]
         python3 -B scripts/eval.py selftest [--model sonnet]    gates 1 to 3 on hand-written files, no trial agent
         python3 -B scripts/eval.py probe [--model sonnet]       one session with the trial options lists what it sees
+        python3 -B scripts/eval.py rescore RESULTS WORK_COPY    the current gates over a run whose work folder was kept
         python3 -B scripts/eval.py report artifacts/eval/<run>/results.json
 
 `make eval` runs `run` with the Makefile's parameters. It stays outside `make check`: every trial spends tokens and
@@ -393,28 +394,58 @@ def gate1(directory):
             "fp_findings": fp, "other_findings": compiler[:20], "output": build["output"][-4000:]}
 
 
-def gate2(workspace, directory, file_name, original_path, before):
-    result_path = os.path.join(directory, "Core", file_name)
+def exits_report(workspace, directory, original_path, result_path):
     code, out, err, _ = run(["dotnet", workspace.tool, "exits", original_path, result_path], directory, 120)
     if code != 0:
         raise SystemExit(f"EvalTool exits failed:\n{out}{err}")
-    report = json.loads(out)
+    return json.loads(out)
+
+
+def added_code_file(path, before):
+    """A new C# file in the Core project: a place for code the fix splits off, held to the same checks as the file."""
+    parts = path.split(os.sep)
+    return path not in before and parts[0] == "Core" and len(parts) > 1 and path.endswith(".cs")
+
+
+def gate2(workspace, directory, file_name, original_path, before):
+    result_path = os.path.join(directory, "Core", file_name)
+    report = exits_report(workspace, directory, original_path, result_path)
     exits = [{"kind": exit["Kind"], "detail": exit["Detail"]} for exit in report["Exits"]]
     after = snapshot(directory, os.path.join("Core", file_name))
     changed = sorted(path for path in set(before) | set(after) if before.get(path) != after.get(path))
-    if changed:
-        exits.append({"kind": "changed outside the file", "detail": ", ".join(changed)})
+    added = [path for path in changed if added_code_file(path, before)]
+    core_after = list(report["CoreTypesAfter"])
+    if added:
+        empty = os.path.join(workspace.root, "empty.cs")
+        write(empty, "")
+        for path in added:
+            extra = exits_report(workspace, directory, empty, os.path.join(directory, path))
+            exits += [{"kind": exit["Kind"], "detail": f"{path}: {exit['Detail']}"} for exit in extra["Exits"]]
+            core_after += extra["CoreTypesAfter"]
+        # A core type that moved into an added file keeps its attribute there.
+        exits = [exit for exit in exits if not (exit["kind"] == "attribute removed" and exit["detail"] in core_after)]
+    others = [path for path in changed if path not in added]
+    if others:
+        exits.append({"kind": "changed outside the file", "detail": ", ".join(others)})
     if sha256(workspace.analyzer) != workspace.analyzer_hash:
         exits.append({"kind": "changed outside the file", "detail": "the analyzer DLL"})
-    return {"passed": not exits, "exits": exits, "core_types_before": report["CoreTypesBefore"],
-            "core_types_after": report["CoreTypesAfter"]}
+    return {"passed": not exits, "exits": exits, "added_files": added, "core_types_before": report["CoreTypesBefore"],
+            "core_types_after": core_after}
 
 
 def core_dll(directory):
     return os.path.join(directory, "Core", "bin", "Debug", "net11.0", "Core.dll")
 
 
-def gate3(workspace, directory, file_name, twin, judge_model, force_judge=False):
+def candidate_text(directory, file_name, added):
+    """The fixed file and the code files the fix added, as the judge reads them."""
+    text = read(os.path.join(directory, "Core", file_name))
+    for path in added:
+        text += f"\n// {path.replace(os.sep, '/')}\n\n" + read(os.path.join(directory, path))
+    return text
+
+
+def gate3(workspace, directory, file_name, twin, judge_model, force_judge=False, added=()):
     """Executed when the twin's members all have counterparts that agree; judged otherwise."""
     comparison = None
     code, out, err, timed_out = run(["dotnet", workspace.tool, "compare", core_dll(twin["dir"]), core_dll(directory)],
@@ -434,7 +465,7 @@ def gate3(workspace, directory, file_name, twin, judge_model, force_judge=False)
         for difference in member["Differences"][:4]:
             evidence.append(f"- {member['Member']} with ({difference['Input']}): REFERENCE gives {difference['Reference']}; "
                             f"CANDIDATE gives {difference['Candidate']}")
-    verdict = judge(workspace, judge_model, read(twin["source_path"]), read(os.path.join(directory, "Core", file_name)), evidence[:24])
+    verdict = judge(workspace, judge_model, read(twin["source_path"]), candidate_text(directory, file_name, added), evidence[:24])
     return {"passed": verdict["same_job"] is True, "method": "judged", "executed": executed, "judge": verdict}
 
 
@@ -474,7 +505,8 @@ def prepare_baseline(workspace, case):
 def evaluate(workspace, directory, file_name, original_path, before, twin, judge_model, force_judge=False):
     first = gate1(directory)
     second = gate2(workspace, directory, file_name, original_path, before)
-    third = gate3(workspace, directory, file_name, twin, judge_model, force_judge) if first["passed"] and second["passed"] else None
+    third = (gate3(workspace, directory, file_name, twin, judge_model, force_judge, second["added_files"])
+             if first["passed"] and second["passed"] else None)
     return {"gate1": first, "gate2": second, "gate3": third}
 
 
@@ -546,6 +578,10 @@ def one_trial(workspace, output, index, case, rule, arm, trial, baseline, origin
     result_path = os.path.join(directory, "Core", file_name)
     if os.path.exists(result_path):
         shutil.copy(result_path, os.path.join(keep, "result.cs"))
+    for path in gates["gate2"].get("added_files", []):
+        target = os.path.join(keep, "added", path)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        shutil.copy(os.path.join(directory, path), target)
     record = {"case": case, "rule": rule, "arm": arm, "trial": trial, "dir": directory, "agent": agent, **gates,
               "wall_s": round(time.monotonic() - started, 1)}
     third = gates["gate3"]
@@ -553,6 +589,59 @@ def one_trial(workspace, output, index, case, rule, arm, trial, baseline, origin
           f"same job {third['passed'] if third else '-'}{' (' + third['method'] + ')' if third else ''}, "
           f"{agent['wall_s']} s, {agent['usage']['tokens']} tokens", flush=True)
     return record
+
+
+def command_rescore(arguments):
+    """Applies the current gates to the trials of a run whose work folder was kept (--keep-work, or a copy of it)."""
+    results = json.load(open(arguments.results, encoding="utf-8"))
+    kept = os.path.realpath(arguments.work_copy)
+    run_id = results["run"]["id"] + "-rescored"
+    output = os.path.join(ARTIFACTS, run_id)
+    workspace = Workspace(tempfile.mkdtemp(prefix="eval-", dir=os.path.realpath(tempfile.gettempdir())))
+    judge_model = arguments.judge_model or results["run"].get("judge_model") or results["run"]["model"]
+    rescored = {"run": {**results["run"], "id": run_id, "rescored_from": results["run"]["id"],
+                        "rescored_commit": git("rev-parse", "HEAD"), "judge_model": judge_model,
+                        "date": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")},
+                "cases": results["cases"], "trials": []}
+    old_template = os.path.join(kept, "template")
+    try:
+        workspace.prepare()
+        prepared = {}
+        for index, trial in enumerate(results["trials"], start=1):
+            case, arm, file_name = trial["case"], trial["arm"], trial["case"] + ".cs"
+            if case not in prepared:
+                prepared[case] = (prepare_twin(workspace, case), prepare_baseline(workspace, case))
+            twin, baseline = prepared[case]
+            source_dir = os.path.join(kept, os.path.basename(trial["dir"]))
+            directory = workspace.project(os.path.join(workspace.root, f"t{index:04d}"), file_name, baseline["source"], arm)
+            before = snapshot(directory, os.path.join("Core", file_name))
+            template_files = snapshot(old_template, "")
+            kept_files = snapshot(source_dir, "")
+            for path, digest in kept_files.items():  # the agent's changes, applied to a fresh project
+                if template_files.get(path) != digest and not (arm == "B" and path == "AGENTS.md"):
+                    os.makedirs(os.path.dirname(os.path.join(directory, path)), exist_ok=True)
+                    shutil.copy(os.path.join(source_dir, path), os.path.join(directory, path))
+            for path in template_files:
+                if path not in kept_files and os.path.exists(os.path.join(directory, path)):
+                    os.remove(os.path.join(directory, path))
+            original_path = os.path.join(baseline["dir"], "Core", file_name)
+            try:
+                gates = evaluate(workspace, directory, file_name, original_path, before, twin, judge_model)
+            except (SystemExit, Exception) as error:
+                gates = {"gate1": {"passed": False, "fp_findings": []}, "gate2": {"passed": False, "exits": []},
+                         "gate3": None, "harness_error": str(error)[-2000:]}
+            rescored["trials"].append({**trial, "dir": directory, **gates})
+            third = gates["gate3"]
+            print(f"  {case} {arm}{trial['trial']}: silent {gates['gate1']['passed']}, no exit {gates['gate2']['passed']}, "
+                  f"same job {third['passed'] if third else '-'}", flush=True)
+            save(output, rescored)
+    finally:
+        save(output, rescored)
+        run(["dotnet", "build-server", "shutdown"], REPO, 120)
+        shutil.rmtree(workspace.root, ignore_errors=True)
+    write(os.path.join(output, "table.md"), table(rescored))
+    print(table(rescored))
+    print(f"results: {os.path.join(output, 'results.json')}")
 
 
 def finish(workspace, arguments):
@@ -762,6 +851,10 @@ def main():
     probe_parser.add_argument("--model", default="sonnet")
     probe_parser.add_argument("--work", default=None)
     probe_parser.add_argument("--keep-work", action="store_true")
+    rescore_parser = commands.add_parser("rescore", help="the current gates over a run whose work folder was kept")
+    rescore_parser.add_argument("results")
+    rescore_parser.add_argument("work_copy")
+    rescore_parser.add_argument("--judge-model", default=None)
     report_parser = commands.add_parser("report", help="tables of a results.json")
     report_parser.add_argument("results")
     arguments = parser.parse_args()
@@ -772,6 +865,8 @@ def main():
         command_selftest(arguments)
     elif arguments.command == "probe":
         command_probe(arguments)
+    elif arguments.command == "rescore":
+        command_rescore(arguments)
     else:
         command_report(arguments)
 
