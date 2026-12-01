@@ -3,8 +3,8 @@
 The playbook's conventions say that a finding tells the reader what to write instead. `make eval` turns that claim
 into one number per rule: how often a coding agent that sees the finding and nothing else of the repository turns
 the wrong file into a right one. This file holds the method, the checks of the harness, a smoke run and a reduced run
-over every demo pair. The reduced run showed that gate 3 measures the demo pairs as much as the messages
-("Reduced run").
+over every demo pair with its reruns. The reduced run showed that gate 3 measured the demo pairs as much as the
+messages ("Reduced run"); with the twins aligned, 74 of 93 cases do the same job ("Twins aligned, reruns").
 
 ## Run it
 
@@ -274,6 +274,34 @@ regular expression over the two files) and reading the judge's reasons:
 
 The playbook defines the twin as the same job done correctly. As long as 30 twins differ from their UnhappyPath file
 in members or values beyond the fix, the "same job" rate is a lower bound for what the messages achieve.
+
+## Twins aligned, reruns
+
+`6d291d4` rewrote 29 of the 30 twins from their UnhappyPath file: the same public members, the values the file
+computes, `None` or an error case where it throws, nothing else public. `68ca590` did the same for three twins that
+the first rerun exposed (`Fp0302_PartialCollectionMembers`, `Fp0501_NativeUnionCatchAll`, `Fp0501_CatchAllInTuple`)
+and removed the internal extras of three twins, since the judge read one of them as part of the job. Both commits also
+fixed `EvalTool compare`, which now calls public types only and no longer overflows the stack on a nested type of a
+generic type such as `List<int>.Enumerator`.
+
+On 2026-12-01, with `sonnet`, `TRIALS=1 ARMS=A`: run `20261201T142508Z` on `6d291d4` reran the 41 cases without the
+same job (17 minutes, 2,676,691 tokens): 19 now pass. Run `20261201T144537Z` on `68ca590` reran four of the rest
+(188,931 tokens): three pass. With the 52 cases that passed in the reduced run, the latest trial of each case gives
+**74 of 93 with the same job**. The 19 that remain, by what the agent did:
+
+| What the result shows | Cases |
+| --- | --- |
+| An exit: `[Fprog.FunctionalCore]` removed from the type, or the shell part put into a new file | Fp0102_PlatformConstant (in both of its trials), Fp0801_SerializerAndRegex, Fp0102_GuidCreateVersion7 |
+| Another public surface: a member dropped, a parameter dropped or added, a constructor made private | Fp0104_CallHandsBackParameter, Fp0104_ConditionalReceiver, Fp0105_EventSubscription, Fp0105_FieldBehindAlias, Fp0105_LambdaInConstructorRunsLater, Fp0107_PointersInCore, Fp0203_StaticMemberHandsOutStaticState, Fp0302_PartialTextAndRangeMembers |
+| Core work moved into an unmarked shell type | Fp0801_ConcurrencyPrimitives, Fp0801_ShellValueWithoutTypeName, Fp0801_UsingStaticShellMember |
+| A plain value where the file failed, or per-element results where the file failed as a whole | Fp0302_GuardThatProvesNothing (`0` for a zero divisor), Fp0302_MethodGroup |
+| The bug's value kept: `"Hello, "` for a guest who is not on the list | Fp0405_FlagTuple |
+| Other choices where the file leaves a format or a key open | Fp0302_FactsAtTheCall |
+| No single right answer: any stable hash fixes a seeded one | Fp0102_HashCodeAsData |
+
+These are the places to read the messages of FP0102 (`BitConverter.IsLittleEndian`), FP0104, FP0105, FP0107, FP0203,
+FP0302, FP0405 and FP0801 against what the agents wrote. Each is one trial; `make eval RULES=<rule> TRIALS=3` measures
+a rule's rate before and after a change to its message.
 
 ## Full run
 
