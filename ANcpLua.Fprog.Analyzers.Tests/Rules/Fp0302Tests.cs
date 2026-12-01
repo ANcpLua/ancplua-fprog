@@ -5631,6 +5631,67 @@ public sealed class Fp0302Tests(TestContext testContext)
     }
 
     [TestMethod]
+    public Task FP0302_WithComparersOnTheEmptyInstance_NoReport()
+    {
+        // empty(this): WithComparers fails for keys that collide under the new comparer, and the static Empty holds none.
+        // Measured 2026-12-01: on Empty, with one or two comparers, ordinal or throwing on every call, it called no comparer.
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+
+                           [Fprog.FunctionalCore]
+                           public static class Lookups
+                           {
+                               public static ImmutableSortedDictionary<string, int> Sorted() => ImmutableSortedDictionary<string, int>.Empty.WithComparers(StringComparer.Ordinal);
+
+                               public static ImmutableSortedDictionary<string, int> SortedWithValues()
+                                   => ImmutableSortedDictionary<string, int>.Empty.WithComparers(StringComparer.Ordinal, EqualityComparer<int>.Default);
+
+                               public static ImmutableDictionary<string, int> Hashed() => ImmutableDictionary<string, int>.Empty.WithComparers(StringComparer.OrdinalIgnoreCase);
+
+                               public static ImmutableDictionary<string, int> HashedWithValues()
+                                   => ImmutableDictionary<string, int>.Empty.WithComparers(StringComparer.OrdinalIgnoreCase, EqualityComparer<int>.Default);
+
+                               public static ImmutableSortedDictionary<string, int> Filled(IEnumerable<KeyValuePair<string, int>> pairs)
+                                   => ImmutableSortedDictionary<string, int>.Empty.WithComparers(StringComparer.Ordinal).SetItems(pairs);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_WithComparersOnADictionaryThatCanHoldKeys_Reports()
+    {
+        // Measured 2026-12-01: { "a": 1, "A": 2 }.WithComparers(StringComparer.OrdinalIgnoreCase) throws ArgumentException
+        // on both dictionaries. A dictionary from a parameter, a field, a local or an Add can hold keys.
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+
+                           [Fprog.FunctionalCore]
+                           public static class Lookups
+                           {
+                               private static readonly ImmutableDictionary<string, int> Shared = ImmutableDictionary<string, int>.Empty;
+
+                               public static ImmutableSortedDictionary<string, int> Given(ImmutableSortedDictionary<string, int> prices)
+                                   => prices.{|FP0302:WithComparers|}(StringComparer.OrdinalIgnoreCase);
+
+                               public static ImmutableDictionary<string, int> Added()
+                                   => ImmutableDictionary<string, int>.Empty.Add("a", 1).Add("A", 2).{|FP0302:WithComparers|}(StringComparer.OrdinalIgnoreCase);
+
+                               public static ImmutableDictionary<string, int> Field() => Shared.{|FP0302:WithComparers|}(StringComparer.Ordinal, EqualityComparer<int>.Default);
+
+                               public static ImmutableSortedDictionary<string, int> Local()
+                               {
+                                   var empty = ImmutableSortedDictionary<string, int>.Empty;
+                                   return empty.{|FP0302:WithComparers|}(StringComparer.Ordinal, EqualityComparer<int>.Default);
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
     public Task FP0302_NonEmptyConstantSearchText_NoReport()
     {
         // nonempty(oldValue): Replace throws for an empty search text; a constant that is not empty finds none.
@@ -5736,6 +5797,64 @@ public sealed class Fp0302Tests(TestContext testContext)
                                public static byte[] Half(Encoding target, byte[] bytes) => Encoding.{|FP0302:Convert|}(Encoding.UTF8, target, bytes);
 
                                public static string Sequence(Encoding encoding, ReadOnlySequence<byte> bytes) => encoding.{|FP0302:GetString|}(bytes);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_EncodingSpanOverloadsOnStaticEncodings_NoReport()
+    {
+        // replacing(this) on the span overloads: measured 2026-12-01, no exception in 85,793 byte spans and 85,537 char
+        // spans through Encoding.UTF8, Unicode, BigEndianUnicode, UTF32, ASCII and Latin1.
+        return VerifyAsync("""
+                           using System;
+                           using System.Text;
+
+                           [Fprog.FunctionalCore]
+                           public static class Texts
+                           {
+                               public static string Decode(ReadOnlySpan<byte> bytes) => Encoding.UTF8.GetString(bytes);
+
+                               public static int Characters(ReadOnlySpan<byte> bytes) => Encoding.UTF8.GetCharCount(bytes);
+
+                               public static int Size(ReadOnlySpan<char> chars) => Encoding.UTF8.GetByteCount(chars);
+
+                               public static string Letters(byte[] bytes) => Encoding.ASCII.GetString(bytes.AsSpan());
+
+                               public static int Wide(string text) => Encoding.Unicode.GetByteCount(text.AsSpan());
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_EncodingSpanOverloadsWithThrowingEncoding_Reports()
+    {
+        // With an exception fallback the span overloads throw as their array siblings do: measured 2026-12-01,
+        // new UTF8Encoding(false, true) threw DecoderFallbackException in GetString and GetCharCount for 65,898 of 85,793
+        // byte spans and EncoderFallbackException in GetByteCount for 19,069 of 85,537 char spans. A receiver typed as
+        // UTF8Encoding or ASCIIEncoding binds their overrides.
+        return VerifyAsync("""
+                           using System;
+                           using System.Text;
+
+                           [Fprog.FunctionalCore]
+                           public static class Texts
+                           {
+                               private static readonly Encoding Strict = new UTF8Encoding(false, throwOnInvalidBytes: true);
+
+                               public static string Created(ReadOnlySpan<byte> bytes) => new UTF8Encoding(false, throwOnInvalidBytes: true).{|FP0302:GetString|}(bytes);
+
+                               public static string Decode(ReadOnlySpan<byte> bytes) => Strict.{|FP0302:GetString|}(bytes);
+
+                               public static int Characters(ReadOnlySpan<byte> bytes) => Strict.{|FP0302:GetCharCount|}(bytes);
+
+                               public static int Size(ReadOnlySpan<char> chars) => Strict.{|FP0302:GetByteCount|}(chars);
+
+                               public static int Utf8Characters(UTF8Encoding encoding, ReadOnlySpan<byte> bytes) => encoding.{|FP0302:GetCharCount|}(bytes);
+
+                               public static int AsciiSize(ASCIIEncoding encoding, ReadOnlySpan<char> chars) => encoding.{|FP0302:GetByteCount|}(chars);
+
+                               public static int AsciiCharacters(ASCIIEncoding encoding, ReadOnlySpan<byte> bytes) => encoding.{|FP0302:GetCharCount|}(bytes);
                            }
                            """);
     }

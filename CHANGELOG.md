@@ -25,8 +25,8 @@ rule catalog in [AGENTS.md](AGENTS.md).
   arm or label per union case instead of a catch-all", FP0601 "Work through the static type instead of testing the
   runtime type" and FP0701 "Capture a variable that is assigned once, or pass the value in". A `[SuppressMessage]`
   whose check id carries an old title still matches, since the compiler reads the id up to the `:`.
-* FP0302 and FP0102 report from the member table (AGENTS.md, "The member table"): 3,726 reviewed rows for the
-  3,609 framework members that document an exception, have a `Try` sibling, were on the former hand lists or were
+* FP0302 and FP0102 report from the member table (AGENTS.md, "The member table"): 3,732 reviewed rows for the
+  3,615 framework members that document an exception, have a `Try` sibling, were on the former hand lists or were
   added by hand. A member's row is `total`, `partial`, `limit`, `hidden(kind)` or `effect`. FP0302 reports a
   `partial` member unless the call's constants and the conditions on the way to it meet the row's precondition, and
   FP0102 reports a `hidden` member. The message names what to write instead. The table replaces the lists of
@@ -63,16 +63,24 @@ rule catalog in [AGENTS.md](AGENTS.md).
 * Two more facts read the call. `replacing` holds when the encoding is `Encoding.UTF8`, `Unicode`,
   `BigEndianUnicode`, `UTF32`, `ASCII` or `Latin1` as written there: these instances are read-only and replace invalid
   bytes and unpaired surrogates, so `Encoding.UTF8.GetString(bytes)`, `Encoding.ASCII.GetBytes(text)`, `GetChars`,
-  `GetCharCount`, `GetByteCount`, the `EncodingExtensions` sequence forms and `Encoding.Convert` between two of them
-  stay silent. An encoding created with `new`, returned by `GetEncoding` or held in a variable, field or parameter
-  keeps reporting, since it can carry an exception fallback. And the result of `IndexOf`, `LastIndexOf` and their
-  `Any` forms on a string, a span or a `T[]` is -1 or a position in the searched collection: at most `n - 1` for a
-  search for one element, at most `n` for a sequence or a culture-sensitive search, whose empty or ignorable needle
-  matches at the end. So `path.Substring(path.LastIndexOf('/') + 1)`, `var dot = path.LastIndexOf('.'); dot >= 0 ?
-  path.Substring(dot) : ""`, `text.IndexOf(':') >= 0 ? text[0] : ' '` and `text[i]` in
-  `for (var i = text.LastIndexOf('/'); i >= 0; i--)` stay silent, and
+  `GetCharCount`, `GetByteCount`, their span forms `GetString(ReadOnlySpan<byte>)`, `GetCharCount(ReadOnlySpan<byte>)`
+  and `GetByteCount(ReadOnlySpan<char>)`, the `EncodingExtensions` sequence forms and `Encoding.Convert` between two of
+  them stay silent. An encoding created with `new`, returned by `GetEncoding` or held in a variable, field or parameter
+  keeps reporting, since it can carry an exception fallback: with `new UTF8Encoding(false, true)` in `strict`,
+  `strict.GetString(span)` throws `DecoderFallbackException` for invalid bytes (measured 2026-12-01). And the result
+  of `IndexOf`, `LastIndexOf` and their `Any` forms on a string, a span or a `T[]` is -1 or a position in the searched
+  collection: at most `n - 1` for a search for one element, at most `n` for a sequence or a culture-sensitive
+  search, whose empty or ignorable needle matches at the end. So `path.Substring(path.LastIndexOf('/') + 1)`,
+  `var dot = path.LastIndexOf('.'); dot >= 0 ? path.Substring(dot) : ""`, `text.IndexOf(':') >= 0 ? text[0] : ' '`
+  and `text[i]` in `for (var i = text.LastIndexOf('/'); i >= 0; i--)` stay silent, and
   `path.Substring(path.LastIndexOf('/'))` reports, since a path without `/` gives -1 (AGENTS.md, "The member table"
   and "FP0302: partial members").
+* A third fact reads the receiver: `empty` holds when it is the static `Empty` of an immutable or frozen collection,
+  written at the call. `WithComparers` of `ImmutableDictionary` and `ImmutableSortedDictionary` throws for keys that
+  collide under the new comparer, and `Empty` holds none. So
+  `ImmutableSortedDictionary<string, int>.Empty.WithComparers(StringComparer.Ordinal)`, the form FP0106 leads to,
+  stays silent, while `WithComparers` on a dictionary from a parameter, a field, a local or `Empty.Add(…)` keeps
+  reporting (AGENTS.md, "The member table").
 * Newly reported by FP0102: members that read the local time zone, the platform or process-wide state without naming
   it: `new DateTimeOffset(dateTime)`, the implicit conversion from `DateTime` to `DateTimeOffset`,
   `DateTime.IsDaylightSavingTime()`, `TimeZoneInfo.ConvertTime(dateTime, zone)`, `ConvertTimeToUtc`,

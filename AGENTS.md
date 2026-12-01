@@ -68,6 +68,7 @@ Observed with SDK 11.0.100, whose compiler is Roslyn 5.12.0, and with the 5.12.0
 | `make member-table` | Regenerates the member candidates from the pinned SDK and checks `Shared/MemberTable.tsv` against them ("The member table") |
 | `make build` | Builds the solution with warnings as errors |
 | `make test` | Runs all tests |
+| `make test-rule RULE=FP0302` | Runs the tests of one rule's class (`Fp0302Tests`) in the test project with an MSTest filter |
 | `make inspect` | Prints InspectCode suggestions, warnings and errors and writes `artifacts/inspectcode.sarif`. Passes with zero warnings and errors |
 | `make verify-dll` | RefTrace: the analyzer DLL is free of Workspaces, reflection and dynamic code |
 | `make check` | All of the above. Work is done when this exits 0 |
@@ -77,6 +78,11 @@ Observed with SDK 11.0.100, whose compiler is Roslyn 5.12.0, and with the 5.12.0
 | `make playground` | Packs and tests the NuGet consumer happy and unhappy paths and the two consumers that pin the default severities, in temporary storage |
 | `make release` | Tests an intentional release commit on clean local main, then pushes the checked SHA to the canonical main |
 | `make eval` | Measures the messages ([docs/EVAL.md](docs/EVAL.md)): a headless Claude Code session gets one UnhappyPath file in a scratch project outside the repository, its build output and "Make the build pass.", with (arm B) or without (arm A) the README's `AGENTS.md` block; gates: silent, no exit, same job as the HappyPath twin. Parameters `RULES`, `CASES`, `TRIALS` (3), `ARMS` (`A,B`), `MODEL` (`sonnet`), `JUDGE_MODEL`. Writes `artifacts/eval/<run>/results.json`. Outside `make check`, since it spends tokens and its result varies between runs. `python3 -B scripts/eval.py selftest` checks the gates on hand-written files |
+
+While you change one rule, iterate with `make test-rule RULE=FP####`, which builds the test project and runs that
+rule's class. Measured on 2026-12-01 after a change to the analyzer: 9 s for `Fp0302Tests` (178 tests), against 34 s
+for `make check` with the member table, the build, all 1,452 tests, InspectCode and RefTrace. `make test-rule` builds
+without `-warnaserror` and skips InspectCode, so run `make check` once before you hand the work over.
 
 ## Scope
 
@@ -178,9 +184,9 @@ analyzer DLL, so the DLL carries the table as data and reads no resource.
   `startIndex >= 0 && length >= 0 && startIndex + length <= n` for `string.Substring(int, int)`,
   `comparable(TSource) && (nullable(TSource) || n > 0)` for `Enumerable.Min<TSource>`, `format(format)` for
   `int.ToString(string, IFormatProvider)`, `distinct(key)` for `Dictionary<TKey, TValue>.Add`, `replacing(this)` for
-  `Encoding.GetString(byte[])`. A member whose failure depends on what neither a comparison nor a fact states, such
-  as the text that `int.Parse` reads or the lengths of
-  the two arrays of `Array.Sort(keys, items)`, has no precondition and reports at every use.
+  `Encoding.GetString(byte[])`, `empty(this)` for `ImmutableSortedDictionary<TKey, TValue>.WithComparers`. A member
+  whose failure depends on what neither a comparison nor a fact states, such as the text that `int.Parse` reads or the
+  lengths of the two arrays of `Array.Sort(keys, items)`, has no precondition and reports at every use.
 - **Facts**: the analyzer decides a fact at analysis time from the use: its type arguments, the nullable state of an
   argument, the value of a constant argument, or the static member that the receiver or an argument reads. A fact
   that the use does not prove is unknown, also under `!`, so it
@@ -199,7 +205,8 @@ analyzer DLL, so the DLL carries the table as data and reads no resource.
   | `distinct(key)` | on an `Add(key, value)`: the use is an element of a collection initializer that creates the type declaring `Add` and gives it no entries (no arguments, a capacity, a key comparer), or a link of a chain of `Add` calls that starts at `Empty` or at a `Create` without entries, and its constant key differs from every key added before it there. A derived type can add entries or set a comparer in its constructor |
   | `distinct(source, keySelector, comparer)` | the source is an array or a collection expression without spreads, or a collection initializer of a System collection that gives it no entries, and the keys of its elements are pairwise distinct constants. Without a selector, the key is the first element of a tuple or the key of a `KeyValuePair`, written in place; a selector is a lambda that returns its parameter or one member of it. Selector and comparer are optional |
   | `zonefree(p)`, `zoned(p)`, `dated(p)` | facts about a constant date and time format, used in hidden-unless conditions ("FP0102: hidden inputs") |
-  | `replacing(p)` | the value for `p`, or the receiver for `this`, is `Encoding.UTF8`, `Encoding.Unicode`, `Encoding.BigEndianUnicode`, `Encoding.UTF32`, `Encoding.ASCII` or `Encoding.Latin1`, read at the call. These instances replace invalid bytes, unpaired surrogates and characters they cannot encode, and they are read-only, so setting a fallback on them throws `InvalidOperationException` and their fallbacks stay as they are; `Encoding.RegisterProvider` leaves them unchanged. Measured on 2026-12-01 with SDK 11.0.100: no exception in 1,028,202 calls on each, through `GetString`, `GetChars`, `GetCharCount`, `GetBytes` and `GetByteCount` over arrays and through the `EncodingExtensions` sequence forms, with 85,817 byte arrays (every one- and two-byte sequence, 20,000 random ones) and 85,550 char arrays (every UTF-16 code unit, 20,000 random ones heavy in surrogates), and none in 3,089,412 `Encoding.Convert` calls between them; `new UTF8Encoding(false, true)` threw on 507,324 of the same calls. An encoding created with `new`, returned by `GetEncoding` or held in a variable, field or parameter can carry an exception fallback, so the fact is unknown there |
+  | `replacing(p)` | the value for `p`, or the receiver for `this`, is `Encoding.UTF8`, `Encoding.Unicode`, `Encoding.BigEndianUnicode`, `Encoding.UTF32`, `Encoding.ASCII` or `Encoding.Latin1`, read at the call. These instances replace invalid bytes, unpaired surrogates and characters they cannot encode, and they are read-only, so setting a fallback on them throws `InvalidOperationException` and their fallbacks stay as they are; `Encoding.RegisterProvider` leaves them unchanged. Measured on 2026-12-01 with SDK 11.0.100: no exception in 1,028,202 calls on each, through `GetString`, `GetChars`, `GetCharCount`, `GetBytes` and `GetByteCount` over arrays and through the `EncodingExtensions` sequence forms, with 85,817 byte arrays (every one- and two-byte sequence, 20,000 random ones) and 85,550 char arrays (every UTF-16 code unit, 20,000 random ones heavy in surrogates), and none in 3,089,412 `Encoding.Convert` calls between them; `new UTF8Encoding(false, true)` threw on 507,324 of the same calls. The span overloads `GetString` and `GetCharCount` over `ReadOnlySpan<byte>` and `GetByteCount` over `ReadOnlySpan<char>` behaved the same on a second corpus measured that day (85,793 byte spans, 85,537 char spans, built the same way): no exception on the six, and with `new UTF8Encoding(false, true)` 65,898 `DecoderFallbackException`s in each of the two decoders and 19,069 `EncoderFallbackException`s in `GetByteCount`. An encoding created with `new`, returned by `GetEncoding` or held in a variable, field or parameter can carry an exception fallback, so the fact is unknown there |
+  | `empty(p)` | the value for `p`, or the receiver for `this`, is the static `Empty` of a type in `System.Collections.Immutable` or `System.Collections.Frozen`, read at the call, as in `ImmutableSortedDictionary<string, int>.Empty.WithComparers(StringComparer.Ordinal)`, the form FP0106 leads to. It holds no elements, so a member whose failure needs elements has nothing to fail on. Measured on 2026-12-01 with SDK 11.0.100: `WithComparers` of `ImmutableDictionary` and `ImmutableSortedDictionary` on `Empty`, with one or two comparers, ordinal ones, comparers that throw on every call, and a null key comparer over `object` keys, returned an empty dictionary and called no comparer; on `{ "a": 1, "A": 2 }` with `StringComparer.OrdinalIgnoreCase` both threw `ArgumentException`. A collection held in a variable, field or parameter, or returned by a call such as `Empty.Add(…)`, can hold elements, so the fact is unknown there |
 
   `distinct` compares keys with the dictionary's key comparer when it is known: none, a null constant,
   `EqualityComparer<T>.Default`, `Comparer<T>.Default`, `StringComparer.Ordinal` or `StringComparer.OrdinalIgnoreCase`.
@@ -926,9 +933,9 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   `decimal` operator rows reach no C# expression: `(int)amount` passes, although it throws outside the `int` range.
 - A member of a Pure type without a signal in the reference pack has no row in the member table and is trusted,
   as is every member of a type named in `fprog_pure_apis`. Such a member can fail: as of the 11.0.100 reference
-  pack, `new DateOnly(year, month, day)` documents no exception and has no row, and neither has
-  `Encoding.GetString(ReadOnlySpan<byte>)`, which throws `DecoderFallbackException` on an encoding with an exception
-  fallback (measured 2026-12-01).
+  pack, `new DateOnly(year, month, day)` documents no exception and has no row. A gap of this kind closes with a
+  row in `scripts/member_hand_candidates.tsv`, as the span overloads of `Encoding.GetString`, `GetCharCount` and
+  `GetByteCount` got theirs on 2026-12-01.
 - A fact decides what it reads at the call. A format, key or comparer that arrives in a variable, a key computed by
   an expression, a selector other than a lambda that returns its parameter or one member of it, a comparer outside the
   known ones, and a source with a spread leave the fact unknown, so the use reports: `value.ToString(format, provider)`,
@@ -941,7 +948,9 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   utf8.GetString(bytes)`, an encoding from a field or parameter, `new UTF8Encoding()` (whose default fallback also
   replaces) and `Encoding.GetEncoding(name)` report. The overloads of `Encoding` with an index and a count or a
   destination span keep reporting with any encoding, since their precondition would name the size of an argument
-  other than the first, and so do the pointer overloads, next to FP0107.
+  other than the first, and so do the pointer overloads, next to FP0107. `empty` reads the receiver the same way:
+  `ImmutableSortedDictionary<string, int>.Empty.WithComparers(comparer)` stays silent, while a local that holds
+  `Empty` reports.
 - `comparer` relies on nullable annotations, as FP0303 (b) does. In code without them, a comparer other than a
   constant or a new object proves nothing, so `list.Sort(comparer)` over a type without `IComparable` reports there;
   over a comparable type the comparer is not needed. A type parameter counts as comparable by its

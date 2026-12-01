@@ -5,12 +5,13 @@ REF ?= $(DOTNET) tool run ref
 
 SLN := ancplua-fprog.slnx
 ANALYZER_PROJ := ANcpLua.Fprog.Analyzers/ANcpLua.Fprog.Analyzers.csproj
+TEST_PROJ := ANcpLua.Fprog.Analyzers.Tests
 ANALYZER_OUT := artifacts/analyzer
 ANALYZER_DLL := $(ANALYZER_OUT)/ANcpLua.Fprog.Analyzers.dll
 PACKAGE_OUT := artifacts/package
 
 .DEFAULT_GOAL := help
-.PHONY: help tools member-table build test inspect verify-dll check pack manifest
+.PHONY: help tools member-table build test test-rule inspect verify-dll check pack manifest
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-12s %s\n", $$1, $$2}'
@@ -28,6 +29,12 @@ build: ## Build the solution with warnings as errors
 test: ## Run all tests
 	@set -eu; mkdir -p artifacts; results=$$(mktemp -d artifacts/test-results.XXXXXX); \
 	$(DOTNET) test --solution $(SLN) -c Release --report-trx --results-directory "$$results" "-bl:artifacts/test-{}.binlog"
+
+# RULE=FP0302 selects the class Fp0302Tests.
+RULE ?=
+test-rule: ## Run the tests of one rule's test class: make test-rule RULE=FP0302
+	@case '$(RULE)' in FP[0-9][0-9][0-9][0-9]) ;; *) echo "usage: make test-rule RULE=FP0302" >&2; exit 2;; esac
+	$(DOTNET) test --project $(TEST_PROJ) -c Release --filter 'ClassName=ancplua_fprog.Tests.Rules.Fp$(RULE:FP%=%)Tests'
 
 inspect: tools ## Show InspectCode suggestions and fail on warnings or errors
 	@mkdir -p artifacts

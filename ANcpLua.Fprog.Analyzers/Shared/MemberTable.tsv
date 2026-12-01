@@ -705,8 +705,8 @@ M:System.Collections.Immutable.ImmutableDictionary`2.Builder.set_Item(`0,`1)	eff
 M:System.Collections.Immutable.ImmutableDictionary`2.Enumerator.MoveNext	effect		foreach or LINQ over the dictionary
 M:System.Collections.Immutable.ImmutableDictionary`2.Enumerator.Reset	effect		start a new foreach instead of resetting
 M:System.Collections.Immutable.ImmutableDictionary`2.SetItems(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{`0,`1}})	total		
-M:System.Collections.Immutable.ImmutableDictionary`2.WithComparers(System.Collections.Generic.IEqualityComparer{`0})	partial		check that no two keys with different values merge under the new comparer, or rebuild with Empty.WithComparers(comparer).SetItems(dictionary)
-M:System.Collections.Immutable.ImmutableDictionary`2.WithComparers(System.Collections.Generic.IEqualityComparer{`0},System.Collections.Generic.IEqualityComparer{`1})	partial		check that no two keys with different values merge under the new comparer, or rebuild with Empty.WithComparers(comparers).SetItems(dictionary)
+M:System.Collections.Immutable.ImmutableDictionary`2.WithComparers(System.Collections.Generic.IEqualityComparer{`0})	partial	empty(this)	check that no two keys with different values merge under the new comparer, or rebuild with Empty.WithComparers(comparer).SetItems(dictionary)
+M:System.Collections.Immutable.ImmutableDictionary`2.WithComparers(System.Collections.Generic.IEqualityComparer{`0},System.Collections.Generic.IEqualityComparer{`1})	partial	empty(this)	check that no two keys with different values merge under the new comparer, or rebuild with Empty.WithComparers(comparers).SetItems(dictionary)
 M:System.Collections.Immutable.ImmutableHashSet`1.Builder.Clear	effect		use ImmutableHashSet<T>.Empty or Clear() on an immutable value
 M:System.Collections.Immutable.ImmutableHashSet`1.Builder.Remove(`0)	effect		ImmutableHashSet.Remove(item) on an immutable value
 M:System.Collections.Immutable.ImmutableHashSet`1.Enumerator.MoveNext	effect		foreach or LINQ over the set
@@ -802,8 +802,8 @@ M:System.Collections.Immutable.ImmutableSortedDictionary`2.Builder.get_Item(`0)	
 M:System.Collections.Immutable.ImmutableSortedDictionary`2.Builder.set_Item(`0,`1)	effect		SetItem on an ImmutableSortedDictionary instead of writing through the indexer
 M:System.Collections.Immutable.ImmutableSortedDictionary`2.SetItems(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{`0,`1}})	total		
 M:System.Collections.Immutable.ImmutableSortedDictionary`2.ValueRef(`0)	partial		TryGetValue(key, out var value)
-M:System.Collections.Immutable.ImmutableSortedDictionary`2.WithComparers(System.Collections.Generic.IComparer{`0})	partial		check that no two keys with different values collide under the new comparer, or rebuild with ImmutableSortedDictionary.Create<K,V>(comparer).SetItems(dictionary)
-M:System.Collections.Immutable.ImmutableSortedDictionary`2.WithComparers(System.Collections.Generic.IComparer{`0},System.Collections.Generic.IEqualityComparer{`1})	partial		check that no two keys with values unequal under valueComparer collide under the new comparer, or rebuild with Create(comparers).SetItems(dictionary)
+M:System.Collections.Immutable.ImmutableSortedDictionary`2.WithComparers(System.Collections.Generic.IComparer{`0})	partial	empty(this)	check that no two keys with different values collide under the new comparer, or rebuild with ImmutableSortedDictionary.Create<K,V>(comparer).SetItems(dictionary)
+M:System.Collections.Immutable.ImmutableSortedDictionary`2.WithComparers(System.Collections.Generic.IComparer{`0},System.Collections.Generic.IEqualityComparer{`1})	partial	empty(this)	check that no two keys with values unequal under valueComparer collide under the new comparer, or rebuild with Create(comparers).SetItems(dictionary)
 M:System.Collections.Immutable.ImmutableSortedSet`1.Builder.ItemRef(System.Int32)	partial	0 <= index && index < n	check 0 <= index && index < Count first
 M:System.Collections.Immutable.ImmutableSortedSet`1.ItemRef(System.Int32)	partial	0 <= index && index < n	check 0 <= index && index < Count first
 M:System.Collections.Immutable.ImmutableStack.Pop``1(System.Collections.Immutable.IImmutableStack{``0},``0@)	partial	n > 0	check stack.IsEmpty first, then Peek and Pop
@@ -3033,6 +3033,7 @@ M:System.StringNormalizationExtensions.Normalize(System.String,System.Text.Norma
 M:System.StringNormalizationExtensions.TryNormalize(System.ReadOnlySpan{System.Char},System.Span{System.Char},System.Int32@,System.Text.NormalizationForm)	partial,effect		Normalize(form) on checked text for a fresh string instead of writing into a span
 M:System.Text.ASCIIEncoding.GetByteCount(System.Char*,System.Int32)	partial		check count >= 0 and use an encoding with a replacement fallback (or check Ascii.IsValid first)
 M:System.Text.ASCIIEncoding.GetByteCount(System.Char[],System.Int32,System.Int32)	partial		check index and count first and use an encoding with a replacement fallback
+M:System.Text.ASCIIEncoding.GetByteCount(System.ReadOnlySpan{System.Char})	partial	replacing(this)	call it on a static encoding such as Encoding.UTF8, which replaces invalid input, or validate the input first
 M:System.Text.ASCIIEncoding.GetByteCount(System.String)	partial		use an encoding with a replacement fallback, or check Ascii.IsValid first
 M:System.Text.ASCIIEncoding.GetBytes(System.Char*,System.Int32,System.Byte*,System.Int32)	partial,effect		Ascii.FromUtf16(source, destination, out var written), which returns an OperationStatus
 M:System.Text.ASCIIEncoding.GetBytes(System.Char[],System.Int32,System.Int32,System.Byte[],System.Int32)	partial,effect		Encoding.ASCII.GetBytes(string) for a new array, or Ascii.FromUtf16 with its OperationStatus
@@ -3040,6 +3041,7 @@ M:System.Text.ASCIIEncoding.GetBytes(System.ReadOnlySpan{System.Char},System.Spa
 M:System.Text.ASCIIEncoding.GetBytes(System.String,System.Int32,System.Int32,System.Byte[],System.Int32)	partial,effect		Encoding.ASCII.GetBytes(string) for a new array, or Ascii.FromUtf16 with its OperationStatus
 M:System.Text.ASCIIEncoding.GetCharCount(System.Byte*,System.Int32)	partial		check count >= 0 and use an encoding with a replacement fallback
 M:System.Text.ASCIIEncoding.GetCharCount(System.Byte[],System.Int32,System.Int32)	partial		check index and count first and use an encoding with a replacement fallback
+M:System.Text.ASCIIEncoding.GetCharCount(System.ReadOnlySpan{System.Byte})	partial	replacing(this)	call it on a static encoding such as Encoding.UTF8, which replaces invalid input, or validate the input first
 M:System.Text.ASCIIEncoding.GetChars(System.Byte*,System.Int32,System.Char*,System.Int32)	partial,effect		Ascii.ToUtf16(source, destination, out var written), which returns an OperationStatus
 M:System.Text.ASCIIEncoding.GetChars(System.Byte[],System.Int32,System.Int32,System.Char[],System.Int32)	partial,effect		Encoding.ASCII.GetString for a new string, or Ascii.ToUtf16 with its OperationStatus
 M:System.Text.ASCIIEncoding.GetChars(System.ReadOnlySpan{System.Byte},System.Span{System.Char})	partial,effect		TryGetChars(bytes, chars, out var written), or Ascii.ToUtf16(bytes, chars, out var written)
@@ -3084,6 +3086,7 @@ M:System.Text.Encoding.Convert(System.Text.Encoding,System.Text.Encoding,System.
 M:System.Text.Encoding.GetByteCount(System.Char*,System.Int32)	partial		check count >= 0 and use an encoding with a replacement fallback (Encoding.UTF8, new UTF8Encoding()) or validate the input first
 M:System.Text.Encoding.GetByteCount(System.Char[])	partial	replacing(this)	call it on a static encoding such as Encoding.UTF8, which replaces invalid input, or validate the input first
 M:System.Text.Encoding.GetByteCount(System.Char[],System.Int32,System.Int32)	partial		check index >= 0, count >= 0 and index + count <= chars.Length first
+M:System.Text.Encoding.GetByteCount(System.ReadOnlySpan{System.Char})	partial	replacing(this)	call it on a static encoding such as Encoding.UTF8, which replaces invalid input, or validate the input first
 M:System.Text.Encoding.GetByteCount(System.String)	partial	replacing(this)	call it on a static encoding such as Encoding.UTF8, which replaces invalid input, or validate the input first
 M:System.Text.Encoding.GetByteCount(System.String,System.Int32,System.Int32)	partial		check index >= 0, count >= 0 and index <= s.Length - count first, on an encoding with a replacement fallback
 M:System.Text.Encoding.GetBytes(System.Char*,System.Int32,System.Byte*,System.Int32)	partial,effect		TryGetBytes(ReadOnlySpan<char>, Span<byte>, out var written) on a replacement-fallback encoding, or Utf8.FromUtf16
@@ -3097,6 +3100,7 @@ M:System.Text.Encoding.GetBytes(System.String,System.Int32,System.Int32,System.B
 M:System.Text.Encoding.GetCharCount(System.Byte*,System.Int32)	partial		check count >= 0 and use an encoding with a replacement fallback (Encoding.UTF8, new UTF8Encoding()) or validate the input first
 M:System.Text.Encoding.GetCharCount(System.Byte[])	partial	replacing(this)	call it on a static encoding such as Encoding.UTF8, which replaces invalid input, or validate the input first
 M:System.Text.Encoding.GetCharCount(System.Byte[],System.Int32,System.Int32)	partial		check index >= 0, count >= 0 and index + count <= bytes.Length first and use an encoding with a replacement fallback (Encoding.UTF8, new UTF8Encoding()) or validate the input first
+M:System.Text.Encoding.GetCharCount(System.ReadOnlySpan{System.Byte})	partial	replacing(this)	call it on a static encoding such as Encoding.UTF8, which replaces invalid input, or validate the input first
 M:System.Text.Encoding.GetChars(System.Byte*,System.Int32,System.Char*,System.Int32)	partial,effect		TryGetChars(ReadOnlySpan<byte>, Span<char>, out var written) on a replacement-fallback encoding, or Utf8.ToUtf16
 M:System.Text.Encoding.GetChars(System.Byte[])	partial	replacing(this)	call it on a static encoding such as Encoding.UTF8, which replaces invalid input, or validate the input first
 M:System.Text.Encoding.GetChars(System.Byte[],System.Int32,System.Int32)	partial		check index >= 0, count >= 0 and index + count <= bytes.Length first and use an encoding with a replacement fallback (Encoding.UTF8, new UTF8Encoding()) or validate the input first
@@ -3113,6 +3117,7 @@ M:System.Text.Encoding.GetMaxCharCount(System.Int32)	partial	byteCount >= 0	chec
 M:System.Text.Encoding.GetString(System.Byte*,System.Int32)	partial		check byteCount >= 0 and use an encoding with a replacement fallback (Encoding.UTF8, new UTF8Encoding()) or validate the input first
 M:System.Text.Encoding.GetString(System.Byte[])	partial	replacing(this)	call it on a static encoding such as Encoding.UTF8, which replaces invalid input, or validate the input first
 M:System.Text.Encoding.GetString(System.Byte[],System.Int32,System.Int32)	partial		check index and count against bytes.Length, then GetString(bytes.AsSpan(index, count)) on a replacement-fallback encoding
+M:System.Text.Encoding.GetString(System.ReadOnlySpan{System.Byte})	partial	replacing(this)	call it on a static encoding such as Encoding.UTF8, which replaces invalid input, or validate the input first
 M:System.Text.Encoding.RegisterProvider(System.Text.EncodingProvider)	effect		register providers once at startup in the shell
 M:System.Text.Encoding.get_DecoderFallback	total		
 M:System.Text.Encoding.get_EncoderFallback	total		
@@ -3294,6 +3299,7 @@ M:System.Text.UTF8Encoding.GetBytes(System.ReadOnlySpan{System.Char},System.Span
 M:System.Text.UTF8Encoding.GetBytes(System.String,System.Int32,System.Int32,System.Byte[],System.Int32)	partial,effect		Encoding.UTF8.GetBytes(string) for a new array, or Utf8.FromUtf16 with its OperationStatus
 M:System.Text.UTF8Encoding.GetCharCount(System.Byte*,System.Int32)	partial		check count >= 0 and use new UTF8Encoding() (replacement fallback)
 M:System.Text.UTF8Encoding.GetCharCount(System.Byte[],System.Int32,System.Int32)	partial		check index >= 0, count >= 0 and index + count <= bytes.Length first and use new UTF8Encoding()
+M:System.Text.UTF8Encoding.GetCharCount(System.ReadOnlySpan{System.Byte})	partial	replacing(this)	call it on a static encoding such as Encoding.UTF8, which replaces invalid input, or validate the input first
 M:System.Text.UTF8Encoding.GetChars(System.Byte*,System.Int32,System.Char*,System.Int32)	partial,effect		Utf8.ToUtf16(source, destination, out var read, out var written), which returns an OperationStatus
 M:System.Text.UTF8Encoding.GetChars(System.Byte[],System.Int32,System.Int32,System.Char[],System.Int32)	partial,effect		Encoding.UTF8.GetString for a new string, or Utf8.ToUtf16 with its OperationStatus
 M:System.Text.UTF8Encoding.GetChars(System.ReadOnlySpan{System.Byte},System.Span{System.Char})	partial,effect		Utf8.ToUtf16(bytes, chars, out var read, out var written), or TryGetChars

@@ -14,7 +14,7 @@ internal static class MemberFacts
 {
     public static readonly ImmutableHashSet<string> Names =
         ImmutableHashSet.Create("comparable", "nullable", "comparer", "nonempty", "format", "composite", "invariant", "distinct",
-            "zonefree", "zoned", "dated", "replacing");
+            "zonefree", "zoned", "dated", "replacing", "empty");
 
     // The static encodings whose fallbacks replace invalid input. Each instance is read-only, so its fallbacks stay
     // replacement fallbacks (measured 2026-12-01 with SDK 11.0.100, AGENTS.md "The member table").
@@ -42,6 +42,8 @@ internal static class MemberFacts
                 return use.Argument(first) is { } provider && IsInvariantProvider(provider);
             case "replacing":
                 return use.Value(first) is { } encoding && IsReplacingEncoding(encoding);
+            case "empty":
+                return use.Value(first) is { } collection && IsEmptyInstance(collection);
             case "format":
                 return use.Argument(first) is { } format && FormatFacts.Accepts(use.Member.ContainingType, format);
             case "composite":
@@ -194,6 +196,30 @@ internal static class MemberFacts
         return Strip(value) is IPropertyReferenceOperation { Instance: null, Property: { } property }
                && ReplacingEncodings.Contains(property.Name)
                && SystemTypes.IsNamed(property.ContainingType, "System.Text", "Encoding");
+    }
+
+    /// <summary>
+    ///     The static <c>Empty</c> of an immutable or frozen collection, as the call writes it:
+    ///     <c>ImmutableSortedDictionary&lt;string, int&gt;.Empty</c>. It holds no elements, so a member whose failure needs
+    ///     elements, such as <c>WithComparers</c> with keys that collide under the new comparer, has nothing to fail on. A
+    ///     collection in a variable, field or parameter, or one that a call such as <c>Empty.Add</c> returns, can hold
+    ///     elements.
+    /// </summary>
+    private static bool IsEmptyInstance(IOperation value)
+    {
+        if (Strip(value) is not ((IFieldReferenceOperation or IPropertyReferenceOperation { Property.Parameters.IsEmpty: true })
+            and IMemberReferenceOperation { Instance: null, Member: { Name: "Empty", ContainingType: { } collection } member }))
+            return false;
+
+        var type = member switch
+        {
+            IFieldSymbol field => field.Type,
+            IPropertySymbol property => property.Type,
+            _ => null
+        };
+
+        return SymbolEqualityComparer.Default.Equals(type?.OriginalDefinition, collection.OriginalDefinition)
+               && collection.ContainingNamespace?.ToDisplayString() is "System.Collections.Immutable" or "System.Collections.Frozen";
     }
 
     /// <summary>The operand behind parentheses and conversions without an operator method.</summary>
