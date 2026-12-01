@@ -95,7 +95,7 @@ Observed with SDK 11.0.100, whose compiler is Roslyn 5.12.0, and with the 5.12.0
   cases are its `UnionCaseTypes`. As a case of another union, and as the constraint of a type parameter, it stands
   for its direct subtypes: a value of `V where V : Link<int>` is one of the subtypes of `Link<int>`.
 - Where the rules apply:
-  - inside core: FP0101 to FP0303, FP0401, FP0601 to FP0802;
+  - inside core: FP0101 to FP0303, FP0401, FP0405, FP0601 to FP0802;
   - on direct subtypes of every closed class: FP0403;
   - on every union and union value in the compilation: FP0404, FP0501, FP0502, FP0503;
   - on types outside core: FP0803.
@@ -202,7 +202,10 @@ analyzer DLL, so the DLL carries the table as data and reads no resource.
   its row. A `Uri` counts with an ASCII address that starts with no slash or backslash and, when absolute, has the
   scheme `http`, `https`, `ws`, `wss`, `ftp` or `mailto` and is no file or UNC path; such an address reads neither the
   platform's path rules nor a registered parser. The analyzer calls each member directly and uses no reflection.
-- **Instead**: on every row with `partial`, `hidden` or `effect`, what the message tells the reader to write.
+- **Instead**: on every row with `partial`, `hidden` or `effect`, what the message tells the reader to write. On a
+  `partial` row it names a test or a form that tells a missing value apart, such as a list pattern, ahead of a
+  `…OrDefault` sibling, which it names for a nullable element type. It suggests no stand-in for a missing result,
+  such as `GetValueOrDefault(fallback)`, since a caller cannot tell one from a real result ("Boundaries").
 - **Lookup**: a use finds its row by `ISymbol.GetDocumentationCommentId()` of the member's original definition, an
   extension method by its static form. A property whose getter and setter differ has one row per accessor
   (`M:T.get_X`, `M:T.set_X(…)`) in place of its `P:` row. A read looks up the getter, a write the setter, a compound
@@ -242,6 +245,7 @@ analyzer DLL, so the DLL carries the table as data and reads no resource.
 | FP0401 | A class or record in core is open: it carries neither `sealed`, `static` nor `closed`. Cases of a closed class belong to FP0403 | the type's name |
 | FP0403 | A direct subtype of a closed class carries neither `sealed` nor `closed` | the case's name |
 | FP0404 | Creates the empty value of a union struct whose `Value` is an auto-property. This covers `default`, `default(U)`, and calls to the implicit parameterless constructor with `new U()` or target-typed `new()`, unless an object initializer assigns `Value` | that expression |
+| FP0405 | Writes a flag tuple, a tuple type with a `bool` element and an element of another type, in the result type of a method, local function, lambda, property, indexer, user-defined operator or conversion, or delegate, and in a positional record parameter that declares a property. The tuple counts anywhere in that type: as a type argument (`IEnumerable<(bool, int)>`), an array element, inside `Nullable<T>`, a `ref` result or another tuple, written as `(…)`, as `ValueTuple<…>` or as an alias of either. A caller can read the value without reading the flag. A tuple of `bool` elements alone is a set of independent flags | the written tuple type, or the alias name |
 | FP0501 | A `switch` expression arm or `switch` statement label over a union value is a catch-all: `_`, `var x`, `default:`, a property pattern without subpatterns `{ }`, any `not` pattern, or a type pattern (with or without a designation) whose type every case converts to (the union itself, a shared base type or interface, `object`). The input type or a type it always converts to also counts, including for constrained parameters. A pattern naming the only case explicitly is allowed, also when that case is `object` or an interface. Every pattern position whose input is a union value counts, including tuple elements, positional and property subpatterns and the sides of logical patterns. A top-level catch-all over a tuple with a union element also counts | that pattern, or the `default` keyword |
 | FP0502 | A `switch` statement over a union value has no catch-all and leaves a case unhandled (handling: below). For a type parameter, the cases come from its most derived class constraint. Behind a cast to `object` or an interface, no label handles a case of a union that holds its case in `Value` | the `switch` keyword |
 | FP0503 | Picks one case out of a union value outside a `switch`: an `is` expression whose pattern names a type, or an `as` expression | the type or pattern to the right of `is`; the type to the right of `as` |
@@ -478,9 +482,11 @@ matches and no label of an earlier section does, so a section whose case labels 
 it number more than 1024 is reported; a `default` label in it adds every case label of the switch. A condition,
 pattern or value nested more than 100 levels deep is unknown.
 
-Use a total alternative such as `TryParse`, `FirstOrDefault`, `TryGetValue`, a list pattern or a type pattern;
-for a member of the member table, the message names the row's instead. For an integer conversion that can
-overflow, check the range and cast the value on the in-range branch.
+The message names `Fprog.Option<T>` and `Fprog.Result<T, TError>` for the failure and `FPROG_TYPES` as their
+source ("Package and release"), then the way around the failing call: the row's instead for a member of the member
+table, and for the dictionary, position, division and cast forms `TryGetValue`, a list pattern or an index test, a
+divisor test and a type pattern. For an integer conversion that can overflow, check the range and cast the value on
+the in-range branch.
 
 ### Reached from a parameter, reached from a field, mutating call (FP0104, FP0105, FP0203)
 
@@ -652,13 +658,29 @@ FP0601 reports `dynamic`, so a call bound at run time is already marked at its s
 ## Package and release
 
 - The product is the NuGet package `ANcpLua.Fprog.Analyzers`, packed from `ANcpLua.Fprog.Analyzers/ANcpLua.Fprog.Analyzers.csproj`. It
-  holds the analyzer DLL under `analyzers/dotnet/cs`, the source file `contentFiles/cs/any/Fprog/FprogAttributes.cs`,
-  `README.md` and `LICENSE`. It has no `lib/` folder and no dependencies, because the compiler provides Roslyn.
+  holds the analyzer DLL under `analyzers/dotnet/cs`, the source files `FprogAttributes.cs` and `FprogTypes.cs` under
+  `contentFiles/cs/any/Fprog/`, `README.md` and `LICENSE`. It has no `lib/` folder and no dependencies, because the
+  compiler provides Roslyn.
 - `ANcpLua.Fprog.Analyzers/contentFiles/FprogAttributes.cs` compiles `Fprog.FunctionalCoreAttribute` into the consuming project
   as an internal type; `FPROG_NO_ATTRIBUTES` leaves it out. It declares the same targets as
   `FpAnalyzerTestHost.AnnotationsSource` and `demo/Fprog.Annotations.cs`. Change the three together.
+- `ANcpLua.Fprog.Analyzers/contentFiles/FprogTypes.cs` compiles into a project that defines `FPROG_TYPES`:
+  `Fprog.Option<T>` with the cases `Some<T>(T Value)` and `None`, and `Fprog.Result<T, TError>` with the cases
+  `Ok<T>(T Value)` and `Error<TError>(TError Reason)`, each case a `readonly record struct` and every type `public`
+  and `[Fprog.FunctionalCore]`. The types cross assembly boundaries: the project that owns the domain defines the
+  symbol, and the projects that reference it use its types. A copy in each project would give every assembly its own
+  `Fprog.Option<T>`, and a second definer gets CS0436 (SDK 11.0.100, 2026-12-01). The cases wrap their values,
+  because with a bare `T` as a case `Option<object>` and `Result<string, string>` could not tell their cases apart.
+  The file carries an `auto-generated` header, so a consumer's analyzers leave it alone; `PackageSourceTests` hold
+  its declarations and their uses to every rule and the compiler's warnings, in one project and across a reference
+  assembly. The surface stays at these six types; a member such as `Map` joins them when a demo needs it, held to
+  the same tests.
 - `ANcpLua.Fprog.Analyzers.Playground/` is the production NuGet acceptance gate. Run `make playground` to pack and test a local
-  candidate. The Playground consumes the package reference and its marker source in isolated clean projects. Require a
+  candidate. The Playground consumes the package reference and its source files in isolated clean projects. Its
+  `ReferencedTypes` project is the domain project of a two-project consumer: it defines `FPROG_TYPES` and returns
+  `Fprog.Option<T>` from a public core method (`demo/ReferencedTypes/Guests.cs`), and the consumer project, which
+  references it and the package without the define, matches on the result (`demo/HappyPath/Fp0405_FlagTuple.cs`).
+  `verify.py` checks that the domain project defines the symbol and the consumer does not. Require a
   clean happy path and the expected diagnostic ID, source location and count on the unhappy path for every shipped rule.
   Preserve this coverage when adding or changing a rule. The demo and rule unit tests also run in CI.
 - For a release, prepare the exact stable `VersionPrefix`, released changelog heading, README version and rule tracking.
@@ -727,6 +749,10 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   and `-` as mathematical integers, so a test that holds because its arithmetic overflows, such as
   `k + 1 <= c.Length` for `k = int.MaxValue` or `d - int.MinValue < 0` for `d = 0`, is at the numeric limit below.
 - FP0303 (b) relies on nullable annotations.
+- FP0405 reads the result types that a member writes, the values its caller receives. A flag tuple that a field,
+  a parameter or a local holds, or that `var` or a lambda without a written return type infers, is left to the
+  author. So are `bool?` next to a value, whose element type is `Nullable<bool>`, and `System.Tuple<…>`, a class that
+  C# does not treat as a tuple type.
 - Totality stops at the numeric limit. An operation that fails only at the edge of a numeric or representable
   range is left to the author: `decimal` and `checked` arithmetic, `Math.Abs(int.MinValue)`, `int.MinValue / -1`,
   a sum that overflows, a date beyond year 9999. Reporting these would flag every `decimal` sum in money code. The

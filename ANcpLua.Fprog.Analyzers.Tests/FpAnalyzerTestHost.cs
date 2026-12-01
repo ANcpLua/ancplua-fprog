@@ -144,6 +144,21 @@ internal static class FpAnalyzerTestHost
         return test.RunAsync(cancellationToken);
     }
 
+    /// <summary>
+    ///     Runs every analyzer and the compiler's warnings against a consumer of a metadata-only reference assembly,
+    ///     the form in which a build passes a referenced project to the compiler.
+    /// </summary>
+    public static Task VerifyAllWithReferenceAssemblyAsync(string source, string librarySource,
+        CancellationToken cancellationToken, params DiagnosticResult[] expected)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var library = TestCompilation.Create(librarySource, "ReferencedTypes");
+        var reference = TestCompilation.ToImageReference(library, true);
+        var test = CreateTest(new RuleTest(AllAnalyzers.Value), source, expected, reference);
+        test.CompilerDiagnostics = CompilerDiagnostics.Warnings;
+        return test.RunAsync(cancellationToken);
+    }
+
     /// <summary>Runs a single analyzer type. Useful while developing one rule.</summary>
     public static Task VerifyAsync<TAnalyzer>(
         string source,

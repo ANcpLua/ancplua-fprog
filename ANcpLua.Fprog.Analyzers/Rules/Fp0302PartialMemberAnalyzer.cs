@@ -16,13 +16,18 @@ namespace ancplua_fprog.Rules;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
 {
-    private const string TotalSibling =
-        "use its total sibling (TryParse, FirstOrDefault, TryGetValue, a list pattern, a type pattern) or guard it";
+    private const string CastInstead = "a type pattern such as value is Derived derived";
+
+    private const string KeyInstead = "TryGetValue(key, out var value)";
+
+    private const string PositionInstead = "a list pattern, or check the index against Length or Count first";
+
+    private const string DivisionInstead = "check that the divisor is not 0 first";
 
     private static readonly DiagnosticDescriptor Rule = FpDescriptors.Create(
         "FP0302",
         "Use total operations in the functional core",
-        "'{0}' fails for some inputs; instead: {1}, and return the failure as a value");
+        "'{0}' fails for some inputs; return the failure as Fprog.Option<T> or Fprog.Result<T, TError>, which the package compiles into the project that defines FPROG_TYPES; instead of '{0}': {1}");
 
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [Rule];
@@ -71,7 +76,7 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
                     Operand.Type: INamedTypeSymbol { SpecialType: not SpecialType.System_Object } source,
                     Type: INamedTypeSymbol destination
                 } when IsPartialCast(context.Compilation, source, destination):
-                Report(context, cast.GetLocation(), "cast", TotalSibling);
+                Report(context, cast.GetLocation(), "cast", CastInstead);
                 return;
         }
 
@@ -107,7 +112,7 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
         if (IsDictionaryIndexer(definition.ContainingType, definition.Parameters[0].Type))
         {
             if (!WriteOnlyTarget(reference))
-                Report(context, MemberSyntax.ElementAccessLocation(reference.Syntax), "this[]", TotalSibling);
+                Report(context, MemberSyntax.ElementAccessLocation(reference.Syntax), "this[]", KeyInstead);
 
             return;
         }
@@ -120,7 +125,7 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
     {
         var use = context.Operation;
         if (!WriteOnlyTarget(use) && !PartialUseGuards.GuardsPosition(use, collection, indices))
-            Report(context, MemberSyntax.ElementAccessLocation(use.Syntax), "this[]", TotalSibling);
+            Report(context, MemberSyntax.ElementAccessLocation(use.Syntax), "this[]", PositionInstead);
     }
 
     private static bool IsDictionaryIndexer(INamedTypeSymbol type, ITypeSymbol keyType)
@@ -190,7 +195,7 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeDivision(OperationAnalysisContext context, IOperation divisor, SyntaxToken token)
     {
         if (!IsKnownNonzero(divisor) && !PartialUseGuards.GuardsDivisor(context.Operation, divisor))
-            Report(context, token.GetLocation(), token.ValueText, TotalSibling);
+            Report(context, token.GetLocation(), token.ValueText, DivisionInstead);
     }
 
     private static bool IsKnownNonzero(IOperation value)

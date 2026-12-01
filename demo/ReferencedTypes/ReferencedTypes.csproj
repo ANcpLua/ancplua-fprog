@@ -1,1 +1,14 @@
-<Project Sdk="Microsoft.NET.Sdk" />
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- The domain project of the demo. It defines FPROG_TYPES, so it compiles the package's Fprog.Option<T> and
+         Fprog.Result<T, TError>, and the projects that reference it use them. A NuGet consumer gets the file from the
+         package; the demo links it from the analyzer project. -->
+    <PropertyGroup>
+        <DefineConstants>$(DefineConstants);FPROG_TYPES</DefineConstants>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="$(MSBuildThisFileDirectory)../../ANcpLua.Fprog.Analyzers/contentFiles/FprogTypes.cs" Link="Fprog/FprogTypes.cs" />
+    </ItemGroup>
+
+</Project>

@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <!-- The domain project: FPROG_TYPES compiles the package's Fprog.Option<T> and Fprog.Result<T, TError> here, and the
+       consumer project, which references this project and the package without the define, uses them. -->
   <PropertyGroup>
     <ErrorLog>$(BaseIntermediateOutputPath)ReferencedTypes.sarif,version=2.1</ErrorLog>
+    <DefineConstants>$(DefineConstants);FPROG_TYPES</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../demo/ReferencedTypes/*.cs" />

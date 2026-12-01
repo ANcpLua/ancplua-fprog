@@ -1,18 +1,19 @@
 using System;
 using System.Globalization;
+using Fprog;
 
 namespace Demo.Fp0302_ParseExactAndConvert;
 
 [Fprog.FunctionalCore]
 public static class ImportDates
 {
-    public static (bool Parsed, DateTime Value) Year(string text)
+    public static Option<DateTime> Year(string text)
         => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var year) && year is >= 1 and <= 9999
-            ? (true, DateTime.MinValue.AddYears(year - 1))
-            : (false, DateTime.UnixEpoch);
+            ? new Some<DateTime>(DateTime.MinValue.AddYears(year - 1))
+            : new None();
 
-    public static (bool Parsed, int Value) Quantity(string text)
+    public static Option<int> Quantity(string text)
         => int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var quantity)
-            ? (true, quantity)
-            : (false, 0);
+            ? new Some<int>(quantity)
+            : new None();
 }

@@ -12,7 +12,8 @@ B1 `Math.Abs(int.MinValue)`, B10 `checked(a + b)` and B11 `decimal` multiplicati
 (`limit` rows of the member table, or built-in operators); D2 returns a sentinel value.
 
 The member table closed B2 to B9, B12 to B15 and C1 to C7 on 2026-12-01. Their files moved to `UnhappyPath` and
-`HappyPath` under the same names.
+`HappyPath` under the same names. FP0405 closed D1 on 2026-12-01: `Fp0303_FlagTuple.cs` became the pair
+`Fp0405_FlagTuple.cs`.
 
 ## Totality (FP0302)
 
@@ -98,16 +99,6 @@ commit 64efc5e). 45 of the 219 write through a pointer or into a Shell type, whi
   `UriParser.Register`, `ClearCachedData`).
 - **Closes it:** FP0104 and FP0105 read the `effect` class of the member table and the parameter each effect writes,
   in place of the name list in `Mutators.cs`, and a rule reports a change of process-wide state inside the core.
-
-## Missing results (FP0303)
-
-### `Fp0303_FlagTuple.cs` (D1)
-
-- **Happens:** `(bool Found, string Name)` lets a caller read `Name` without reading `Found`.
-- **Silent because:** FP0103 takes `out`, FP0301 takes `throw` and FP0303 takes `T?`. A tuple with a flag is what
-  is left, and no rule looks at it. Five HappyPath files return one.
-- **Closes it:** `Option<T>` and `Result<T, TError>` unions delivered with the package, and a rule that reports a
-  `bool` next to another element in a returned tuple.
 
 ## Rules switched off in source
 

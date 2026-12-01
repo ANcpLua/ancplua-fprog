@@ -10,7 +10,10 @@ One C# file per case, named after the rule and the case it tests. Every case exi
 
 The three demo projects compile with the analyzers of this repository (`../ANcpLua.Fprog.Analyzers/ANcpLua.Fprog.Analyzers.csproj` as analyzer
 reference), with nullable enabled and .NET 11's default language version, C# 15.
-The warning-free ReferencedTypes library provides the payment and shipment hierarchies for the FP0502 demos.
+The warning-free ReferencedTypes library provides the payment and shipment hierarchies for the FP0502 demos. It is
+also the domain project of the FP0405 demo: it defines `FPROG_TYPES`, so it compiles the package's
+`Fprog.Option<T>` and `Fprog.Result<T, TError>` from `../ANcpLua.Fprog.Analyzers/contentFiles/FprogTypes.cs`, and
+HappyPath and UnhappyPath use them through the project reference.
 
 ## Expected numbers
 
@@ -19,7 +22,7 @@ Generated from `python3 demo/count.py --json`.
 | Project | Errors | Warnings | Infos |
 | --- | --- | --- | --- |
 | HappyPath | 0 | 0 | 0 |
-| UnhappyPath | 0 | 209 | 0 |
+| UnhappyPath | 0 | 210 | 0 |
 | KnownGaps | 0 | 0 | 0 |
 
 | UnhappyPath file | Warnings | IDs |
@@ -84,6 +87,7 @@ Generated from `python3 demo/count.py --json`.
 | `Fp0403_CaseLeftOpen.cs` | 1 | FP0403 x1 |
 | `Fp0404_ComputedUnionValue.cs` | 4 | FP0404 x4 |
 | `Fp0404_EmptyUnion.cs` | 3 | FP0404 x3 |
+| `Fp0405_FlagTuple.cs` | 1 | FP0405 x1 |
 | `Fp0501_CatchAllBehindCast.cs` | 1 | FP0501 x1 |
 | `Fp0501_CatchAllInTuple.cs` | 1 | FP0501 x1 |
 | `Fp0501_IncompleteClosedHierarchy.cs` | 1 | FP0501 x1 |

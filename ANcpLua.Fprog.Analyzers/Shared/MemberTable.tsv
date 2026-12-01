@@ -804,8 +804,8 @@ M:System.Collections.Immutable.ImmutableSortedDictionary`2.SetItems(System.Colle
 M:System.Collections.Immutable.ImmutableSortedDictionary`2.ValueRef(`0)	partial		TryGetValue(key, out var value)
 M:System.Collections.Immutable.ImmutableSortedDictionary`2.WithComparers(System.Collections.Generic.IComparer{`0})	partial		check that no two keys with different values collide under the new comparer, or rebuild with ImmutableSortedDictionary.Create<K,V>(comparer).SetItems(dictionary)
 M:System.Collections.Immutable.ImmutableSortedDictionary`2.WithComparers(System.Collections.Generic.IComparer{`0},System.Collections.Generic.IEqualityComparer{`1})	partial		check that no two keys with values unequal under valueComparer collide under the new comparer, or rebuild with Create(comparers).SetItems(dictionary)
-M:System.Collections.Immutable.ImmutableSortedSet`1.Builder.ItemRef(System.Int32)	partial	0 <= index && index < n	check index < Count first, or use ElementAtOrDefault
-M:System.Collections.Immutable.ImmutableSortedSet`1.ItemRef(System.Int32)	partial	0 <= index && index < n	check index < Count first, or use ElementAtOrDefault
+M:System.Collections.Immutable.ImmutableSortedSet`1.Builder.ItemRef(System.Int32)	partial	0 <= index && index < n	check 0 <= index && index < Count first
+M:System.Collections.Immutable.ImmutableSortedSet`1.ItemRef(System.Int32)	partial	0 <= index && index < n	check 0 <= index && index < Count first
 M:System.Collections.Immutable.ImmutableStack.Pop``1(System.Collections.Immutable.IImmutableStack{``0},``0@)	partial	n > 0	check stack.IsEmpty first, then Peek and Pop
 M:System.Collections.Immutable.ImmutableStack`1.Peek	partial	n > 0	check IsEmpty first
 M:System.Collections.Immutable.ImmutableStack`1.PeekRef	partial	n > 0	check IsEmpty first
@@ -930,8 +930,8 @@ M:System.Convert.ToChar(System.Object)	partial		switch on the value's type; take
 M:System.Convert.ToChar(System.Object,System.IFormatProvider)	partial		switch on the value's type; take one-char text with a list pattern [var c]
 M:System.Convert.ToChar(System.SByte)	partial	value >= 0	check value >= 0 first, then cast (char)value
 M:System.Convert.ToChar(System.Single)	partial		this conversion always throws; convert to an integer, check 0 to 65535, then cast (char)
-M:System.Convert.ToChar(System.String)	partial	n == 1	a list pattern: value is [var c] ? c : fallback
-M:System.Convert.ToChar(System.String,System.IFormatProvider)	partial	n == 1	a list pattern: value is [var c] ? c : fallback
+M:System.Convert.ToChar(System.String)	partial	n == 1	a list pattern: value is [var c]
+M:System.Convert.ToChar(System.String,System.IFormatProvider)	partial	n == 1	a list pattern: value is [var c]
 M:System.Convert.ToChar(System.UInt16)	total		
 M:System.Convert.ToChar(System.UInt32)	partial	value <= 65535	check value <= 65535 first, then cast (char)value
 M:System.Convert.ToChar(System.UInt64)	partial	value <= 65535	check value <= 65535 first, then cast (char)value
@@ -2004,7 +2004,7 @@ M:System.Linq.Enumerable.Average(System.Collections.Generic.IEnumerable{System.N
 M:System.Linq.Enumerable.Average(System.Collections.Generic.IEnumerable{System.Single})	partial	n > 0	check n > 0 first, or average (float?)x which gives null when empty
 M:System.Linq.Enumerable.Average``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Decimal})	partial	n > 0	check n > 0 first, or a selector returning decimal? which gives null when empty
 M:System.Linq.Enumerable.Average``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Double})	partial	n > 0	check n > 0 first, or a selector returning double? which gives null when empty
-M:System.Linq.Enumerable.Average``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Int32})	partial	n >= 1	check Any() first, or source.Select(selector).DefaultIfEmpty().Average()
+M:System.Linq.Enumerable.Average``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Int32})	partial	n >= 1	check Any() first, or a selector returning int? which gives null when empty
 M:System.Linq.Enumerable.Average``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Int64})	partial	n > 0	check n > 0 first, or a selector returning long? which gives null when empty
 M:System.Linq.Enumerable.Average``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Nullable{System.Decimal}})	limit		
 M:System.Linq.Enumerable.Average``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Nullable{System.Double}})	total		
@@ -2016,12 +2016,12 @@ M:System.Linq.Enumerable.Cast``1(System.Collections.IEnumerable)	partial		OfType
 M:System.Linq.Enumerable.Chunk``1(System.Collections.Generic.IEnumerable{``0},System.Int32)	partial	size >= 1	check size >= 1 first
 M:System.Linq.Enumerable.Count``1(System.Collections.Generic.IEnumerable{``0})	limit		
 M:System.Linq.Enumerable.Count``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Boolean})	limit		
-M:System.Linq.Enumerable.ElementAt``1(System.Collections.Generic.IEnumerable{``0},System.Index)	partial		ElementAtOrDefault(index) or a list pattern
-M:System.Linq.Enumerable.ElementAt``1(System.Collections.Generic.IEnumerable{``0},System.Int32)	partial	index >= 0 && index < n	ElementAtOrDefault(index) or a list pattern
-M:System.Linq.Enumerable.First``1(System.Collections.Generic.IEnumerable{``0})	partial	n > 0	FirstOrDefault() or a list pattern [var first, ..]
-M:System.Linq.Enumerable.First``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Boolean})	partial		FirstOrDefault(predicate) or a list pattern on Where(predicate)
-M:System.Linq.Enumerable.Last``1(System.Collections.Generic.IEnumerable{``0})	partial	n > 0	LastOrDefault() or a list pattern [.., var last]
-M:System.Linq.Enumerable.Last``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Boolean})	partial		LastOrDefault(predicate) and handle the default
+M:System.Linq.Enumerable.ElementAt``1(System.Collections.Generic.IEnumerable{``0},System.Index)	partial		a list pattern, or ElementAtOrDefault(index) over a nullable element type
+M:System.Linq.Enumerable.ElementAt``1(System.Collections.Generic.IEnumerable{``0},System.Int32)	partial	index >= 0 && index < n	a list pattern, or ElementAtOrDefault(index) over a nullable element type
+M:System.Linq.Enumerable.First``1(System.Collections.Generic.IEnumerable{``0})	partial	n > 0	a list pattern [var first, ..], or FirstOrDefault() over a nullable element type
+M:System.Linq.Enumerable.First``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Boolean})	partial		Where(predicate).Take(1).ToArray() matched with a list pattern [var first], or FirstOrDefault(predicate) over a nullable element type
+M:System.Linq.Enumerable.Last``1(System.Collections.Generic.IEnumerable{``0})	partial	n > 0	a list pattern [.., var last], or LastOrDefault() over a nullable element type
+M:System.Linq.Enumerable.Last``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Boolean})	partial		Where(predicate).ToArray() matched with a list pattern [.., var last], or LastOrDefault(predicate) over a nullable element type
 M:System.Linq.Enumerable.LongCount``1(System.Collections.Generic.IEnumerable{``0})	limit		
 M:System.Linq.Enumerable.LongCount``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Boolean})	limit		
 M:System.Linq.Enumerable.Max(System.Collections.Generic.IEnumerable{System.Decimal})	partial	n > 0	check n > 0 first, or Max over (decimal?)x which gives null when empty
@@ -2049,7 +2049,7 @@ M:System.Linq.Enumerable.Max``1(System.Collections.Generic.IEnumerable{``0},Syst
 M:System.Linq.Enumerable.Max``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Nullable{System.Single}})	total		
 M:System.Linq.Enumerable.Max``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Single})	partial	n > 0	check n > 0 first, or a selector returning float? which gives null when empty
 M:System.Linq.Enumerable.Max``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1})	partial	comparable(TResult) && (nullable(TResult) || n > 0)	check the source is non-empty first, or select a nullable result
-M:System.Linq.Enumerable.Min(System.Collections.Generic.IEnumerable{System.Decimal})	partial	n > 0	check source.Any() first, or source.DefaultIfEmpty(fallback).Min()
+M:System.Linq.Enumerable.Min(System.Collections.Generic.IEnumerable{System.Decimal})	partial	n > 0	check source.Any() first, or Min over (decimal?)x which gives null when empty
 M:System.Linq.Enumerable.Min(System.Collections.Generic.IEnumerable{System.Double})	partial	n > 0	check n > 0 first, or Min over (double?)x which gives null when empty
 M:System.Linq.Enumerable.Min(System.Collections.Generic.IEnumerable{System.Int32})	partial	n > 0	check n > 0 first, or Min over (int?)x which gives null when empty
 M:System.Linq.Enumerable.Min(System.Collections.Generic.IEnumerable{System.Int64})	partial	n > 0	check n > 0 first, or Min over (long?)x which gives null when empty
@@ -2123,12 +2123,12 @@ M:System.Linq.ImmutableArrayExtensions.Aggregate``1(System.Collections.Immutable
 M:System.Linq.ImmutableArrayExtensions.Aggregate``2(System.Collections.Immutable.ImmutableArray{``1},``0,System.Func{``0,``1,``0})	total		
 M:System.Linq.ImmutableArrayExtensions.Aggregate``3(System.Collections.Immutable.ImmutableArray{``2},``0,System.Func{``0,``2,``0},System.Func{``0,``1})	total		
 M:System.Linq.ImmutableArrayExtensions.ElementAt``1(System.Collections.Immutable.ImmutableArray{``0},System.Int32)	partial	index >= 0 && index < n	check 0 <= index < Length first, or a list pattern
-M:System.Linq.ImmutableArrayExtensions.First``1(System.Collections.Immutable.ImmutableArray{``0})	partial	n > 0	FirstOrDefault() or a list pattern [var first, ..]
-M:System.Linq.ImmutableArrayExtensions.First``1(System.Collections.Immutable.ImmutableArray{``0},System.Func{``0,System.Boolean})	partial		FirstOrDefault(predicate) and handle the default
-M:System.Linq.ImmutableArrayExtensions.First``1(System.Collections.Immutable.ImmutableArray{``0}.Builder)	partial	n > 0	FirstOrDefault(builder) or check Count > 0 first
-M:System.Linq.ImmutableArrayExtensions.Last``1(System.Collections.Immutable.ImmutableArray{``0})	partial	n > 0	LastOrDefault() or a list pattern [.., var last]
-M:System.Linq.ImmutableArrayExtensions.Last``1(System.Collections.Immutable.ImmutableArray{``0},System.Func{``0,System.Boolean})	partial		LastOrDefault(predicate) and handle the default
-M:System.Linq.ImmutableArrayExtensions.Last``1(System.Collections.Immutable.ImmutableArray{``0}.Builder)	partial	n > 0	LastOrDefault(builder) or check Count > 0 first
+M:System.Linq.ImmutableArrayExtensions.First``1(System.Collections.Immutable.ImmutableArray{``0})	partial	n > 0	a list pattern [var first, ..], or FirstOrDefault() over a nullable element type
+M:System.Linq.ImmutableArrayExtensions.First``1(System.Collections.Immutable.ImmutableArray{``0},System.Func{``0,System.Boolean})	partial		Where(predicate).Take(1).ToArray() matched with a list pattern [var first], or FirstOrDefault(predicate) over a nullable element type
+M:System.Linq.ImmutableArrayExtensions.First``1(System.Collections.Immutable.ImmutableArray{``0}.Builder)	partial	n > 0	check Count > 0 first, or FirstOrDefault(builder) over a nullable element type
+M:System.Linq.ImmutableArrayExtensions.Last``1(System.Collections.Immutable.ImmutableArray{``0})	partial	n > 0	a list pattern [.., var last], or LastOrDefault() over a nullable element type
+M:System.Linq.ImmutableArrayExtensions.Last``1(System.Collections.Immutable.ImmutableArray{``0},System.Func{``0,System.Boolean})	partial		Where(predicate).ToArray() matched with a list pattern [.., var last], or LastOrDefault(predicate) over a nullable element type
+M:System.Linq.ImmutableArrayExtensions.Last``1(System.Collections.Immutable.ImmutableArray{``0}.Builder)	partial	n > 0	check Count > 0 first, or LastOrDefault(builder) over a nullable element type
 M:System.Linq.ImmutableArrayExtensions.SingleOrDefault``1(System.Collections.Immutable.ImmutableArray{``0})	partial	n <= 1	a list pattern ([] or [var single])
 M:System.Linq.ImmutableArrayExtensions.SingleOrDefault``1(System.Collections.Immutable.ImmutableArray{``0},System.Func{``0,System.Boolean})	partial		Where(predicate).Take(2) matched with a list pattern
 M:System.Linq.ImmutableArrayExtensions.Single``1(System.Collections.Immutable.ImmutableArray{``0})	partial	n == 1	a list pattern: source is [var only]
@@ -3658,8 +3658,8 @@ P:System.Collections.Immutable.ImmutableArray`1.Item(System.Int32)	partial	index
 P:System.Collections.Immutable.ImmutableDictionary`2.Item(`0)	partial		TryGetValue(key, out var value)
 P:System.Collections.Immutable.ImmutableList`1.Item(System.Int32)	partial	index >= 0 && index < n	check index < Count first or use a list pattern
 P:System.Collections.Immutable.ImmutableSortedDictionary`2.Item(`0)	partial		TryGetValue(key, out var value)
-P:System.Collections.Immutable.ImmutableSortedSet`1.Builder.Item(System.Int32)	partial	0 <= index && index < n	check index < Count first, or use ElementAtOrDefault
-P:System.Collections.Immutable.ImmutableSortedSet`1.Item(System.Int32)	partial	0 <= index && index < n	check index < Count first, or use ElementAtOrDefault
+P:System.Collections.Immutable.ImmutableSortedSet`1.Builder.Item(System.Int32)	partial	0 <= index && index < n	check 0 <= index && index < Count first
+P:System.Collections.Immutable.ImmutableSortedSet`1.Item(System.Int32)	partial	0 <= index && index < n	check 0 <= index && index < Count first
 P:System.Collections.ObjectModel.KeyedCollection`2.Item(`0)	partial		TryGetValue(key, out var item)
 P:System.Collections.ObjectModel.ReadOnlyCollection`1.Item(System.Int32)	partial	0 <= index && index < n	check index < Count first or use a list pattern
 P:System.Collections.ObjectModel.ReadOnlyDictionary`2.Item(`0)	partial		TryGetValue(key, out var value)
@@ -3681,7 +3681,7 @@ P:System.IntPtr.MaxValue	hidden(platform)		use a fixed-width bound such as int.M
 P:System.IntPtr.MinValue	hidden(platform)		use long.MinValue or int.MinValue explicitly
 P:System.IntPtr.Size	hidden(platform)		take the pointer size as a parameter, or use fixed-width types
 P:System.Lazy`1.Value	partial,effect		compute the value directly, or pass it in already computed
-P:System.Nullable`1.Value	partial	HasValue	GetValueOrDefault(fallback) or a pattern such as x is { } value
+P:System.Nullable`1.Value	partial	HasValue	check HasValue first, or a pattern such as x is { } value
 P:System.Numerics.Vector.IsHardwareAccelerated	hidden(platform)		take the choice of code path from the shell as a parameter
 P:System.Numerics.Vector`1.AllBitsSet	hidden(platform)		use the fixed-width Vector128<T>.AllBitsSet
 P:System.Numerics.Vector`1.Count	hidden(platform)		Vector128<T>.Count, which is fixed

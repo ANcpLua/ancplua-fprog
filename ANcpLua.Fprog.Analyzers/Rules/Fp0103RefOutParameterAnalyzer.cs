@@ -24,7 +24,7 @@ public sealed class Fp0103RefOutParameterAnalyzer : DiagnosticAnalyzer
     private static readonly DiagnosticDescriptor Rule = FpDescriptors.Create(
         "FP0103",
         "Do not use ref or out parameters in the functional core",
-        "Return the value that parameter '{0}' carries as part of the result instead: a tuple, a record or an option; for input, take a plain or 'in' parameter");
+        "Return the value that parameter '{0}' carries as part of the result instead: Fprog.Option<T> or Fprog.Result<T, TError> for a value that can be missing or fail, which the package compiles into the project that defines FPROG_TYPES, otherwise a record or a tuple of the values; for input, take a plain or 'in' parameter");
 
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [Rule];

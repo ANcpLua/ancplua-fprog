@@ -11,8 +11,9 @@
         <RootNamespace>ancplua_fprog</RootNamespace>
     </PropertyGroup>
 
-    <!-- NuGet package: the analyzer DLL under analyzers/dotnet/cs, the Fprog attributes as a source
-         content file, no lib/ folder and no dependencies. See "Package and release" in AGENTS.md. -->
+    <!-- NuGet package: the analyzer DLL under analyzers/dotnet/cs, the Fprog attributes and the Option and Result
+         types (compiled under FPROG_TYPES) as source content files, no lib/ folder and no dependencies. See
+         "Package and release" in AGENTS.md. -->
     <PropertyGroup>
         <IsPackable>true</IsPackable>
         <PackageId>ANcpLua.Fprog.Analyzers</PackageId>
@@ -50,6 +51,7 @@
         <None Remove="contentFiles/**"/>
         <None Include="$(OutputPath)$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false"/>
         <None Include="contentFiles/FprogAttributes.cs" Pack="true" PackagePath="contentFiles/cs/any/Fprog/" BuildAction="Compile" PackageCopyToOutput="false"/>
+        <None Include="contentFiles/FprogTypes.cs" Pack="true" PackagePath="contentFiles/cs/any/Fprog/" BuildAction="Compile" PackageCopyToOutput="false"/>
         <None Include="../README.md" Pack="true" PackagePath="/" Visible="false"/>
         <None Include="../LICENSE" Pack="true" PackagePath="/" Visible="false"/>
     </ItemGroup>

@@ -310,6 +310,21 @@ public sealed class Fp0404Tests(TestContext testContext)
                                        """, "#nullable enable" + PartialValueUnion, referenceAssembly);
     }
 
+    [TestMethod]
+    public Task FP0404_EmptyPackageOptionFromReferencedProject_Reports()
+    {
+        return FpAnalyzerTestHost.VerifyRuleWithReferenceAssemblyAsync("FP0404", """
+            using Fprog;
+
+            public static class Lookup
+            {
+                public static Option<int> Missing() => new None();
+
+                public static Option<int> Empty() => {|FP0404:default|};
+            }
+            """, PackageSources.FprogTypesWithDefine, testContext.CancellationToken);
+    }
+
     private Task VerifyAsync(string source)
     {
         return FpAnalyzerTestHost.VerifyRuleAsync("FP0404", source, testContext.CancellationToken);

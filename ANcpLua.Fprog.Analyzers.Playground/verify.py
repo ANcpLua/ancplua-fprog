@@ -22,6 +22,8 @@ ROOT = HERE.parent
 PACKAGE = "ANcpLua.Fprog.Analyzers"
 PROJECT = HERE.name + ".csproj"
 MARKER = "contentFiles/cs/any/Fprog/FprogAttributes.cs"
+TYPES = "contentFiles/cs/any/Fprog/FprogTypes.cs"
+SOURCES = (MARKER, TYPES)
 OFFICIAL = "https://api.nuget.org/v3/index.json"
 CASES = ("HappyPath", "UnhappyPath")
 VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?")
@@ -70,7 +72,7 @@ def inspect_package(archive, expected_commit):
         payload = sorted(name for name in names if not name.endswith("/") and not (
             name in {".signature.p7s", "[Content_Types].xml", "_rels/.rels"} or
             name.startswith("package/services/metadata/core-properties/")))
-        require(set(payload) == {specs[0], analyzer_asset(version), MARKER, "README.md", "LICENSE"},
+        require(set(payload) == {specs[0], analyzer_asset(version), *SOURCES, "README.md", "LICENSE"},
                 f"Unexpected package payload: {payload}")
         digest = hashlib.sha256()
         for name in payload:
@@ -177,20 +179,26 @@ def verify_restore(workspace, project, version, config, props, env, source, cand
         target = assets["targets"]["net11.0"][key]
         require(not target.get("compile") and not target.get("runtime"), "Analyzer unexpectedly supplies runtime/compile assets")
         require(analyzer in target.get("analyzers", {}), f"Restore did not record the expected analyzer: {analyzer}")
-        require(target["contentFiles"][MARKER]["buildAction"] == "Compile", "Package did not inject its marker source")
+        for name in SOURCES:
+            require(target["contentFiles"][name]["buildAction"] == "Compile", f"Package did not inject its source {name}")
         # NuGet's package content hash omits the repository-signing envelope.
         require(assets["libraries"][key]["sha512"] == metadata["contentHash"],
                 "project.assets.json does not match NuGet's restored package content hash")
     with zipfile.ZipFile(archive) as package:
-        for name in (analyzer, MARKER):
+        for name in (analyzer, *SOURCES):
             require((install / name).read_bytes() == package.read(name), f"Restored {name} differs from packaged bytes")
-    resolved = run(["dotnet", "msbuild", project / PROJECT, "-nologo", "-nodeReuse:false",
-                    "-t:ResolveLockFileAnalyzers;RunProduceContentAssets", "-getItem:Analyzer,Compile", *props],
-                   project, env)
-    items = json.loads(resolved.stdout)["Items"]
-    for kind, file in (("Analyzer", analyzer), ("Compile", MARKER)):
-        paths = [Path(item["FullPath"]).resolve() for item in items[kind]]
-        require(paths.count((install / file).resolve()) == 1, f"MSBuild did not select the packaged {kind} item: {file}")
+    # Both projects compile the package's sources. The domain project ReferencedTypes defines FPROG_TYPES and so owns
+    # Fprog.Option<T> and Fprog.Result<T, TError>; the consumer uses them through its project reference.
+    for folder, file, owner in ((project, PROJECT, False), (project / "ReferencedTypes", "ReferencedTypes.csproj", True)):
+        resolved = run(["dotnet", "msbuild", folder / file, "-nologo", "-nodeReuse:false",
+                        "-t:ResolveLockFileAnalyzers;RunProduceContentAssets", "-getItem:Analyzer,Compile",
+                        "-getProperty:DefineConstants", *props], folder, env)
+        evaluated = json.loads(resolved.stdout)
+        for kind, name in (("Analyzer", analyzer), *(("Compile", source) for source in SOURCES)):
+            paths = [Path(item["FullPath"]).resolve() for item in evaluated["Items"][kind]]
+            require(paths.count((install / name).resolve()) == 1, f"MSBuild did not select the packaged {kind} item in {file}: {name}")
+        defines = evaluated["Properties"]["DefineConstants"].split(";")
+        require(("FPROG_TYPES" in defines) == owner, f"{file} {'lacks' if owner else 'defines'} FPROG_TYPES")
     return archive
 
 
@@ -254,6 +262,8 @@ def verify(args, workspace):
     covered = {rule for _, _, _, rule in unhappy if rule.startswith("FP")}
     require(covered == rules, f"Expected examples for exactly the active rules; missing={sorted(rules-covered)}, extra={sorted(covered-rules)}")
     build_case(project, CASES[0], props, env, happy)
+    print(f"Two projects: ReferencedTypes defines FPROG_TYPES and compiles {TYPES}; the consumer compiles it without "
+          "the define and builds clean against the Fprog.Option<T> and Fprog.Result<T, TError> of ReferencedTypes", flush=True)
     build_case(project, CASES[1], props, env, unhappy)
     for rule in sorted(rules):
         matches = [(name, line, count) for (_, name, line, code), count in unhappy.items() if code == rule]

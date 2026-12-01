@@ -22,4 +22,9 @@
         <ProjectReference Include="../ANcpLua.Fprog.Analyzers/ANcpLua.Fprog.Analyzers.csproj"/>
     </ItemGroup>
 
+    <!-- The package's source file for Option and Result, read by PackageSources. -->
+    <ItemGroup>
+        <EmbeddedResource Include="../ANcpLua.Fprog.Analyzers/contentFiles/FprogTypes.cs" LogicalName="FprogTypes.cs"/>
+    </ItemGroup>
+
 </Project>

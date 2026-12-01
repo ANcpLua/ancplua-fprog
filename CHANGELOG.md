@@ -144,6 +144,23 @@ rule catalog in [AGENTS.md](AGENTS.md).
   - a derived constructor that adds to a list its base type created (`Values.Add(first)`), a constructor of a
     class deriving from `List<T>` that adds to itself, and `keys.ToList().ForEach(key => _keys.Add(key))` in a
     constructor. Hand the values to the base constructor, or use a `foreach` loop.
+* New rule FP0405 (AGENTS.md, rule catalog) reports a flag tuple, a tuple type with a `bool` element and an element
+  of another type, in the result type of a core method, local function, lambda, property, positional record
+  property, indexer, operator, conversion or delegate. It also finds the tuple inside a type argument
+  (`IEnumerable<(bool, int)>`), an array, a nullable or a `ref` result, and behind `ValueTuple<…>` or an alias. A
+  caller can read `Name` of `(bool Found, string Name)` without reading `Found`. A tuple of `bool` elements alone
+  passes, as do flag tuples in fields, parameters and locals.
+* The package compiles `Fprog.Option<T>` (cases `Some<T>` and `None`) and `Fprog.Result<T, TError>` (cases `Ok<T>`
+  and `Error<TError>`) from the source file `contentFiles/cs/any/Fprog/FprogTypes.cs` into a project that defines
+  `FPROG_TYPES`. The types are `public` and marked `[Fprog.FunctionalCore]`. Define the symbol in the project that
+  owns the domain; the projects that reference it use the same types (README, "No value").
+* FP0103, FP0301, FP0302 and FP0303 name `Fprog.Option<T>`, `Fprog.Result<T, TError>` and `FPROG_TYPES` in their
+  messages. FP0302 names them ahead of the member table's alternative, and its dictionary, position, division and
+  downcast forms each name an alternative of their own in place of a shared list. The member table no longer
+  suggests a fallback value: `Nullable<T>.Value`, `Convert.ToChar(string)`, `Enumerable.Min` over `decimal` and
+  `Enumerable.Average` with an `int` selector name a test or a nullable result, and `First`, `Last`, `ElementAt` and
+  the `ImmutableSortedSet<T>` indexer name a list pattern or a bounds test ahead of a `…OrDefault` sibling, which
+  they keep for a nullable element type.
 
 ## 0.8.0
 
