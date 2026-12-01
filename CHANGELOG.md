@@ -63,6 +63,17 @@ rule catalog in [AGENTS.md](AGENTS.md).
   inputs: `DateTime.ToString(format, CultureInfo.InvariantCulture)` with a format without `z`, `K` or `U`, and
   `TryParseExact` with the full year and no zone, or with `AssumeUniversal | AdjustToUniversal`, stay silent;
   `new Uri("https://example.com")` is a constant and stays silent too.
+* Newly reported by FP0102: a use of `ImmutableHashSet<T>`, `ImmutableDictionary<TKey, TValue>`, `FrozenSet<T>` or
+  `FrozenDictionary<TKey, TValue>` (with their builders, `Keys`, `Values` and `Items`) whose result depends on the
+  enumeration order, when the key hashes differently in each process: `string`, tuples, record classes and every key
+  outside the integral types, `bool`, `char`, enums, `Guid` and record structs of these. `string.Join(",", names)`,
+  `foreach`, a spread into an array, `First`, `ToList`, `ToImmutableArray` and passing the collection as
+  `IEnumerable<T>` or `IReadOnlySet<T>` report; membership, size, the collection's own set algebra, set comparison,
+  `Any`, `All`, `Count`, `Contains`, `Min`, `Max`, an integral or `decimal` `Sum`, `Order(StringComparer.Ordinal)`,
+  conversion to another hash-ordered collection or to a sorted one with a comparer, and `Select`, `Where`,
+  `SelectMany`, `OfType`, `Cast` and `Distinct` chains that end in one of these stay silent (AGENTS.md, "Hash order").
+  A helper that takes `IReadOnlySet<T>` and only tests membership reports at its call; type the parameter as the
+  collection.
 * No longer reported: `GetHashCode` of `int`, `long`, `char`, `bool`, `double`, enums, `Guid`, `DateTime`,
   `TimeSpan` and `decimal` (FP0102: the hash comes from the value); `Parse` and `ParseExact` of a type named in
   `fprog_pure_apis` and of a non-framework interface through a type parameter (FP0302: members outside the table

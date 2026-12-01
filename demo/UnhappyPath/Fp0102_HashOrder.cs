@@ -7,12 +7,12 @@ namespace Demo.Fp0102_HashOrder;
 public static class Listing
 {
     // C9: three runs gave three orders.
-    public static string Joined(ImmutableHashSet<string> names) => string.Join(",", names);
+    public static string Joined(ImmutableHashSet<string> names) => string.Join(",", names); // expect: FP0102
 
     // C10: the first key differs from run to run.
     public static string FirstKey(ImmutableDictionary<string, int> prices)
     {
-        foreach (var pair in prices)
+        foreach (var pair in prices) // expect: FP0102
             return pair.Key;
 
         return "";

@@ -15,7 +15,7 @@ The member table closed B2 to B9, B12 to B15 and C1 to C7 on 2026-12-01. Their f
 `HappyPath` under the same names. FP0405 closed D1 on 2026-12-01: `Fp0303_FlagTuple.cs` became the pair
 `Fp0405_FlagTuple.cs`. FP0901 closed D3 and D4 on 2026-12-01: `Fp0302_SilencedByPragma.cs` and
 `Fp0301_SilencedBySuppressMessage.cs` became the pairs `Fp0901_SilencedByPragma.cs` and
-`Fp0901_SilencedBySuppressMessage.cs`.
+`Fp0901_SilencedBySuppressMessage.cs`. FP0102 closed C9 and C10 on 2026-12-01: `Fp0102_HashOrder.cs` became a pair.
 
 ## Totality (FP0302)
 
@@ -27,17 +27,7 @@ The member table closed B2 to B9, B12 to B15 and C1 to C7 on 2026-12-01. Their f
   as an argument for an `ImmutableArray<T>` is neither.
 - **Closes it:** a rule that reports creating the default `ImmutableArray<T>` in the forms FP0404 knows.
 
-## Purity (FP0102, FP0106)
-
-### `Fp0102_HashOrder.cs` (C9, C10)
-
-- **Happens:** ran three times in separate processes. `string.Join(",", names)` over an `ImmutableHashSet<string>`
-  gave three orders, and the first key of an `ImmutableDictionary<string, int>` differed each time. A set of
-  `(int, int)` tuples and a `FrozenSet` of records with a string member behave the same.
-- **Silent because:** FP0102 reports calls to `GetHashCode`. Enumerating a collection that is ordered by hash codes
-  calls nothing the rule knows.
-- **Closes it:** a rule that reports enumerating a hash-ordered collection whose key hash changes between
-  processes, unless the use gives the same result for every order.
+## Purity (FP0106)
 
 ### `Fp0106_SortedCollectionDefaultComparer.cs` (S1 to S3)
 

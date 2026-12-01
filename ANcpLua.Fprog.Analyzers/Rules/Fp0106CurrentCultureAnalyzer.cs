@@ -137,7 +137,8 @@ public sealed class Fp0106CurrentCultureAnalyzer : DiagnosticAnalyzer
             if (argument.Parameter is not { } parameter)
                 continue;
 
-            if (IsOrderingParameter(parameter, IsComparer) && !UsesDefaultStringComparer(argument.Value, compilation))
+            if (SortedCollections.IsComparerType(parameter.OriginalDefinition.Type)
+                && !SortedCollections.IsDefaultStringComparer(argument.Value, compilation))
                 return false;
 
             if (IsOrderingParameter(parameter, static type => MemberSyntax.IsType(type, "System", "IComparable"))
@@ -190,13 +191,6 @@ public sealed class Fp0106CurrentCultureAnalyzer : DiagnosticAnalyzer
             : matches(declaredType);
     }
 
-    private static bool IsComparer(ITypeSymbol type)
-    {
-        return MemberSyntax.IsType(type, "System.Collections.Generic", "IComparer")
-               || MemberSyntax.IsType(type, "System.Collections", "IComparer")
-               || MemberSyntax.IsType(type, "System", "Comparison");
-    }
-
     private static bool HasStringTypeArgument(ImmutableArray<ITypeSymbol> arguments)
     {
         return arguments.Length == 1 && arguments[0].SpecialType == SpecialType.System_String;
@@ -213,19 +207,6 @@ public sealed class Fp0106CurrentCultureAnalyzer : DiagnosticAnalyzer
         }
 
         return comparable.ConstantValue is not { HasValue: true, Value: null };
-    }
-
-    private static bool UsesDefaultStringComparer(IOperation value, Compilation compilation)
-    {
-        while (value is IConversionOperation { Conversion: { IsIdentity: true } or { IsReference: true } } conversion)
-            value = conversion.Operand;
-
-        return value.ConstantValue is { HasValue: true, Value: null }
-               || value is IPropertyReferenceOperation { Property: { IsStatic: true, Name: "Default" } property }
-               && HasStringTypeArgument(property.ContainingType.TypeArguments)
-               && !SymbolEqualityComparer.Default.Equals(property.ContainingAssembly, compilation.Assembly)
-               && SymbolEqualityComparer.Default.Equals(property.ContainingType.OriginalDefinition,
-                   compilation.GetTypeByMetadataName("System.Collections.Generic.Comparer`1"));
     }
 
     private static void AnalyzeInterpolation(SyntaxNodeAnalysisContext context)

@@ -27,7 +27,7 @@ Generated from `python3 demo/count.py --json`.
 | Project | Errors | Warnings | Infos |
 | --- | --- | --- | --- |
 | HappyPath | 0 | 0 | 0 |
-| UnhappyPath | 3 | 212 | 0 |
+| UnhappyPath | 3 | 214 | 0 |
 | KnownGaps | 0 | 0 | 0 |
 
 | UnhappyPath file | Errors | Warnings | IDs |
@@ -35,6 +35,7 @@ Generated from `python3 demo/count.py --json`.
 | `Fp0101_VoidDelegates.cs` | 0 | 2 | FP0101 x2 |
 | `Fp0102_GuidCreateVersion7.cs` | 0 | 4 | FP0102 x3, FP0302 x1 |
 | `Fp0102_HashCodeAsData.cs` | 0 | 1 | FP0102 x1 |
+| `Fp0102_HashOrder.cs` | 0 | 2 | FP0102 x2 |
 | `Fp0102_LocalTimeZone.cs` | 0 | 3 | FP0102 x3 |
 | `Fp0102_PlatformConstant.cs` | 0 | 1 | FP0102 x1 |
 | `Fp0102_TimeZoneBehindConversion.cs` | 0 | 7 | FP0102 x5, FP0302 x2 |
@@ -77,8 +78,8 @@ Generated from `python3 demo/count.py --json`.
 | `Fp0302_Division.cs` | 0 | 2 | FP0302 x2 |
 | `Fp0302_Downcast.cs` | 0 | 1 | FP0302 x1 |
 | `Fp0302_ElementByPosition.cs` | 0 | 1 | FP0302 x1 |
-| `Fp0302_FactsAtTheCall.cs` | 0 | 7 | FP0302 x7 |
 | `Fp0302_EmptySequence.cs` | 0 | 2 | FP0302 x2 |
+| `Fp0302_FactsAtTheCall.cs` | 0 | 7 | FP0302 x7 |
 | `Fp0302_GuardThatProvesNothing.cs` | 0 | 5 | FP0302 x5 |
 | `Fp0302_MethodGroup.cs` | 0 | 5 | FP0102 x2, FP0302 x3 |
 | `Fp0302_ParseExactAndConvert.cs` | 0 | 3 | FP0102 x1, FP0302 x2 |

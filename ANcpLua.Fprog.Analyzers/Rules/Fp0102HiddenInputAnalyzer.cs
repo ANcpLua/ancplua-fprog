@@ -8,13 +8,18 @@ using Microsoft.CodeAnalysis.Operations;
 namespace ancplua_fprog.Rules;
 
 /// <summary>
-///     FP0102 reports members whose row in the member table is <c>hidden</c>, mutable static state of Pure types, and
-///     hash codes of types outside the table.
+///     FP0102 reports members whose row in the member table is <c>hidden</c>, mutable static state of Pure types, hash
+///     codes of types outside the table, and uses of a hash-ordered collection that let its order out.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class Fp0102HiddenInputAnalyzer : DiagnosticAnalyzer
 {
     private const string FromTheShell = "take the value as a parameter that the shell supplies; keep static state readonly and return the new value";
+
+    private const string HashOrderKind = "a per-process hash seed through its enumeration order";
+
+    private const string HashOrderInstead =
+        "sort before the order matters, as in Order(StringComparer.Ordinal), or hold an ImmutableSortedSet or ImmutableSortedDictionary created with StringComparer.Ordinal";
 
     private static readonly DiagnosticDescriptor Rule = FpDescriptors.Create(
         "FP0102",
@@ -38,6 +43,21 @@ public sealed class Fp0102HiddenInputAnalyzer : DiagnosticAnalyzer
             OperationKind.Invocation, OperationKind.MethodReference, OperationKind.ObjectCreation, OperationKind.BinaryOperator,
             OperationKind.UnaryOperator, OperationKind.Increment, OperationKind.Decrement, OperationKind.CompoundAssignment,
             OperationKind.Conversion);
+        context.RegisterOperationAction(AnalyzeHashOrder, OperationKind.LocalReference, OperationKind.ParameterReference,
+            OperationKind.FieldReference, OperationKind.PropertyReference, OperationKind.Invocation, OperationKind.ArrayElementReference,
+            OperationKind.Conditional, OperationKind.Coalesce, OperationKind.SwitchExpression);
+    }
+
+    /// <summary>
+    ///     A hash-ordered collection whose key hashes differently in each process, used in a way whose result depends on
+    ///     the enumeration order (AGENTS.md, "FP0102: hidden inputs").
+    /// </summary>
+    private static void AnalyzeHashOrder(OperationAnalysisContext context)
+    {
+        var operation = context.Operation;
+        if (HashOrder.IsSource(operation, out var name) && CoreScope.IsInCore(context.ContainingSymbol)
+                                                        && HashOrder.LetsOrderOut(operation, context.Compilation))
+            context.ReportDiagnostic(Diagnostic.Create(Rule, operation.Syntax.GetLocation(), name, HashOrderKind, HashOrderInstead));
     }
 
     private static void Analyze(OperationAnalysisContext context)

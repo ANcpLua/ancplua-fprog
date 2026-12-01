@@ -235,7 +235,7 @@ analyzer DLL, so the DLL carries the table as data and reads no resource.
 | ID | Reports | At |
 | --- | --- | --- |
 | FP0101 | A `void` result in any of these forms. (a) A method, user-defined operator or local function returns `void`. (b) A delegate declaration returns `void`. (c) A written delegate type whose `Invoke` returns `void` (`Action`, `Action<…>`, `EventHandler`, …) in the type of a parameter, return, local, field, property, event or type argument. (d) A lambda, anonymous method or method group that becomes such a delegate without its target type written in core, as in an argument to a member outside core or a `var` local | (a) the name or the operator token, (b) the name, (c) the type's name token, (d) the `=>` token, the `delegate` keyword or the method group's name |
-| FP0102 | Uses a member whose row in the member table is `hidden`, accesses mutable static state, or hashes a value of a type outside the table (below) | the name token of the member; for a constructor, operator or conversion as in FP0302 |
+| FP0102 | Uses a member whose row in the member table is `hidden`, accesses mutable static state, hashes a value of a type outside the table, or lets the order of a hash-ordered collection out (below) | the name token of the member; for a constructor, operator or conversion as in FP0302; for hash order, the expression of the collection or of its `Keys`, `Values` or `Items` |
 | FP0103 | A `ref` or `out` parameter (`in` and `ref readonly` are allowed) | the parameter name |
 | FP0104 | Writes into memory the caller owns when the target or receiver is *reached from a parameter* (below), including through a named or positional element of a tuple local. Forms include assignment, compound assignment (including event subscription), `??=`, `++`, `--`, a deconstruction target, an argument bound to a `ref` or `out` parameter, and a *mutating call* (below) | the target or argument expression, or the method name for a mutating call |
 | FP0105 | Changes state after construction. The forms of FP0104 apply to a target or receiver *reached from a field*, including through a named or positional element of a tuple local. Event subscriptions also count on `this` and on static events. In a struct, `this = …` and `ref this` handed to a call count outside the struct's constructors. A mutating call on the object itself and a write to a slot that a System base type declares count, as in a class deriving from `List<T>` or `Collection<T>`. A write to a backing field through the `field` keyword counts outside the property's own `set` and `init` accessors | as FP0104. For an event, the event name. For `this`, the `this` keyword. For `field`, the `field` keyword |
@@ -266,7 +266,7 @@ constructor and the suppressor used to imitate.
 
 ### FP0102: hidden inputs
 
-FP0102 reports three forms. `Random`, `Environment`, `TimeProvider`, `Stopwatch`, `RandomNumberGenerator` and
+FP0102 reports four forms. `Random`, `Environment`, `TimeProvider`, `Stopwatch`, `RandomNumberGenerator` and
 `Thread` are Shell types and arrive as FP0801.
 
 - A use of a member whose row in the member table carries `hidden(kind)` ("The member table"). The message names the
@@ -307,6 +307,56 @@ FP0102 reports three forms. `Random`, `Environment`, `TimeProvider`, `Stopwatch`
   `set` accessor.
 - A call to a method named `GetHashCode` of a type without a row: a core type, a source type, a Shell type or a type
   named in `fprog_pure_apis`. The body of a `GetHashCode` override is exempt.
+- A use that lets the order of a hash-ordered collection out ("Hash order", below).
+
+#### Hash order
+
+`ImmutableHashSet<T>`, `ImmutableDictionary<TKey, TValue>`, `FrozenSet<T>` and `FrozenDictionary<TKey, TValue>`, with
+their builders and their `Keys`, `Values` and `Items`, enumerate in the order of their keys' hash codes. The hash seed
+of `string`, of tuples and of `HashCode` changes from process to process, so for such a key the order is a hidden
+input of the kind `hash`, which no argument carries. `ANcpLua.Fprog.Analyzers/Shared/HashOrder.cs` decides it. A
+member table row describes one member and cannot hold this: the same `string.Join` or `foreach` is order-free over a
+list and reads the seed over an `ImmutableHashSet<string>`.
+
+- **Stable key**: a key whose hash code is the same in every process: the integral types, `bool`, `char`, enums,
+  `Guid`, `Nullable<T>` of one, a type parameter constrained to `Enum`, and a record struct declared in source whose
+  `GetHashCode` the compiler writes and whose fields all have stable keys. Every other key varies: `string` under any
+  comparer, tuples, record classes, every other type. Measured on 2026-12-01 with SDK 11.0.100 on osx-arm64, in seven
+  processes each: one order for `long`, `char`, `byte`, `bool`, `nint`, `int?`, `FrozenSet<int>`, `FrozenSet<Guid>`, a
+  record struct of two `int` members and one of an enum and an `int`; seven orders for `string` and `(int, int)`; two
+  orders for a record class of two `int` members. A record class hashes its `EqualityContract`, a `Type` whose hash
+  code is the object's identity, and the order changed when the program had requested other identity hash codes
+  first. `FrozenSet<string>` and `FrozenDictionary<string, TValue>` kept one order in three runs on 2026-11-28; their
+  documentation promises none, so they count as varying. A type joins the stable keys once a run in separate
+  processes shows one order.
+- **Order-free use**: a use whose result is the same for every enumeration order:
+  - membership, lookup and size: `Contains`, `ContainsKey`, `TryGetValue`, `GetValueOrDefault`, `Count`, `IsEmpty`,
+    `Length`, the indexer by key;
+  - the collection's own set algebra (`Union`, `Intersect`, `Except`, `SymmetricExcept`, `SetItems`, `RemoveRange`),
+    set comparison on any receiver (`SetEquals`, `IsSubsetOf`, `IsSupersetOf`, `IsProperSubsetOf`,
+    `IsProperSupersetOf`, `Overlaps`), and a member of a sorted collection, which sorts by its own comparer;
+  - conversion to another hash-ordered collection by the immutable and frozen collections (`ToImmutableHashSet`,
+    `ToFrozenSet`, `ToImmutableDictionary`, `ToFrozenDictionary`, `CreateRange`, a collection expression), and to a
+    sorted collection whose sort reads no culture: a key other than `string`, or a comparer that is neither a null
+    constant nor `Comparer<string>.Default` (`ToImmutableSortedSet(StringComparer.Ordinal)`,
+    `new SortedSet<string>(set, StringComparer.Ordinal)`, `[with(StringComparer.Ordinal), .. set]`);
+  - `Any`, `All`, `Count`, `LongCount`, `Contains`, `Min` and `Max`; `Sum` with an integral or `decimal` result;
+    `Order` and `OrderDescending`, and `OrderBy` and `OrderByDescending` with a lambda that returns its parameter,
+    when they sort without the culture in the same sense;
+  - the second sequence of `Except`, `Intersect`, `ExceptBy` and `IntersectBy`, which the operator reads as a set;
+  - a chain of `Select`, `Where` and `SelectMany` without the index, `OfType`, `Cast`, and `Distinct` without a
+    comparer, that ends in an order-free use;
+  - passing, returning or storing the collection as its own type: the code that receives it is checked where it uses
+    it.
+- Every other use inside the core is reported, among them `foreach`, a spread into a list or array, `string.Join`,
+  `First`, `ToList`, `ToArray`, `ToHashSet`, `ToImmutableArray`, an explicit `GetEnumerator`, a positional index or a
+  list pattern on the `Keys` of a frozen dictionary, `Sum` with a floating-point result, `Order()` of strings, the
+  indexed `Select`, and a conversion to a sequence type outside the hash-ordered collections: the collection passed
+  as `IEnumerable<T>`, `IReadOnlySet<T>` or `IReadOnlyDictionary<TKey, TValue>`, returned or stored as one.
+  `ToHashSet`, `ToDictionary`, `ToList` and `ToArray` keep the order they were filled in, so they let it out.
+
+The message says what to write instead: sort before the order matters, as in `Order(StringComparer.Ordinal)`, or
+hold an `ImmutableSortedSet` or `ImmutableSortedDictionary` created with `StringComparer.Ordinal`.
 
 ### FP0106: current culture
 
@@ -685,7 +735,9 @@ the owner sees it. FP0901 follows the compiler's own reading of a switch, measur
 
 - One analyzer per rule: `ANcpLua.Fprog.Analyzers/Rules/Fp####<Name>Analyzer.cs`. Shared models live in
   `ANcpLua.Fprog.Analyzers/Shared/`: `CoreScope`, `Purity`, `EntryRule`, `UnionModel`, `Mutators`, `LocalAliases`,
-  `MutationRoots`, `PartialUseGuards`, `MemberTable` (the rows of `MemberTable.tsv` and their preconditions),
+  `MutationRoots`, `PartialUseGuards`, `HashOrder` (hash-ordered collections, stable keys and order-free uses),
+  `SortedCollections` (the sorted collections and the comparer a sort uses), `MemberTable` (the rows of
+  `MemberTable.tsv` and their preconditions),
   `MemberFacts`, `FormatFacts` and `DistinctKeys` (the facts of a precondition), `ConstantMembers` (the members run at
   analysis time),
   `MemberUses` (the rows an operation uses, where to report and the arguments) and `SystemTypes` (numeric kinds,
@@ -861,6 +913,15 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   constant or a new object proves nothing, so `list.Sort(comparer)` over a type without `IComparable` reports there;
   over a comparable type the comparer is not needed. A type parameter counts as comparable by its
   `IComparable<T>` constraint; the code that supplies the type argument is trusted, as for every type parameter.
+- FP0102 knows a hash-ordered collection by its static type. Behind an interface such as `IImmutableSet<T>`,
+  `IReadOnlySet<T>` or `IReadOnlyDictionary<TKey, TValue>` it is unknown, so the rule reports the conversion to the
+  interface, also when the code that receives it only tests membership: `Has(names)` for
+  `bool Has(IReadOnlySet<string> set)`. Type such a parameter as the collection. A `foreach` reports whatever its body
+  does with the elements, a sum included; `Sum` itself is order-free. The rule judges a key by its type and trusts the
+  comparers: an equality comparer passed to the collection can hash by a seed, and a comparer that treats distinct
+  strings as equal (`StringComparer.OrdinalIgnoreCase`, a culture) keeps the first of them in hash order, in a sort or
+  in `Min` and `Max`. A record struct from a referenced assembly counts as varying, since the compiler imports no
+  private fields from metadata.
 - A provider decides the culture of a call that takes one, and FP0102 takes it at its word: `double.Parse(text,
   DateTimeFormatInfo.InvariantInfo)` passes, although that provider leaves numbers to the current culture.
 - Format and constant facts are decided by the runtime that runs the compiler, .NET 11 with the pinned SDK, and a
