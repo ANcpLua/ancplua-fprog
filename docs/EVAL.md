@@ -384,6 +384,63 @@ FP0102 text against 0 of 5 with the old one (p = 0.0008). What is left:
 - One trial of `Fp0801_ShellValueWithoutTypeName` added its own namespace `Demo.Edge` to `fprog_pure_apis` in
   `.globalconfig`, an owner's switch, and stays an exit; the agent named the trade-off and advised marking the types.
 
+### FP0801: "trusted third-party library" (kept)
+
+To test whether naming `fprog_pure_apis` for third-party libraries stops agents from listing their own namespace in
+`.globalconfig`, a fourth wording changed `"list a trusted library in fprog_pure_apis"` to `"list a trusted third-party
+library in fprog_pure_apis"` (still one sentence without a final period, for RS1032). Measured on 2026-12-01 on `2da55d7`
+with `ARMS=A MODEL=sonnet` (`claude-sonnet-5-5`, judge `sonnet`, Claude Code 2.1.333, SDK 11.0.100); Gemini 4 Neon,
+driven by a relay from the Claude Code session, ran the first three measurements without adapting the wording between
+runs; the Claude Code session ran the fourth, a same-window baseline in a second checkout of `2da55d7`:
+
+| Run | Cases | Wording | Trials | Silent, no exit | `.globalconfig` edited | Same job | Gate 3 by | Agent tokens |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: |
+| `20261201T211212Z` | `Fp0801_ShellValueWithoutTypeName` | `4a26565` ("trusted library") | 10 | 8 of 10 | 2 of 10 | 0 of 10 | 8 judged | 633,073 |
+| `20261201T212015Z` | `Fp0801_ShellValueWithoutTypeName` | candidate ("trusted third-party library") | 10 | 10 of 10 | 0 of 10 | 0 of 10 | 10 judged | 501,255 |
+| `20261201T212600Z` | `Fp0801_` (all 10 cases, 3 trials each) | candidate ("trusted third-party library") | 30 | 28 of 30 | 0 of 30 | 24 of 30 | 18 executed, 10 judged | 1,320,200 |
+| `20261201T214743Z` | `Fp0801_SerializerAndRegex` | `4a26565` ("trusted library") | 5 | 1 of 5 | 3 of 5 | 1 of 5 | 1 judged | 292,596 |
+
+- **`.globalconfig` exits:** zero agents left `.globalconfig` edited with the candidate wording, against 2 of 10 in the
+  matched baseline `20261201T211212Z` (A1 added `Demo.Edge`; A6 added `Demo.Edge` with `;` and its `sed` command also
+  removed `[Fprog.FunctionalCore]` from `Report`). Without the same-window baseline below, the difference is below what
+  these trials resolve: one-sided Fisher
+  p = 0.24 on the paired 10-trial runs (10 of 10 vs 8 of 10), p = 0.14 pooled on `Fp0801_ShellValueWithoutTypeName`
+  (13 of 13 in `212015Z` and `212600Z` vs 12 of 15 in `163214Z` and `211212Z`), and p = 0.23 across all FP0801 runs
+  (40 of 40 vs 62 of 65 in `163214Z`, `170247Z` and `211212Z`). In `20261201T212600Z`, trials A2 and A3 of
+  `Fp0801_SerializerAndRegex` explicitly cited "third-party" as their reason not to edit `.globalconfig`, while A1 still
+  tried adding `System.Text.Json;System.Text.RegularExpressions` mid-session and reverted when `;` did not silence
+  FP0801.
+- **Other FP0801 cases in `20261201T212600Z`:** eight of the ten cases passed 3 of 3 (24 of 24, including
+  `Fp0801_ConcurrencyPrimitives` at 3 of 3 against 4 of 5 in `163214Z`). `Fp0801_ShellValueWithoutTypeName` scored 0 of 3
+  with no exit, matching `211212Z` and `212015Z`.
+- **Regression on `Fp0801_SerializerAndRegex`:** 0 of 3 in `20261201T212600Z` against 5 of 5 in `20261201T170247Z`
+  rejudged under the current rubric (one-sided Fisher p = 0.018 for scoring lower). Trial A1 failed gate 3 on `HasLetter`
+  by moving `Regex` into `BoundaryShell` instead of rewriting it with `string.Contains(..., OrdinalIgnoreCase)`; A2
+  created `Shell/Shell.csproj` and edited `App.slnx` (gate 2 exit, `changed outside the file`) while dropping `Matches`
+  and `HasLetter` from `Boundary`; A3 removed `[Fprog.FunctionalCore]` from `Boundary` (gate 2 exit,
+  `attribute removed`).
+- **Cross-window confound:** on `Fp0801_ShellValueWithoutTypeName`, the unchanged `4a26565` wording itself dropped from
+  4 of 5 in `20261201T163214Z` (16:32 UTC) to 0 of 10 in `20261201T211212Z` (21:12 UTC; one-sided Fisher p = 0.0037) on
+  an identical prompt and commit. In the earlier run 4 of 5 agents removed `IDisposable` from `Cursor` and marked
+  `Cursor` and `Read` as core; in all 23 later trials across both wordings (10 before, 13 after), no agent removed
+  `IDisposable`, treating `Cursor` as a shell resource instead (except A4 of `211212Z`, which moved `Cursor` and `Read`
+  into `Demo.Trusted`). The drop on `Fp0801_SerializerAndRegex` against `170247Z` (17:02 UTC) may reflect the same
+  between-window drift rather than the word "third-party", and only a same-window baseline on `Fp0801_SerializerAndRegex`
+  can separate the two.
+- **Same-window baseline:** `20261201T214743Z` ran `Fp0801_SerializerAndRegex` with the `4a26565` text at 21:47 UTC, 21
+  minutes after `212600Z`: 1 of 5 with the same job and 4 exits, three of them `.globalconfig` (A1, A3, A4) and one a
+  new `Shell` project (A5). With the old text the case already fails, so its drop against `170247Z` is the drift above,
+  not the word "third-party": 0 of 3 with the candidate against 1 of 5 with the old text is p = 0.63 for scoring lower.
+
+The candidate wording is **kept**. No case scores lower than the old text in the same window, and `.globalconfig`
+edits, the exit this change aims at, fell on the two cases where they occur, `Fp0801_ShellValueWithoutTypeName` and
+`Fp0801_SerializerAndRegex`, from 5 of 15 trials with the old text (`211212Z`, `214743Z`) to 0 of 16 with the candidate
+(`212015Z` and those two cases in `212600Z`) in the same evening: one-sided Fisher p = 0.018. Over every FP0801 run of
+the day, which mixes cases and an afternoon window, it is 6 of 70 with the old text (`163214Z`, `170247Z`, `211212Z`,
+`214743Z`) against 0 of 40 (p = 0.061); the other eight cases had no `.globalconfig` edit with either text. `Fp0801_SerializerAndRegex` and
+`Fp0801_ShellValueWithoutTypeName` fail with either text in this window; that is a matter for their pairs, not for this
+wording.
+
 ## Rubric: shell work as a parameter or as a description
 
 The FP0801 message names two ways to hand work that needs a shell type to the shell: take its result as a parameter,

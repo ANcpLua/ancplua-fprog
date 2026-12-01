@@ -9,6 +9,9 @@ rule catalog in [CLAUDE.md](CLAUDE.md).
   `TryGetValue` and return `None` when it holds a different value, since `Add` throws only then, or to use
   `SetItem(key, value)` when the new value may replace the old one. It used to lead with `SetItem`, which overwrites
   silently. The finding itself is unchanged.
+* The FP0801 message says to list a trusted third-party library in `fprog_pure_apis`, where it said a trusted library.
+  In `make eval` (docs/EVAL.md), on the two FP0801 cases where coding agents edited `.globalconfig`, the owner's
+  switch, they did so in 5 of 15 trials with the old wording and in 0 of 16 with the new one. The finding is unchanged.
 
 ## 0.10.0
 
