@@ -50,8 +50,9 @@ internal static class FpAnalyzerTestHost
     private static readonly Lazy<ImmutableArray<DiagnosticAnalyzer>> AllAnalyzers = new(LoadAllAnalyzers);
 
     /// <summary>
-    ///     Runs every analyzer in the analyzer assembly and compares only diagnostics with
-    ///     <paramref name="ruleId" />, so tests do not depend on analyzer class names.
+    ///     Runs every analyzer in the analyzer assembly, except those whose rules are all tagged NotConfigurable and
+    ///     differ from <paramref name="ruleId" />, and compares only diagnostics with <paramref name="ruleId" />, so
+    ///     tests do not depend on analyzer class names.
     ///     Expected diagnostics usually come from markup such as <c>{|FP0301:throw|}</c>.
     /// </summary>
     public static Task VerifyRuleAsync(
@@ -110,11 +111,16 @@ internal static class FpAnalyzerTestHost
         CancellationToken cancellationToken, CSharpParseOptions? parseOptions = null, MetadataReference? reference = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(ruleId);
-        var analyzers = AllAnalyzers.Value;
-        var reported = analyzers.SelectMany(SupportedIds).ToImmutableHashSet(StringComparer.Ordinal);
-        if (!reported.Contains(ruleId))
+        if (!AllAnalyzers.Value.SelectMany(SupportedIds).Contains(ruleId, StringComparer.Ordinal))
             throw new InvalidOperationException($"No analyzer in {AnalyzerAssemblyName} supports {ruleId}.");
 
+        // DisabledDiagnostics switches the other rules off through the compilation options, which leave a rule tagged
+        // NotConfigurable in place (FP0901). Such an analyzer runs only in the tests of its own rule.
+        var analyzers = AllAnalyzers.Value
+            .Where(analyzer => SupportedIds(analyzer).Contains(ruleId, StringComparer.Ordinal)
+                               || !analyzer.SupportedDiagnostics.All(IsNotConfigurable))
+            .ToImmutableArray();
+        var reported = analyzers.SelectMany(SupportedIds).ToImmutableHashSet(StringComparer.Ordinal);
         var test = CreateTest(new RuleTest(analyzers, parseOptions), source, expected, reference);
         test.DisabledDiagnostics.AddRange(reported.Where(id => id != ruleId));
         if (analyzerConfig is not null)
@@ -183,12 +189,22 @@ internal static class FpAnalyzerTestHost
         else
             test.TestState.AdditionalReferences.Add(reference);
         test.ExpectedDiagnostics.AddRange(expected);
+        // The library's pass that adds '#pragma warning disable <rule>' expects every finding of the rule to go away.
+        // A rule tagged NotConfigurable stays by design and reports that pragma in core code (FP0901), so a test that
+        // runs such an analyzer skips the pass; the tests of the other rules leave it out and keep the pass.
+        if (test.Analyzers.SelectMany(analyzer => analyzer.SupportedDiagnostics).Any(IsNotConfigurable))
+            test.TestBehaviors |= TestBehaviors.SkipSuppressionCheck;
         return test;
     }
 
     private static IEnumerable<string> SupportedIds(DiagnosticAnalyzer analyzer)
     {
         return analyzer.SupportedDiagnostics.Select(descriptor => descriptor.Id);
+    }
+
+    private static bool IsNotConfigurable(DiagnosticDescriptor descriptor)
+    {
+        return descriptor.CustomTags.Contains(WellKnownDiagnosticTags.NotConfigurable, StringComparer.Ordinal);
     }
 
     private static ImmutableArray<DiagnosticAnalyzer> LoadAllAnalyzers()
@@ -226,6 +242,8 @@ internal static class FpAnalyzerTestHost
     private sealed class RuleTest(ImmutableArray<DiagnosticAnalyzer> analyzers,
         CSharpParseOptions? parseOptions = null) : AnalyzerTest<DefaultVerifier>
     {
+        public ImmutableArray<DiagnosticAnalyzer> Analyzers => analyzers;
+
         public override string Language => LanguageNames.CSharp;
 
         protected override string DefaultFileExt => "cs";

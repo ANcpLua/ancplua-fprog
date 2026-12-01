@@ -1,0 +1,700 @@
+using System.Threading.Tasks;
+using ancplua_fprog.Tests.Shared;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Testing;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace ancplua_fprog.Tests.Rules;
+
+[TestClass]
+public sealed class Fp0901Tests(TestContext testContext)
+{
+    [TestMethod]
+    public Task FP0901_PragmaNamingRuleOverCoreCode_Reports()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Sharing
+                           {
+                           #pragma warning disable {|FP0901:FP0302|}
+                               public static int Each(int total, int parts) => total / parts;
+                           #pragma warning restore FP0302
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0901_PragmaNamingSeveralIds_Reports()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Sharing
+                           {
+                           #pragma warning disable CS0618, {|FP0901:FP0302|}, IDE0060, {|FP0901:FP0301|}
+                               public static int Each(int total, int parts) => total / parts;
+                           #pragma warning restore CS0618, FP0302, IDE0060, FP0301
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0901_BarePragmaOverCoreCode_Reports()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Sharing
+                           {
+                           #pragma warning {|FP0901:disable|}
+                               public static int Each(int total, int parts) => total / parts;
+                           #pragma warning restore
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0901_PragmaWithoutRestoreReachesLaterCoreType_Reports()
+    {
+        return VerifyAsync("""
+                           #pragma warning disable {|FP0901:FP0803|}
+                           public sealed class Shell : ICounter
+                           {
+                               public int Get() => 1;
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public interface ICounter
+                           {
+                               int Get();
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0901_RestoreOfAnotherRuleLeavesRegionOpen_Reports()
+    {
+        return VerifyAsync("""
+                           #pragma warning disable {|FP0901:FP0302|}
+                           public static class Shell
+                           {
+                               public static int Half(int value) => value / 2;
+                           }
+                           #pragma warning restore FP0301
+
+                           [Fprog.FunctionalCore]
+                           public static class Sharing
+                           {
+                               public static int Each(int total, int parts) => total / parts;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0901_BarePragmaRestoredForOneRuleOnly_Reports()
+    {
+        return VerifyAsync("""
+                           #pragma warning {|FP0901:disable|}
+                           public static class Shell
+                           {
+                               public static int Half(int value) => value / 2;
+                           }
+                           #pragma warning restore FP0302
+
+                           [Fprog.FunctionalCore]
+                           public static class Sharing
+                           {
+                               public static int Each(int total, int parts) => total / parts;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0901_PragmaRegionWithoutCoreCode_NoReport()
+    {
+        return VerifyAsync("""
+                           #pragma warning disable FP0803
+                           public sealed class Shell : ICounter
+                           {
+                               public int Get() => 1;
+                           }
+                           #pragma warning restore FP0803
+
+                           #pragma warning disable
+                           public static class Tools
+                           {
+                               public static int Half(int value) => value / 2;
+                           }
+                           #pragma warning restore
+
+                           [Fprog.FunctionalCore]
+                           public interface ICounter
+                           {
+                               int Get();
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0901_PragmaWithoutCodeBeforeRestore_NoReport()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Sharing
+                           {
+                           #pragma warning disable FP0302
+                               // Nothing but a comment until the restore.
+                           #pragma warning restore FP0302
+                               public static int Twice(int value) => value * 2;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0901_PragmaNamingOtherIds_NoReport()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Sharing
+                           {
+                           #pragma warning disable CS0618, IDE0060, CA1822, 0168
+                               public static int Each(int total, int parts) => parts != 0 ? total / parts : 0;
+                           #pragma warning restore CS0618, IDE0060, CA1822, 0168
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0901_LowercaseRuleNameSwitchesNothingOff_NoReport()
+    {
+        // The compiler matches pragma ids case-sensitively: fp0302 leaves FP0302 switched on.
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Sharing
+                           {
+                           #pragma warning disable fp0302
+                               public static int Each(int total, int parts) => parts != 0 ? total / parts : 0;
+                           #pragma warning restore fp0302
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0901_PragmaInInactiveRegion_NoReport()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Sharing
+                           {
+                           #if NEVER_DEFINED
+                           #pragma warning disable FP0302
+                           #endif
+                               public static int Each(int total, int parts) => parts != 0 ? total / parts : 0;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0901_PragmaOutsideCore_NoReport()
+    {
+        return VerifyAsync("""
+                           #pragma warning disable FP0501
+                           public static class Shell
+                           {
+                               public static int Half(int value) => value / 2;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0901_PragmaInNestedCoreTypeOfShellType_Reports()
+    {
+        return VerifyAsync("""
+                           public static class Shell
+                           {
+                           #pragma warning disable FP0302
+                               public static int Half(int value) => value / 2;
+                           #pragma warning restore FP0302
+
+                               [Fprog.FunctionalCore]
+                               public static class Rules
+                               {
+                           #pragma warning disable {|FP0901:FP0302|}
+                                   public static int Each(int total, int parts) => total / parts;
+                           #pragma warning restore FP0302
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0901_PragmaUnderAssemblyCore_Reports()
+    {
+        return VerifyAsync("""
+                           [assembly: Fprog.FunctionalCore]
+
+                           public enum Kind
+                           {
+                           #pragma warning disable {|FP0901:FP0101|}
+                               First,
+                           }
+
+                           public delegate int Pick(int value);
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0901_PragmaInTopLevelStatementsUnderAssemblyCore_Reports()
+    {
+        return VerifyAsync("""
+                           [assembly: Fprog.FunctionalCore]
+
+                           {|CS8805:int parts = 0;|}
+                           #pragma warning disable {|FP0901:FP0302|}
+                           System.Console.WriteLine(10 / parts);
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0901_PragmaNamingItselfStays_Reports()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Sharing
+                           {
+                           #pragma warning disable {|FP0901:FP0901|}
+                           #pragma warning disable {|FP0901:FP0302|}
+                               public static int Each(int total, int parts) => total / parts;
+                           #pragma warning restore FP0302
+                           #pragma warning restore FP0901
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    [DataRow("[*.cs]\ndotnet_diagnostic.FP0901.severity = none")]
+    [DataRow("[*.cs]\ndotnet_analyzer_diagnostic.category-Functional.severity = none")]
+    [DataRow("is_global = true\ndotnet_diagnostic.FP0901.severity = none")]
+    [DataRow("is_global = true\ndotnet_analyzer_diagnostic.category-Functional.severity = none")]
+    public Task FP0901_SeverityNoneInAnalyzerConfig_Reports(string analyzerConfig)
+    {
+        return FpAnalyzerTestHost.VerifyRuleAsync("FP0901", """
+            [Fprog.FunctionalCore]
+            public static class Sharing
+            {
+            #pragma warning disable {|FP0901:FP0302|}
+                public static int Each(int total, int parts) => total / parts;
+            }
+            """, analyzerConfig, testContext.CancellationToken);
+    }
+
+    [TestMethod]
+    public Task FP0901_PragmaWithReferencedMarker_Reports()
+    {
+        return FpAnalyzerTestHost.VerifyRuleWithReferencedAssemblyAsync("FP0901", """
+            [Fprog.FunctionalCore]
+            public static class Sharing
+            {
+            #pragma warning disable {|FP0901:FP0302|}
+                public static int Each(int total, int parts) => total / parts;
+            #pragma warning restore FP0302
+
+                [System.Diagnostics.CodeAnalysis.SuppressMessage("Functional", "FP0301")]
+                public static int Positive(int value) => value;
+            }
+            """, ReferencedAssemblySources.CoreTypes, testContext.CancellationToken,
+            Unlocated("'[SuppressMessage]' at /0/Test0.cs(8,6)", "FP0301"));
+    }
+
+    [TestMethod]
+    public Task FP0901_SuppressMessageOnCoreType_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Diagnostics.CodeAnalysis;
+
+                           [Fprog.FunctionalCore]
+                           [SuppressMessage("Functional", "FP0401")]
+                           public class Open;
+                           """, Unlocated("'[SuppressMessage]' at /0/Test0.cs(4,2)", "FP0401"));
+    }
+
+    [TestMethod]
+    public Task FP0901_SuppressMessageOnMemberOfCoreType_Reports()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Diagnostics.CodeAnalysis;
+
+                           [Fprog.FunctionalCore]
+                           public static class Checks
+                           {
+                               [SuppressMessage("Functional", "FP0301")]
+                               public static int Positive(int value) => value > 0 ? value : throw new ArgumentOutOfRangeException(nameof(value));
+                           }
+                           """, Unlocated("'[SuppressMessage]' at /0/Test0.cs(7,6)", "FP0301"));
+    }
+
+    [TestMethod]
+    public Task FP0901_UnconditionalSuppressMessageOnCoreType_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Diagnostics.CodeAnalysis;
+
+                           [Fprog.FunctionalCore]
+                           [UnconditionalSuppressMessage("Functional", "FP0401")]
+                           public class Open;
+                           """, Unlocated("'[UnconditionalSuppressMessage]' at /0/Test0.cs(4,2)", "FP0401"));
+    }
+
+    [TestMethod]
+    public Task FP0901_UnconditionalSuppressMessageOnMemberOfCoreType_Reports()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Diagnostics.CodeAnalysis;
+
+                           [Fprog.FunctionalCore]
+                           public static class Checks
+                           {
+                               [UnconditionalSuppressMessage("Functional", "FP0301")]
+                               public static int Positive(int value) => value > 0 ? value : throw new ArgumentOutOfRangeException(nameof(value));
+                           }
+                           """, Unlocated("'[UnconditionalSuppressMessage]' at /0/Test0.cs(7,6)", "FP0301"));
+    }
+
+    [TestMethod]
+    public Task FP0901_SuppressMessageAtAssemblyLevel_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Diagnostics.CodeAnalysis;
+
+                           [assembly: SuppressMessage("Functional", "FP0302")]
+
+                           [Fprog.FunctionalCore]
+                           public static class Sharing
+                           {
+                               public static int Each(int total, int parts) => total / parts;
+                           }
+                           """, Unlocated("'[assembly: SuppressMessage]' at /0/Test0.cs(3,12)", "FP0302"));
+    }
+
+    [TestMethod]
+    public Task FP0901_UnconditionalSuppressMessageAtAssemblyLevel_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Diagnostics.CodeAnalysis;
+
+                           [assembly: UnconditionalSuppressMessage("Functional", "FP0302")]
+
+                           [Fprog.FunctionalCore]
+                           public static class Sharing
+                           {
+                               public static int Each(int total, int parts) => total / parts;
+                           }
+                           """, Unlocated("'[assembly: UnconditionalSuppressMessage]' at /0/Test0.cs(3,12)", "FP0302"));
+    }
+
+    [TestMethod]
+    public Task FP0901_SuppressMessageAtModuleLevel_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Diagnostics.CodeAnalysis;
+
+                           [module: SuppressMessage("Functional", "FP0302", Scope = "module")]
+
+                           [Fprog.FunctionalCore]
+                           public static class Sharing
+                           {
+                               public static int Each(int total, int parts) => total / parts;
+                           }
+                           """, Unlocated("'[module: SuppressMessage]' at /0/Test0.cs(3,10)", "FP0302"));
+    }
+
+    [TestMethod]
+    public Task FP0901_CheckIdWithTitle_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Diagnostics.CodeAnalysis;
+
+                           [Fprog.FunctionalCore]
+                           public static class Sharing
+                           {
+                               [SuppressMessage("Functional", "FP0302:Use total operations in the functional core", Justification = "<Pending>")]
+                               public static int Each(int total, int parts) => total / parts;
+                           }
+                           """, Unlocated("'[SuppressMessage]' at /0/Test0.cs(6,6)", "FP0302"));
+    }
+
+    [TestMethod]
+    public Task FP0901_AliasNamedArgumentsAndConstant_Reports()
+    {
+        return VerifyAsync("""
+                           using Quiet = System.Diagnostics.CodeAnalysis.SuppressMessageAttribute;
+
+                           [Fprog.FunctionalCore]
+                           public static class Sharing
+                           {
+                               private const string Rule = "FP03" + "02";
+
+                               [Quiet(checkId: Rule, category: "Functional")]
+                               public static int Each(int total, int parts) => total / parts;
+                           }
+                           """, Unlocated("'[SuppressMessage]' at /0/Test0.cs(8,6)", "FP0302"));
+    }
+
+    [TestMethod]
+    public Task FP0901_SuppressMessageOnPartsOfACoreMember_Reports()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Diagnostics.CodeAnalysis;
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Account
+                           {
+                               public int Balance
+                               {
+                                   [SuppressMessage("Functional", "FP0301")]
+                                   get => throw new InvalidOperationException();
+                               }
+
+                               public static int Run([SuppressMessage("Functional", "FP0103")] ref int value)
+                               {
+                                   [SuppressMessage("Functional", "FP0301")]
+                                   static int Fail() => throw new InvalidOperationException();
+
+                                   Func<int> later = [SuppressMessage("Functional", "FP0301")] () => Fail();
+                                   return later() + value;
+                               }
+                           }
+                           """,
+            Unlocated("'[SuppressMessage]' at /0/Test0.cs(9,10)", "FP0301"),
+            Unlocated("'[SuppressMessage]' at /0/Test0.cs(13,28)", "FP0103"),
+            Unlocated("'[SuppressMessage]' at /0/Test0.cs(15,10)", "FP0301"),
+            Unlocated("'[SuppressMessage]' at /0/Test0.cs(18,28)", "FP0301"));
+    }
+
+    [TestMethod]
+    public Task FP0901_SuppressMessageNamingOtherIds_NoReport()
+    {
+        return VerifyAsync("""
+                           using System.Diagnostics.CodeAnalysis;
+
+                           [assembly: SuppressMessage("Performance", "CA1822")]
+                           [assembly: SuppressMessage("Functional", "fp0302")]
+
+                           [Fprog.FunctionalCore]
+                           [SuppressMessage("Style", "IDE0060:Remove unused parameter")]
+                           public static class Sharing
+                           {
+                               [SuppressMessage("Functional", "FP03")]
+                               [SuppressMessage("Functional", "FPX0302")]
+                               public static int Each(int total, int parts) => parts != 0 ? total / parts : 0;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0901_UnconditionalSuppressMessageNamingOtherIds_NoReport()
+    {
+        return VerifyAsync("""
+                           using System.Diagnostics.CodeAnalysis;
+
+                           [assembly: UnconditionalSuppressMessage("Trimming", "IL2026")]
+
+                           [Fprog.FunctionalCore]
+                           [UnconditionalSuppressMessage("AOT", "IL3050")]
+                           public static class Sharing
+                           {
+                               [UnconditionalSuppressMessage("Trimming", "IL2026:Members annotated with RequiresUnreferencedCode")]
+                               public static int Each(int total, int parts) => parts != 0 ? total / parts : 0;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0901_SuppressMessageOutsideCore_NoReport()
+    {
+        return VerifyAsync("""
+                           using System.Diagnostics.CodeAnalysis;
+
+                           [SuppressMessage("Functional", "FP0803")]
+                           public sealed class Shell : ICounter
+                           {
+                               [SuppressMessage("Functional", "FP0501")]
+                               public int Get() => 1;
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public interface ICounter
+                           {
+                               int Get();
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0901_AssemblySuppressionWithoutCoreTypes_NoReport()
+    {
+        return VerifyAsync("""
+                           using System.Diagnostics.CodeAnalysis;
+
+                           [assembly: SuppressMessage("Functional", "FP0501")]
+
+                           public static class Shell
+                           {
+                               public static int Half(int value) => value / 2;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0901_AssemblySuppressionTargetingCoreMember_Reports()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Diagnostics.CodeAnalysis;
+
+                           [assembly: SuppressMessage("Functional", "FP0301", Scope = "member", Target = "~M:Domain.Checks.Positive(System.Int32)~System.Int32")]
+
+                           namespace Domain
+                           {
+                               [Fprog.FunctionalCore]
+                               public static class Checks
+                               {
+                                   public static int Positive(int value) => value > 0 ? value : throw new ArgumentOutOfRangeException(nameof(value));
+                               }
+                           }
+                           """, Unlocated("'[assembly: SuppressMessage]' at /0/Test0.cs(4,12)", "FP0301"));
+    }
+
+    [TestMethod]
+    public Task FP0901_AssemblySuppressionTargetingTypeOrNamespaceWithCore_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Diagnostics.CodeAnalysis;
+
+                           [assembly: SuppressMessage("Functional", "FP0302", Scope = "Type", Target = "~T:Domain.Shell")]
+                           [assembly: SuppressMessage("Functional", "FP0302", Scope = "namespaceanddescendants", Target = "~N:Domain")]
+                           [assembly: SuppressMessage("Functional", "FP0302", Scope = "member", Target = "Domain.Shell+Rules.#Each(System.Int32,System.Int32)")]
+                           [assembly: SuppressMessage("Functional", "FP0302", Scope = "member", Target = "~T:Domain.Shell")]
+
+                           namespace Domain
+                           {
+                               public static class Shell
+                               {
+                                   [Fprog.FunctionalCore]
+                                   public static class Rules
+                                   {
+                                       public static int Each(int total, int parts) => total / parts;
+                                   }
+                               }
+                           }
+                           """,
+            Unlocated("'[assembly: SuppressMessage]' at /0/Test0.cs(3,12)", "FP0302"),
+            Unlocated("'[assembly: SuppressMessage]' at /0/Test0.cs(4,12)", "FP0302"),
+            Unlocated("'[assembly: SuppressMessage]' at /0/Test0.cs(5,12)", "FP0302"),
+            Unlocated("'[assembly: SuppressMessage]' at /0/Test0.cs(6,12)", "FP0302"));
+    }
+
+    [TestMethod]
+    public Task FP0901_AssemblySuppressionTargetingShellCode_NoReport()
+    {
+        return VerifyAsync("""
+                           using System.Diagnostics.CodeAnalysis;
+
+                           [assembly: SuppressMessage("Functional", "FP0803", Scope = "type", Target = "~T:Domain.Shell")]
+                           [assembly: SuppressMessage("Functional", "FP0501", Scope = "member", Target = "~M:Domain.Shell.Get")]
+                           [assembly: SuppressMessage("Functional", "FP0501", Scope = "namespaceanddescendants", Target = "~N:Tools")]
+
+                           namespace Domain
+                           {
+                               public sealed class Shell : ICounter
+                               {
+                                   public int Get() => 1;
+                               }
+
+                               [Fprog.FunctionalCore]
+                               public interface ICounter
+                               {
+                                   int Get();
+                               }
+                           }
+
+                           namespace Tools
+                           {
+                               public static class Helpers;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0901_AssemblySuppressionThatSuppressesNothing_NoReport()
+    {
+        // As CompilerSwitchTests pins for Roslyn 5.12.0: a scope without a target, a target without a scope, a target
+        // under the scope module or an unknown one, and a target that names nothing leave every diagnostic in place.
+        return VerifyAsync("""
+                           using System.Diagnostics.CodeAnalysis;
+
+                           [assembly: SuppressMessage("Functional", "FP0302", Scope = "type")]
+                           [assembly: SuppressMessage("Functional", "FP0302", Target = "~T:Sharing")]
+                           [assembly: SuppressMessage("Functional", "FP0302", Scope = "module", Target = "~T:Sharing")]
+                           [assembly: SuppressMessage("Functional", "FP0302", Scope = "everything", Target = "~T:Sharing")]
+                           [assembly: SuppressMessage("Functional", "FP0302", Scope = "member", Target = "~M:Sharing.Missing")]
+
+                           [Fprog.FunctionalCore]
+                           public static class Sharing
+                           {
+                               public static int Each(int total, int parts) => parts != 0 ? total / parts : 0;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0901_SuppressMessageOfItselfOnCoreType_Reports()
+    {
+        // The type-level attribute removes the pragma's finding, which has a location inside the type. The attribute's
+        // own finding has no location, so it stays.
+        return VerifyAsync("""
+                           using System.Diagnostics.CodeAnalysis;
+
+                           [Fprog.FunctionalCore]
+                           [SuppressMessage("Functional", "FP0901")]
+                           public static class Sharing
+                           {
+                           #pragma warning disable FP0302
+                               public static int Each(int total, int parts) => total / parts;
+                           }
+                           """, Unlocated("'[SuppressMessage]' at /0/Test0.cs(4,2)", "FP0901"));
+    }
+
+    [TestMethod]
+    public Task FP0901_AssemblySuppressionOfItselfSilencesTheRule_NoReport()
+    {
+        // The open exit (AGENTS.md, "Boundaries"): a suppression of FP0901 for the whole compilation also removes the
+        // findings without a location, its own among them. The README gives the CI check for it.
+        return VerifyAsync("""
+                           using System.Diagnostics.CodeAnalysis;
+
+                           [assembly: SuppressMessage("Functional", "FP0901")]
+
+                           [Fprog.FunctionalCore]
+                           public static class Sharing
+                           {
+                           #pragma warning disable FP0302
+                               public static int Each(int total, int parts) => total / parts;
+
+                               [SuppressMessage("Functional", "FP0301")]
+                               public static int Positive(int value) => value;
+                           }
+                           """);
+    }
+
+    private static DiagnosticResult Unlocated(string where, string id)
+    {
+        return new DiagnosticResult("FP0901", DiagnosticSeverity.Error).WithNoLocation().WithArguments(where, id);
+    }
+
+    private Task VerifyAsync(string source, params DiagnosticResult[] expected)
+    {
+        return FpAnalyzerTestHost.VerifyRuleAsync("FP0901", source, testContext.CancellationToken, expected);
+    }
+}

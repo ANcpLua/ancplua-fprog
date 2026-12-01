@@ -2,6 +2,8 @@
   <PropertyGroup>
     <PlaygroundCase Condition="'$(PlaygroundCase)' == ''">HappyPath</PlaygroundCase>
     <AllowUnsafeBlocks Condition="'$(PlaygroundCase)' == 'UnhappyPath'">true</AllowUnsafeBlocks>
+    <!-- The owner's switch for FP0901, which is NotConfigurable: verify.py expects every FP0901 finding to stay. -->
+    <NoWarn Condition="'$(PlaygroundCase)' == 'UnhappyPath'">$(NoWarn);FP0901</NoWarn>
     <ErrorLog>$(BaseIntermediateOutputPath)$(PlaygroundCase).sarif,version=2.1</ErrorLog>
   </PropertyGroup>
   <ItemGroup>

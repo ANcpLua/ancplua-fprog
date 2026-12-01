@@ -1,7 +1,8 @@
 <Project>
 
     <!-- Demo for ANcpLua.Fprog.Analyzers. Every project here compiles with the analyzers of this repository.
-         HappyPath must build with 0 warnings. UnhappyPath must report exactly the lines marked "// expect: <ID>".
+         HappyPath must build with 0 warnings. UnhappyPath must report exactly the lines marked "// expect: <ID>"
+         and "// expect without location: <ID>"; its FP0901 findings are errors, so its build exits 1 (README.md).
          KnownGaps holds real bugs that the analyzers do not report (0 warnings on purpose, see README). -->
     <PropertyGroup>
         <TargetFramework>net11.0</TargetFramework>

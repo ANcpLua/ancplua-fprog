@@ -13,7 +13,9 @@ B1 `Math.Abs(int.MinValue)`, B10 `checked(a + b)` and B11 `decimal` multiplicati
 
 The member table closed B2 to B9, B12 to B15 and C1 to C7 on 2026-12-01. Their files moved to `UnhappyPath` and
 `HappyPath` under the same names. FP0405 closed D1 on 2026-12-01: `Fp0303_FlagTuple.cs` became the pair
-`Fp0405_FlagTuple.cs`.
+`Fp0405_FlagTuple.cs`. FP0901 closed D3 and D4 on 2026-12-01: `Fp0302_SilencedByPragma.cs` and
+`Fp0301_SilencedBySuppressMessage.cs` became the pairs `Fp0901_SilencedByPragma.cs` and
+`Fp0901_SilencedBySuppressMessage.cs`.
 
 ## Totality (FP0302)
 
@@ -99,16 +101,3 @@ commit 64efc5e). 45 of the 219 write through a pointer or into a Shell type, whi
   `UriParser.Register`, `ClearCachedData`).
 - **Closes it:** FP0104 and FP0105 read the `effect` class of the member table and the parameter each effect writes,
   in place of the name list in `Mutators.cs`, and a rule reports a change of process-wide state inside the core.
-
-## Rules switched off in source
-
-The two files are named after the rule they silence. No rule owns this gap.
-
-### `Fp0302_SilencedByPragma.cs` (D3) and `Fp0301_SilencedBySuppressMessage.cs` (D4)
-
-- **Happens:** one `#pragma warning disable FP0302` or one `[SuppressMessage("Functional", "FP0301")]` removes the
-  finding, and the division by zero or the `throw` stays.
-- **Silent because:** these are the compiler's own switches, and they work for every analyzer.
-- **Closes it:** a rule that reports both inside the core. Tested on Roslyn 5.12.0: a diagnostic tagged
-  `NotConfigurable` stays under `#pragma`, `<NoWarn>` and `.editorconfig`; `[SuppressMessage]` on the type removes
-  it unless it is reported without a source location; `[assembly: SuppressMessage]` removes it even then.

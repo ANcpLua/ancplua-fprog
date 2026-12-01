@@ -71,7 +71,7 @@ Observed with SDK 11.0.100, whose compiler is Roslyn 5.12.0, and with the 5.12.0
 | `make inspect` | Prints InspectCode suggestions, warnings and errors and writes `artifacts/inspectcode.sarif`. Passes with zero warnings and errors |
 | `make verify-dll` | RefTrace: the analyzer DLL is free of Workspaces, reflection and dynamic code |
 | `make check` | All of the above. Work is done when this exits 0 |
-| `python3 demo/count.py` | Builds `demo/`, compares every diagnostic with the `// expect: <ID>` comments, ends with `RESULT: everything as expected` |
+| `python3 demo/count.py` | Builds `demo/`, compares every diagnostic with the `// expect: <ID>` and `// expect without location: <ID>` comments and the build's exit code, which is 1 for the FP0901 errors in UnhappyPath, ends with `RESULT: everything as expected` |
 | `python3 scripts/member_candidates.py` | Prints the member candidates of the pinned SDK with their signals and documented exceptions |
 | `make pack` | Packs `ANcpLua.Fprog.Analyzers` into `artifacts/package` |
 | `make playground` | Packs and tests the NuGet consumer happy and unhappy paths in temporary storage |
@@ -98,7 +98,8 @@ Observed with SDK 11.0.100, whose compiler is Roslyn 5.12.0, and with the 5.12.0
   - inside core: FP0101 to FP0303, FP0401, FP0405, FP0601 to FP0802;
   - on direct subtypes of every closed class: FP0403;
   - on every union and union value in the compilation: FP0404, FP0501, FP0502, FP0503;
-  - on types outside core: FP0803.
+  - on types outside core: FP0803;
+  - on switches in source that reach core code: FP0901.
 - Only members declared in source count. Compiler-synthesized members (record `Deconstruct`, copy constructors,
   `EqualityContract`, backing fields) are exempt.
 
@@ -258,6 +259,7 @@ analyzer DLL, so the DLL carries the table as data and reads no resource.
 | FP0801 | Uses a Shell type (entry rule below); a `lock` statement | see entry rule; the `lock` keyword |
 | FP0802 | Uses an Async type (entry rule below); an `async` lambda or anonymous method | see entry rule; the `async` keyword |
 | FP0803 | A type outside core derives from a core class or implements a core interface | the name token of that core type in the base list |
+| FP0901 | Switches a rule off in source for core code ("FP0901: switches in source"). (a) A `#pragma warning disable` that names an `FP` rule, or names no rule, when the lines it switches off hold a token of a core type or of a top-level statement of a core program. (b) A `[SuppressMessage]` or `[UnconditionalSuppressMessage]` whose check id, up to an optional `:` and title, is an `FP` rule: on a core type or on a declaration inside one (member, accessor, parameter, local function, lambda), or at assembly or module level where the compiler applies it to core code. Severity `Error` and the tag `NotConfigurable`, so `#pragma warning disable`, `<NoWarn>`, `.editorconfig` and `.globalconfig` leave its findings in place. `.editorconfig`, `.globalconfig` and `<NoWarn>` are the owner's switches and are not reported | (a) the rule name in the directive, or the `disable` keyword when it names none; (b) no location (`Location.None`), since a finding inside the attributed symbol would be suppressed by the attribute it reports; the message names the attribute's file, line and column |
 
 IDs FP0402 and FPS001 are retired and stay unused: `closed` gives the compiler the knowledge that the private
 constructor and the suppressor used to imitate.
@@ -649,6 +651,36 @@ Attribute lists, `using` directives, `nameof` operands and documentation comment
 
 FP0601 reports `dynamic`, so a call bound at run time is already marked at its source.
 
+### FP0901: switches in source
+
+The message says to change the code as the finding says, and that a rule is switched off in `.editorconfig`, where
+the owner sees it. FP0901 follows the compiler's own reading of a switch, measured with Roslyn 5.12.0 on 2026-12-01:
+`CompilerSwitchTests.cs` pins the compiler's reading, `Fp0901Tests.cs` the rule's.
+
+- A `#pragma warning disable` switches a rule off up to the next `#pragma warning restore` that names it or names no
+  rule, or to the end of the file; `#pragma warning enable` ends nothing. A bare `disable` lasts up to a bare
+  `restore`. The compiler matches rule names case-sensitively, so `fp0302` switches nothing off and is not reported.
+  A directive in an inactive `#if` branch is skipped text, which FP0901 skips as well. Comments and directives are
+  no code, so a region without another token is not reported.
+- A check id counts up to an optional `:` and title (`"FP0302:Use total operations in the functional core"`), also
+  when it comes from a constant, an alias of the attribute or a named argument, and is matched case-sensitively.
+  FP0901 reports an attribute inside a core type wherever it stands, also on a lambda, where the compiler applies
+  none.
+- At assembly or module level the compiler applies a suppression without a target to the whole compilation when its
+  scope is empty or `module`; FP0901 reports it when the compilation declares a core type. The compiler reads a
+  target under the scope `member`, `type`, `namespace` or `namespaceanddescendants`, case-insensitive, and a `~`
+  documentation id there names its symbol whatever the scope says (`Scope = "member", Target = "~T:Orders"` covers
+  the type). A suppression of a type covers the types nested in it. FP0901 resolves a `~` documentation id and
+  reports a member of a core type, or a type or namespace that holds a core type; a target in the legacy format
+  (`Namespace.Type.#Member`), which the compiler also resolves, counts when the compilation declares a core type. A
+  target without a scope or under another scope (`module` included), a scope without a target and a target that
+  names nothing suppress nothing and are not reported.
+- Tagged `NotConfigurable`, a finding stays under `#pragma warning disable FP0901`, also on that directive's own
+  line, under `<NoWarn>`, under `severity = none` for the rule or for the category `Functional` in `.editorconfig`
+  or `.globalconfig`, and, when it has no location, under a `[SuppressMessage]` with the id FP0901 on a type. Such
+  an attribute removes the pragma findings inside its type, and FP0901 reports the attribute without a location. A
+  suppression of FP0901 for the whole compilation removes every finding ("Boundaries").
+
 ## Conventions
 
 - One analyzer per rule: `ANcpLua.Fprog.Analyzers/Rules/Fp####<Name>Analyzer.cs`. Shared models live in
@@ -662,8 +694,11 @@ FP0601 reports `dynamic`, so a call bound at run time is already marked at its s
   conditions), `.Stability.cs`, `.Body.cs` (the index of writes and changes in a member body), `.Preconditions.cs`
   (a member table precondition over the arguments of a use), `.Positions.cs` (the range of a search position) and
   `.Search.cs` (formulas and the search for a bad state).
-- Descriptors come from `FpDescriptors.Create(id, title, messageFormat)`: category `Functional`, severity `Warning`,
-  enabled by default. The message tells the reader what to write instead.
+- Descriptors come from `FpDescriptors.Create`: category `Functional`, enabled by default, severity `Warning` and no
+  custom tags, unless the call passes a severity and tags of its own. FP0901 passes `Error` and
+  `WellKnownDiagnosticTags.NotConfigurable`, so the switches it reports leave its own findings in place. Release
+  tracking reads the id at the call and leaves the severity column of `AnalyzerReleases.*.md` to the author (as of
+  2026-12-01 a wrong severity there builds). The message tells the reader what to write instead.
 - `AnalyzerReleases.Shipped.md` and `AnalyzerReleases.Unshipped.md` in `ANcpLua.Fprog.Analyzers/` together list exactly the
   IDs of the catalog.
 - Analyzers run concurrently and skip generated code (`EnableConcurrentExecution`, `ConfigureGeneratedCodeAnalysis`).
@@ -673,9 +708,14 @@ FP0601 reports `dynamic`, so a call bound at run time is already marked at its s
   `FpAnalyzerTestHost.VerifyRuleAsync("FP####", source, cancellationToken)` with markup `{|FP####:span|}`. Each
   form in a catalog row has a `_Reports` test, and each exemption and each neighbouring correct form has a
   `_NoReport` test. Test sources are C# 15 and parse with `LanguageVersion.CSharp15`; a test asks for `Preview`
-  only to reach the memory-safety preview. Unions are `union` declarations and `closed` records. Every rule that
+  only to reach the memory-safety preview. The host switches the other rules off through the compilation options,
+  which leave a rule tagged `NotConfigurable` in place, so it runs such a rule in its own tests and in
+  `VerifyAllAsync`, and there skips the testing library's pass that adds `#pragma warning disable <rule>` and expects
+  every finding to go away. Unions are `union` declarations and `closed` records. Every rule that
   reads a union or a core type has a test where that type comes from a referenced assembly.
-- Demo: every case is a pair `demo/UnhappyPath/<Rule>_<Case>.cs` (each reported line ends in `// expect: <ID>`) and
+- Demo: every case is a pair `demo/UnhappyPath/<Rule>_<Case>.cs` (each reported line ends in `// expect: <ID>`; a
+  finding without a source location names its file and line in the message, and that line ends in
+  `// expect without location: <ID>`) and
   `demo/HappyPath/<Rule>_<Case>.cs` (the same job done correctly, silent under every rule).
   `demo/KnownGaps/` holds real bugs that still pass, each with its reason in `demo/FINDINGS.md`.
 - Spawn as many subagents as useful.
@@ -705,8 +745,13 @@ FP0601 reports `dynamic`, so a call bound at run time is already marked at its s
   `ReferencedTypes` project is the domain project of a two-project consumer: it defines `FPROG_TYPES` and returns
   `Fprog.Option<T>` from a public core method (`demo/ReferencedTypes/Guests.cs`), and the consumer project, which
   references it and the package without the define, matches on the result (`demo/HappyPath/Fp0405_FlagTuple.cs`).
-  `verify.py` checks that the domain project defines the symbol and the consumer does not. Require a
-  clean happy path and the expected diagnostic ID, source location and count on the unhappy path for every shipped rule.
+  `verify.py` checks that the domain project defines the symbol and the consumer does not. The UnhappyPath build
+  carries the owner's three switches for FP0901: `<NoWarn>` in the project file, `UnhappyPath.editorconfig` with
+  `dotnet_diagnostic.FP0901.severity = none`, which `verify.py` stages next to the sources, and the
+  `#pragma warning disable FP0901` in `demo/UnhappyPath/Fp0901_SilencedByPragma.cs`. `verify.py` checks that MSBuild
+  passes the first two to the compiler and that every FP0901 finding stays, the one on that directive and the one
+  without a location among them. Require a clean happy path and the expected diagnostic ID, source location (for a
+  finding without one, the file and line its message names) and count on the unhappy path for every shipped rule.
   Preserve this coverage when adding or changing a rule. The demo and rule unit tests also run in CI.
 - For a release, prepare the exact stable `VersionPrefix`, released changelog heading, README version and rule tracking.
   Commit that work to local `main` with the trailer `NuGet-Release: <version>`, then run `make release` from a clean checkout.
@@ -742,9 +787,11 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   functions of the member that write or mutate. It relies on the other rules for the code the member calls:
   FP0102, FP0104, FP0105, FP0201 and FP0202 for core code, FP0801 and FP0802 where Shell or Async code enters,
   FP0803 for outside types that extend core types. A guard holds as long as those rules stay silent: suppressing
-  one of their reports can leave a guarded use that fails. Delegates, interface and virtual calls on Pure types
-  (`IComparer<T>`, `IEnumerable<T>`, `object.Equals`), type parameters, the entries of `fprog_pure_apis` and other
-  threads are trusted not to change a subject between the test and the use.
+  one of their reports can leave a guarded use that fails. FP0901 reports such a suppression in source for core
+  code; switching one of these rules off in `.editorconfig` is the owner's decision and opens the same gap.
+  Delegates, interface and virtual calls on Pure types (`IComparer<T>`, `IEnumerable<T>`, `object.Equals`), type
+  parameters, the entries of `fprog_pure_apis` and other threads are trusted not to change a subject between the
+  test and the use.
 - FP0404 looks at expressions that name a union struct or receive it as their target type. Array elements and
   unassigned fields also hold the empty value when the union's `Value` is an auto-property. A hand-written union
   struct with a computed `Value` defines its own default. For a union read from emitted metadata the rule knows
@@ -837,5 +884,20 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   leaves a failing use silent; correct its row, and `make member-table` checks the format.
 - A value returned in place of a failure, such as `-1`, `0m` or `""`, looks like any other value. No rule tells
   it from a real result.
+- FP0901 reports switches in source. `[assembly: SuppressMessage("…", "FP0901")]` or `[module: …]` without a target
+  switches FP0901 off for the whole compilation, its own finding included, since the compiler applies such a
+  suppression to findings without a location as well (`FP0901_AssemblySuppressionOfItselfSilencesTheRule_NoReport`).
+  The README gives a one-line CI check that fails when a C# file holds a string that starts with `FP0901`.
+- The owner's switches live in `.editorconfig`, `.globalconfig`, the project file and `Directory.Build.*`: a
+  severity, `<NoWarn>`, `<WarningsNotAsErrors>`, `<TreatWarningsAsErrors>`, and the analyzers a project references,
+  a `DiagnosticSuppressor` among them. FP0901 reads none of these files; the README names them as the files to
+  review after an agent has worked on the repository.
+- Removing `[Fprog.FunctionalCore]` from a type takes it out of the core, and the core rules with it. The README
+  leads with `[assembly: Fprog.FunctionalCore]` on the project that owns the domain, where no per-type attribute
+  exists to remove; the per-type attribute is the form for a project that mixes core and shell types.
+- The analyzers skip generated code (`GeneratedCodeAnalysisFlags.None`): a file that the compiler takes as generated
+  by its name (such as `*.g.cs`), by an `<auto-generated>` header comment or by `generated_code = true` in
+  `.editorconfig` holds no findings, core types included, and FP0901 reads none of these marks. The package's
+  `FprogTypes.cs` carries the header so that a consumer's analyzers leave it alone.
 - A record's copy constructor is protected by the language (CS8878), so a record union can be copied by a subtype
   that FP0403 reports in its own project.

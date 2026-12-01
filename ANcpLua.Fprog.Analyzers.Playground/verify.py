@@ -26,6 +26,10 @@ TYPES = "contentFiles/cs/any/Fprog/FprogTypes.cs"
 SOURCES = (MARKER, TYPES)
 OFFICIAL = "https://api.nuget.org/v3/index.json"
 CASES = ("HappyPath", "UnhappyPath")
+# The owner's switches for FP0901 in the UnhappyPath build: <NoWarn> in the project file, this .editorconfig staged next
+# to the sources, and a '#pragma warning disable FP0901' in a demo file. FP0901 is NotConfigurable, so its findings stay.
+EXIT_RULE = "FP0901"
+EXIT_EDITORCONFIG = "UnhappyPath.editorconfig"
 VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?")
 
 
@@ -107,6 +111,7 @@ def stage(workspace):
         folder.mkdir()
         for file in (ROOT / "demo" / group).glob("*.cs"):
             shutil.copy2(file, folder)
+    shutil.copy2(HERE / EXIT_EDITORCONFIG, demo / "UnhappyPath" / ".editorconfig")
     return project
 
 
@@ -130,14 +135,15 @@ def active_rules():
     return active
 
 
-def expected_rows(demo, case):
-    # Use the same // expect: parser as the source-project tests, on the actual copied inputs.
-    marked = runpy.run_path(str(demo / "count.py"))["expected"](case)
-    return Counter({(case, name, line, rule): count
-                    for name, entries in marked.items() for (line, rule), count in entries.items()})
+def expected_rows(count, case):
+    # Use the same // expect: parser as the source-project tests, on the actual copied inputs. A key ends with
+    # whether the finding has a source location: FP0901 reports a [SuppressMessage] without one.
+    return Counter({(case, name, line, rule, located): number
+                    for name, entries in count["expected"](case).items()
+                    for (line, rule, located), number in entries.items()})
 
 
-def read_sarif(path):
+def read_sarif(path, message_location):
     require(path.is_file(), f"The compiler did not produce {path.name}")
     found = Counter()
     data = json.loads(path.read_text(encoding="utf-8-sig"))
@@ -149,10 +155,16 @@ def read_sarif(path):
                 continue
             require(item.get("level") == "error", f"{code} was not enforced as an error")
             locations = item.get("locations", [])
-            require(locations, f"{code} produced no source location in {path.name}")
-            location = locations[0]["physicalLocation"]
-            parts = unquote(location["artifactLocation"]["uri"]).replace("\\", "/").split("/")
-            found[(parts[-2] if len(parts) > 1 else "", parts[-1], location["region"]["startLine"], code)] += 1
+            if locations:
+                location = locations[0]["physicalLocation"]
+                file, line = unquote(location["artifactLocation"]["uri"]), location["region"]["startLine"]
+            else:
+                # A finding without a source location names its file and line in the message (demo/count.py).
+                place = message_location(item.get("message", {}).get("text", "")) if code.startswith("FP") else None
+                require(place, f"{code} produced no source location, nor one in its message, in {path.name}")
+                file, line = place
+            parts = file.replace("\\", "/").split("/")
+            found[(parts[-2] if len(parts) > 1 else "", parts[-1], line, code, bool(locations))] += 1
     return found
 
 
@@ -202,24 +214,46 @@ def verify_restore(workspace, project, version, config, props, env, source, cand
     return archive
 
 
-def build_case(project, case, props, env, expected):
+def verify_exit_switches(project, props, env):
+    # The UnhappyPath build carries the owner's three switches for FP0901; require that MSBuild passes them on.
+    evaluated = json.loads(run(["dotnet", "msbuild", project / PROJECT, "-nologo", "-nodeReuse:false",
+                                "-getProperty:NoWarn", "-getItem:EditorConfigFiles", *props,
+                                "-p:PlaygroundCase=UnhappyPath"], project, env).stdout)
+    require(EXIT_RULE in evaluated["Properties"]["NoWarn"].split(";"), f"<NoWarn> of the UnhappyPath build lacks {EXIT_RULE}")
+    editorconfig = (project.parent / "demo" / "UnhappyPath" / ".editorconfig").resolve()
+    configs = [Path(item["FullPath"]).resolve() for item in evaluated["Items"]["EditorConfigFiles"]]
+    require(editorconfig in configs, f"MSBuild does not pass {editorconfig} to the compiler")
+    require(f"dotnet_diagnostic.{EXIT_RULE}.severity = none" in editorconfig.read_text(encoding="utf-8"),
+            f"{editorconfig} does not switch {EXIT_RULE} off")
+    # The ids of a directive end where a comment starts.
+    pragmas = sorted((file.name, number)
+                     for file in (project.parent / "demo" / "UnhappyPath").glob("*.cs")
+                     for number, text in enumerate(file.read_text(encoding="utf-8").splitlines(), start=1)
+                     if (directive := re.match(r"\s*#pragma\s+warning\s+disable\s+([^/]*)", text))
+                     and EXIT_RULE in (code.strip() for code in directive[1].split(",")))
+    require(pragmas, f"No UnhappyPath file holds '#pragma warning disable {EXIT_RULE}'")
+    return pragmas
+
+
+def build_case(project, case, props, env, expected, message_location):
     result = run(["dotnet", "build", project / PROJECT, "-c", "Release", "--no-restore", "--no-incremental",
                   "--disable-build-servers", "-v", "quiet", *props, f"-p:PlaygroundCase={case}"], project, env, success=False)
     consumer_log = project / "obj" / f"{case}.sarif"
     helper_log = project / "ReferencedTypes" / "obj" / "ReferencedTypes.sarif"
     if not consumer_log.is_file() or not helper_log.is_file():
         raise ValueError(f"{case}: build exited {result.returncode} before all compiler logs were written\n{result.stdout[-4000:]}")
-    helper = read_sarif(helper_log)
+    helper = read_sarif(helper_log, message_location)
     require(not helper, f"Unexpected diagnostic(s) building the metadata fixture: {list(helper.elements())}")
-    got = read_sarif(consumer_log)
+    got = read_sarif(consumer_log, message_location)
     # Non-compiler MSBuild/NuGet errors may never enter a SARIF log.
-    accepted = {rule for _, _, _, rule in expected}
+    accepted = {rule for _, _, _, rule, _ in expected}
     extra_codes = set(re.findall(r"\b(?:warning|error) ([A-Z]+\d+)\s*:", result.stdout)) - accepted
     if result.returncode != (1 if expected else 0) or got != expected or extra_codes:
         raise ValueError(f"{case}: build exit {result.returncode}, unexpected build codes {sorted(extra_codes)}\n"
                          f"Missing: {list((expected - got).elements())}\n"
                          f"Unexpected: {list((got - expected).elements())}\n{result.stdout[-4000:]}")
     print(f"{case}: build exit {result.returncode}, {sum(got.values())} exact diagnostics", flush=True)
+    return got
 
 
 def verify(args, workspace):
@@ -255,22 +289,35 @@ def verify(args, workspace):
     print(f"{PACKAGE} {version}, SDK {sdk}, repository commit {commit}, source {source}", flush=True)
     names = [{file.name for file in (workspace / "demo" / case).glob("*.cs")} for case in CASES]
     require(names[0] == names[1], f"Missing paired fixture(s): {sorted(names[0] ^ names[1])}")
-    happy = expected_rows(workspace / "demo", CASES[0])
-    unhappy = expected_rows(workspace / "demo", CASES[1])
+    count = runpy.run_path(str(workspace / "demo" / "count.py"))
+    happy = expected_rows(count, CASES[0])
+    unhappy = expected_rows(count, CASES[1])
     require(not happy, "HappyPath fixtures may not expect diagnostics")
     rules = active_rules()
-    covered = {rule for _, _, _, rule in unhappy if rule.startswith("FP")}
+    covered = {rule for _, _, _, rule, _ in unhappy if rule.startswith("FP")}
     require(covered == rules, f"Expected examples for exactly the active rules; missing={sorted(rules-covered)}, extra={sorted(covered-rules)}")
-    build_case(project, CASES[0], props, env, happy)
+    build_case(project, CASES[0], props, env, happy, count["message_location"])
     print(f"Two projects: ReferencedTypes defines FPROG_TYPES and compiles {TYPES}; the consumer compiles it without "
           "the define and builds clean against the Fprog.Option<T> and Fprog.Result<T, TError> of ReferencedTypes", flush=True)
-    build_case(project, CASES[1], props, env, unhappy)
+    pragmas = verify_exit_switches(project, props, env)
+    got = build_case(project, CASES[1], props, env, unhappy, count["message_location"])
     for rule in sorted(rules):
-        matches = [(name, line, count) for (_, name, line, code), count in unhappy.items() if code == rule]
+        matches = [(name, line, number) for (_, name, line, code, _), number in unhappy.items() if code == rule]
         controls = sorted((name, line) for name, line, _ in matches if name.upper().startswith(rule + "_"))
         require(controls, f"{rule} has no dedicated example with its paired clean counterpart")
         name, line = controls[0]
-        print(f"{rule}  clean=0  expected={sum(count for _, _, count in matches)}  verified={name}:{line}")
+        print(f"{rule}  clean=0  expected={sum(number for _, _, number in matches)}  verified={name}:{line}")
+    # got equals the expectation, so every FP0901 finding stayed under <NoWarn> and severity = none. Name the ones that
+    # also sit where only a NotConfigurable finding stays: on a directive that names FP0901, and without a location.
+    stays = Counter({(name, line, located): number for (_, name, line, code, located), number in got.items()
+                     if code == EXIT_RULE})
+    for name, line in pragmas:
+        require(stays[(name, line, True)], f"{EXIT_RULE} did not stay on '#pragma warning disable {EXIT_RULE}' at {name}:{line}")
+    unlocated = sorted((name, line) for name, line, located in stays if not located)
+    require(unlocated, f"No {EXIT_RULE} finding without a source location in the UnhappyPath build")
+    print(f"{EXIT_RULE} stays under <NoWarn>{EXIT_RULE}</NoWarn>, dotnet_diagnostic.{EXIT_RULE}.severity = none and "
+          f"'#pragma warning disable {EXIT_RULE}': {sum(stays.values())} findings, on the directive that names it at "
+          f"{', '.join(f'{n}:{l}' for n, l in pragmas)}, without a location at {', '.join(f'{n}:{l}' for n, l in unlocated)}")
     print(f"PLAYGROUND_PAYLOAD_SHA256={payload}")
 
 

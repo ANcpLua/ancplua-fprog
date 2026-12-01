@@ -1,0 +1,5 @@
+# verify.py stages this file next to the UnhappyPath sources: the owner's switch for FP0901. FP0901 is tagged
+# NotConfigurable, so every finding stays, as it does under <NoWarn> in the project file and under the
+# '#pragma warning disable FP0901' in demo/UnhappyPath/Fp0901_SilencedByPragma.cs.
+[*.cs]
+dotnet_diagnostic.FP0901.severity = none

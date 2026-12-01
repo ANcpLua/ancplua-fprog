@@ -22,13 +22,17 @@ find the attribute by its full name, so a copy in any assembly works. To declare
 
 ## Mark the functional core
 
+Mark the project that owns the domain with `[assembly: Fprog.FunctionalCore]`: every type of the assembly is then
+core, and no per-type attribute exists whose removal would take a type out of the checks. In a project that mixes
+core and shell types, mark each core type with `[Fprog.FunctionalCore]`; the types nested in it are core as well.
+
 ```csharp
 using System.Collections.Immutable;
 
-[Fprog.FunctionalCore]
+[assembly: Fprog.FunctionalCore]
+
 public sealed record Order(string Id, ImmutableArray<decimal> Lines);
 
-[Fprog.FunctionalCore]
 public static class Orders
 {
     public static void AddLine(List<decimal> lines, decimal line) => lines.Add(line);
@@ -37,8 +41,7 @@ public static class Orders
 }
 ```
 
-The core is every type marked `[Fprog.FunctionalCore]`, every type nested in it, and every type of an assembly
-marked `[assembly: Fprog.FunctionalCore]`. The build reports:
+The build reports:
 
 ```text
 Orders.cs(9,24): warning FP0101: 'AddLine' has a void result; return what it computes instead: the new state as a 'with' copy or a new record, a result value for an outcome that can fail, or a Func delegate in place of an Action delegate
@@ -51,7 +54,6 @@ Written as the messages say, the same class is silent. Its project defines `FPRO
 ```csharp
 using Fprog;
 
-[Fprog.FunctionalCore]
 public static class Orders
 {
     public static ImmutableArray<decimal> AddLine(ImmutableArray<decimal> lines, decimal line) => lines.Add(line);
@@ -64,8 +66,8 @@ public static class Orders
 `First` returns `None` for an order without lines. A value such as `0m` in its place would look like a real first
 line to the caller and to the rules.
 
-I/O, clocks, randomness and `async` work belong to the shell around the core: the shell does the work and hands
-plain values to the core.
+I/O, clocks, randomness and `async` work belong to the shell around the core, another project or the unmarked types
+of a mixed one: the shell does the work and hands plain values to the core.
 
 ## Unions
 
@@ -135,11 +137,16 @@ Tell the agent what the core is. A block for the `AGENTS.md` of your repository:
 ```markdown
 ## Functional core
 
-- Keep the domain logic in types marked `[Fprog.FunctionalCore]` pure, immutable and total. Run the enabled
-  `FP` rules on every build. Review callbacks and interface implementations supplied to the core for hidden effects.
-- An `FP####` finding says what to write instead. Change the code that way and keep the rule switched on.
-- I/O, clocks, randomness, tasks and third-party calls live in the shell: code without the attribute. The shell
-  does the work and passes plain values into the core.
+- Keep the domain logic pure, immutable and total. The domain project carries `[assembly: Fprog.FunctionalCore]`;
+  in a project that mixes core and shell code, each core type carries `[Fprog.FunctionalCore]`. Keep these
+  attributes in place: removing one takes its code out of the checks. Run the enabled `FP` rules on every build.
+  Review callbacks and interface implementations supplied to the core for hidden effects.
+- An `FP####` finding says what to write instead. Change the code that way and keep the rule switched on: leave
+  `#pragma warning disable`, `[SuppressMessage]` and `<NoWarn>` for `FP` rules out of the source and the project
+  files. FP0901 reports the first two in the core and fails the build. Switching a rule off is the owner's
+  decision, in `.editorconfig`.
+- I/O, clocks, randomness, tasks and third-party calls live in the shell: code outside the core. The shell does the
+  work and passes plain values into the core.
 - Model alternatives as a `union` type or a `closed` record, and match them with a `switch` that names every case.
 - Return a value that can be missing as `Fprog.Option<T>` and a result that can fail as `Fprog.Result<T, TError>`.
   The project that owns the domain defines `FPROG_TYPES`; the other projects reference it. A default such as `0`
@@ -149,7 +156,9 @@ Tell the agent what the core is. A block for the `AGENTS.md` of your repository:
 
 ## Rules
 
-All rules have category `Functional` and severity `Warning`.
+All rules have category `Functional`. FP0901 has severity `Error` and the tag `NotConfigurable`, so
+`#pragma warning disable`, `<NoWarn>` and `.editorconfig` leave its findings in place; the other rules have severity
+`Warning`.
 
 | ID | Inside the core, the rule reports | Write instead |
 | --- | --- | --- |
@@ -188,12 +197,32 @@ For a type parameter, the most derived class constraint determines those cases.
 | --- | --- | --- |
 | FP0803 | a type that derives from a core class or implements a core interface | keep the implementation in the core, or compose |
 
+| ID | In the source, the rule reports | Write instead |
+| --- | --- | --- |
+| FP0901 | a switch that turns a rule off for core code: a `#pragma warning disable` that names an `FP` rule, or no rule, over lines of a core type; a `[SuppressMessage]` or `[UnconditionalSuppressMessage]` with an `FP` check id on a core type or inside one, or at assembly or module level where it applies to core code. An attribute's finding has no location, since the attribute would suppress one inside its symbol; the message names its file and line | change the code as the finding says; a rule is switched off in `.editorconfig`, where the owner sees it |
+
 The exact definition of each rule, including the span it reports, is the rule catalog in
 [AGENTS.md](https://github.com/ANcpLua/ancplua-fprog/blob/main/AGENTS.md).
 
 ## Configure
 
-Change one rule in `.editorconfig`, for example `dotnet_diagnostic.FP0802.severity = none`.
+Change one rule in `.editorconfig`, for example `dotnet_diagnostic.FP0802.severity = none`. `.editorconfig`,
+`.globalconfig`, the project files and `Directory.Build.*` hold the owner's switches: a severity, `<NoWarn>`,
+`<WarningsNotAsErrors>`, `<TreatWarningsAsErrors>` and the analyzers a project references. FP0901 reports the
+switches in the source, `#pragma warning disable` and `[SuppressMessage]`, and leaves these files alone, so review
+them after an agent has worked on the repository.
+
+FP0302 accepts a guarded division or index when the code between the test and the use leaves its subjects as they
+are, and for the code that a member calls it relies on the rules that report the effects: FP0102, FP0104, FP0105,
+FP0201, FP0202, FP0801, FP0802 and FP0803. Switching one of them off can leave a guarded use that fails. FP0901 makes
+such a switch in the source visible in the core; in `.editorconfig` it is the owner's decision.
+
+`[assembly: SuppressMessage("Functional", "FP0901")]` switches FP0901 off for the whole compilation. This CI step
+fails when a C# file holds a string that starts with `FP0901`, the way a `SuppressMessage` names it:
+
+```sh
+! git grep -n '"FP0901' -- '*.cs'
+```
 
 A library you trust to be pure joins the allowed list, in `.editorconfig` or `.globalconfig`. Each entry is a
 namespace or a type name, and a namespace counts with everything below it:

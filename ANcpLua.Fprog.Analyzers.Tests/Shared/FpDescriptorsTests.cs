@@ -16,5 +16,18 @@ public sealed class FpDescriptorsTests
         Assert.AreEqual("Functional", descriptor.Category);
         Assert.AreEqual(DiagnosticSeverity.Warning, descriptor.DefaultSeverity);
         Assert.IsTrue(descriptor.IsEnabledByDefault);
+        Assert.IsEmpty(descriptor.CustomTags);
+    }
+
+    [TestMethod]
+    public void Create_WithSeverityAndTags_UsesFunctionalCategoryAndTheGivenSeverityAndTags()
+    {
+        var descriptor = FpDescriptors.Create("FP0000", "Title", "Message", DiagnosticSeverity.Error,
+            WellKnownDiagnosticTags.NotConfigurable);
+
+        Assert.AreEqual("Functional", descriptor.Category);
+        Assert.AreEqual(DiagnosticSeverity.Error, descriptor.DefaultSeverity);
+        Assert.IsTrue(descriptor.IsEnabledByDefault);
+        Assert.AreEqual(WellKnownDiagnosticTags.NotConfigurable, Assert.ContainsSingle(descriptor.CustomTags));
     }
 }

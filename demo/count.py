@@ -8,6 +8,12 @@ Usage:  python3 count.py            build, print the table, exit 1 when a file d
 
 Expectation: a line ending in "// expect: FP0302" (several IDs separated by commas) must get exactly these
 diagnostics; every other line must get none. HappyPath and KnownGaps have no such comment, so they must be clean.
+
+A diagnostic without a source location has no line of its own. FP0901 reports a [SuppressMessage] that way, because
+the attribute would suppress a finding inside the symbol it is on, and names the attribute's file, line and column in
+its message: "... at /path/File.cs(12,6) ...". Such a finding counts at that line, and the line expects it with
+"// expect without location: FP0901". A finding at that line with a location does not satisfy that comment, nor the
+other way round.
 """
 import json
 import os
@@ -19,20 +25,45 @@ from urllib.parse import unquote, urlparse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECTS = ["HappyPath", "UnhappyPath", "KnownGaps"]
-EXPECT = re.compile(r"//\s*expect:\s*([A-Z0-9, ]+?)\s*$")
+EXPECT = re.compile(r"//\s*expect(?P<unlocated> without location)?:\s*(?P<ids>[A-Z0-9, ]+?)\s*$")
+MESSAGE_LOCATION = re.compile(r" at (?P<path>[^()]+?\.cs)\((?P<line>\d+),\d+\)")
 LEVELS = {"error": "errors", "warning": "warnings", "note": "infos"}
 BUILD_COUNT = re.compile(r"^(\d+) (Warning|Error)\(s\)$")
 
 
 def build():
+    """Builds the demo and returns its exit code and the summary lines that count warnings and errors.
+
+    FP0901 reports at severity Error and is NotConfigurable, so the UnhappyPath build fails by design. The exit code
+    and the summary lines are compared with the SARIF logs in main(); old logs are removed first, so that a build
+    that stops before the compiler runs leaves no log to read.
+    """
+    for project in PROJECTS:
+        log = os.path.join(HERE, "artifacts", project + ".sarif")
+        if os.path.exists(log):
+            os.remove(log)
     command = ["dotnet", "build", os.path.join(HERE, "Demo.slnx"), "-c", "Release", "--no-incremental", "-v", "quiet", "-nologo"]
     result = subprocess.run(command, capture_output=True, text=True)
-    if result.returncode != 0:
+    tail = [line.strip() for line in result.stdout.splitlines() if "Warning(s)" in line or "Error(s)" in line]
+    if not tail:
         sys.stderr.write(result.stdout)
         sys.stderr.write(result.stderr)
-        raise SystemExit(f"dotnet build failed (exit {result.returncode}).")
-    tail = [line for line in result.stdout.splitlines() if "Warning(s)" in line or "Error(s)" in line]
-    return [line.strip() for line in tail]
+        raise SystemExit(f"dotnet build failed (exit {result.returncode}) without counting its diagnostics.")
+    return result.returncode, tail
+
+
+def severities():
+    """Each rule's default severity from the release tracking tables, for the counts that --expected prints."""
+    found = {}
+    for name in ("Shipped", "Unshipped"):
+        table = os.path.join(HERE, "..", "ANcpLua.Fprog.Analyzers", f"AnalyzerReleases.{name}.md")
+        if os.path.exists(table):
+            with open(table, encoding="utf-8") as rows:
+                for row in rows:
+                    cells = [cell.strip() for cell in row.split("|")]
+                    if len(cells) >= 3 and re.fullmatch(r"FP\d{4}", cells[0]):
+                        found[cells[0]] = cells[2].lower()
+    return found
 
 
 def expected(project):
@@ -46,9 +77,19 @@ def expected(project):
             for number, line in enumerate(source, start=1):
                 match = EXPECT.search(line)
                 if match:
-                    for rule in match.group(1).replace(" ", "").split(","):
-                        marks[name][(number, rule)] += 1
+                    for rule in match["ids"].replace(" ", "").split(","):
+                        marks[name][(number, rule, not match["unlocated"])] += 1
     return marks
+
+
+def message_location(message):
+    """The file and line that the message of a diagnostic without a source location names, or None."""
+    match = MESSAGE_LOCATION.search(message)
+    return (match["path"], int(match["line"])) if match else None
+
+
+def describe(line, rule, located):
+    return f"{rule} line {line}" + ("" if located else " (without location)")
 
 
 def reported(project):
@@ -61,36 +102,46 @@ def reported(project):
         sarif = json.load(log)
     for run in sarif.get("runs", []):
         for result in run.get("results", []):
-            locations = result.get("locations") or []
-            if not locations:
+            if result.get("suppressions"):
                 continue
-            physical = locations[0].get("physicalLocation", {})
-            uri = physical.get("artifactLocation", {}).get("uri", "")
-            file_path = unquote(urlparse(uri).path) if uri.startswith("file:") else uri
+            locations = result.get("locations") or []
+            if locations:
+                physical = locations[0].get("physicalLocation", {})
+                uri = physical.get("artifactLocation", {}).get("uri", "")
+                file_path = unquote(urlparse(uri).path) if uri.startswith("file:") else uri
+                line = physical.get("region", {}).get("startLine", 0)
+            else:
+                place = message_location(result.get("message", {}).get("text", ""))
+                if place is None:
+                    continue
+                file_path, line = place
             if os.path.basename(os.path.dirname(file_path)) != project:
                 continue
             name = os.path.basename(file_path)
-            line = physical.get("region", {}).get("startLine", 0)
             rule = result.get("ruleId", "?")
-            if result.get("suppressions"):
-                continue
-            found[name][(line, rule)] += 1
+            found[name][(line, rule, bool(locations))] += 1
             levels[name][LEVELS.get(result.get("level", "warning"), "warnings")] += 1
     return found, levels
 
 
 def print_expected():
-    total = 0
+    """Prints what the comments ask for. A rule counts at its default severity; other IDs count as warnings."""
+    severity = severities()
+    totals = Counter()
     for project in PROJECTS:
         marks = expected(project)
-        count = sum(sum(file_marks.values()) for file_marks in marks.values())
-        total += count
-        print(f"{project}: 0 errors, {count} warnings, 0 infos expected")
+        counts = Counter()
+        rows = []
         for name, file_marks in sorted(marks.items()):
-            ids = Counter(rule for (_, rule), number in file_marks.items() for _ in range(number))
+            ids = Counter(rule for (_, rule, _), number in file_marks.items() for _ in range(number))
+            errors = sum(number for rule, number in ids.items() if severity.get(rule) == "error")
+            counts.update(errors=errors, warnings=sum(ids.values()) - errors)
             listed = ", ".join(f"{rule} x{number}" for rule, number in sorted(ids.items())) or "-"
-            print(f"  {name:<48} W{sum(ids.values())}  {listed}")
-    print(f"\nExpected line of `dotnet build Demo.slnx`: {total} Warning(s), 0 Error(s)")
+            rows.append(f"  {name:<48} E{errors} W{sum(ids.values()) - errors}  {listed}")
+        totals.update(counts)
+        print(f"{project}: {counts['errors']} errors, {counts['warnings']} warnings, 0 infos expected")
+        print("\n".join(rows))
+    print(f"\nExpected lines of `dotnet build Demo.slnx`: {totals['warnings']} Warning(s), {totals['errors']} Error(s)")
 
 
 def main():
@@ -98,11 +149,11 @@ def main():
     if "--expected" in arguments:
         print_expected()
         return 0
-    build_lines = []
+    exit_code, build_lines = None, []
     if "--no-build" not in arguments:
-        build_lines = build()
+        exit_code, build_lines = build()
 
-    summary = {"build": build_lines, "projects": {}}
+    summary = {"build": build_lines, "exit": exit_code, "projects": {}}
     all_as_expected = True
     for project in PROJECTS:
         marks = expected(project)
@@ -117,9 +168,9 @@ def main():
                 "errors": levels[name]["errors"],
                 "warnings": levels[name]["warnings"],
                 "infos": levels[name]["infos"],
-                "ids": dict(sorted(Counter(rule for (_, rule), count in got.items() for _ in range(count)).items())),
-                "missing": [f"{rule} line {line}" for line, rule in missing],
-                "unexpected": [f"{rule} line {line}" for line, rule in unexpected],
+                "ids": dict(sorted(Counter(rule for (_, rule, _), count in got.items() for _ in range(count)).items())),
+                "missing": [describe(*key) for key in missing],
+                "unexpected": [describe(*key) for key in unexpected],
                 "as_expected": not missing and not unexpected,
             })
             all_as_expected &= rows[-1]["as_expected"]
@@ -137,6 +188,9 @@ def main():
             displayed = sum(project[level] for project in summary["projects"].values())
             if displayed != int(match[1]):
                 build_mismatches.append(f"Build reports {match[1]} {level}. The demo files account for {displayed}.")
+    errors = sum(project["errors"] for project in summary["projects"].values())
+    if exit_code is not None and exit_code != (1 if errors else 0):
+        build_mismatches.append(f"Build exits {exit_code} with {errors} errors in the demo files.")
 
     all_as_expected &= not build_mismatches
     summary["build_mismatches"] = build_mismatches
@@ -145,6 +199,8 @@ def main():
     if "--json" in arguments:
         print(json.dumps(summary, indent=2))
     else:
+        if exit_code is not None:
+            print("dotnet build: exit", exit_code)
         for line in build_lines:
             print("dotnet build:", line)
         for mismatch in build_mismatches:

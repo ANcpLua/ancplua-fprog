@@ -163,6 +163,15 @@ rule catalog in [AGENTS.md](AGENTS.md).
   (`IEnumerable<(bool, int)>`), an array, a nullable or a `ref` result, and behind `ValueTuple<…>` or an alias. A
   caller can read `Name` of `(bool Found, string Name)` without reading `Found`. A tuple of `bool` elements alone
   passes, as do flag tuples in fields, parameters and locals.
+* New rule FP0901 (AGENTS.md, rule catalog) reports a switch in the source that turns a rule off for core code: a
+  `#pragma warning disable` that names an `FP` rule, or no rule, over lines of a core type, and a `[SuppressMessage]`
+  or `[UnconditionalSuppressMessage]` with an `FP` check id on a core type, inside one, or at assembly or module level
+  where the compiler applies it to core code. It has severity `Error` and the tag `NotConfigurable`: under
+  `#pragma warning disable FP0901`, `<NoWarn>` and `severity = none` in `.editorconfig` its findings stay, so a
+  project with such a switch in its core fails to build until the code changes as the silenced finding says. An
+  attribute's finding has no source location, because the attribute would suppress it there; the message names the
+  file and line. `.editorconfig`, `.globalconfig` and `<NoWarn>` stay the owner's switches for the other rules.
+  `[assembly: SuppressMessage("…", "FP0901")]` switches FP0901 itself off; the README gives a CI check for it.
 * The package compiles `Fprog.Option<T>` (cases `Some<T>` and `None`) and `Fprog.Result<T, TError>` (cases `Ok<T>`
   and `Error<TError>`) from the source file `contentFiles/cs/any/Fprog/FprogTypes.cs` into a project that defines
   `FPROG_TYPES`. The types are `public` and marked `[Fprog.FunctionalCore]`. Define the symbol in the project that
