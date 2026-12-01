@@ -3,7 +3,7 @@
 What each release changes for a project that references the package. The exact definition of every rule is the
 rule catalog in [CLAUDE.md](CLAUDE.md).
 
-## 0.10.0 (unreleased)
+## 0.10.0
 
 * FP0302 reads `TryGetBytes` and `TryGetChars` of `Encoding`, `UTF8Encoding` and `ASCIIEncoding`, which throw on an
   encoding with an exception fallback: on `Encoding.UTF8` and the other static encodings they stay silent, on
