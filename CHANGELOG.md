@@ -22,19 +22,34 @@ rule catalog in [AGENTS.md](AGENTS.md).
   `Math.Clamp(x, 0.0, 1.0)`, `Math.Round(amount, 2)`, `Enumerable.Range(0, values.Length)`,
   `text.Length >= 3 ? text.Substring(0, 3) : text`, `parts != 0 ? Math.DivRem(total, parts) : …`,
   `new List<int>(16)`, `text.Split(',', 2, StringSplitOptions.TrimEntries)`.
-* Newly reported by FP0302 although the call can be correct, because the row's failure depends on what the
-  precondition grammar cannot state (AGENTS.md, "Boundaries"): sorting with the default comparer
-  (`Array.Sort(values)`, `list.Sort()`, `ImmutableArray<T>.Sort()`, `span.Sort(comparer)`) also over `int`;
-  `Min`, `Max`, `MinBy` and `MaxBy` also over reference types; `value.ToString(format, provider)`,
-  `DateTime.TryParseExact(…)` and `string.Format(provider, …)` also with a valid constant format. The
-  `Comparison<T>` overloads of `Sort` and `string.Create(provider, $"{value:format}")` stay silent.
+* A precondition also states facts that the analyzer decides at the call (AGENTS.md, "The member table"): whether a
+  type argument is comparable or holds null, whether a comparer orders by itself, whether a constant format or composite
+  format works on a sample of its type, whether a provider is the invariant culture, and whether the keys a
+  dictionary receives are distinct constants. A constructor or parser of a reviewed list (`DateTime`,
+  `DateTimeOffset`, `TimeSpan`, `Uri`, `Guid`, `Version`, numeric `Parse` with the invariant culture) runs at analysis
+  time when its arguments are constants, and a use that succeeds there is a constant. So these stay silent: sorting,
+  binary search and extrema with the default comparer over a comparable type (`Array.Sort(values)` over `int`,
+  `list.Sort()`, `ImmutableArray<T>.Sort()`, `span.Sort()`, `names.Min()`, `names.MinBy(name => name.Length)`,
+  `days.Length > 0 ? days.Min() : …`) or with a comparer of its own; `value.ToString("D4", provider)`,
+  `day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)`, `string.Format(CultureInfo.InvariantCulture,
+  "{0:N2}", amount)` and `DateTime.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+  DateTimeStyles.None, out var day)`; `new DateTime(2026, 1, 1)`, `new Uri("https://example.com")`,
+  `Guid.Parse("…")`, `Version.Parse("1.2.3")`, `int.Parse("42", CultureInfo.InvariantCulture)`; and
+  `new Dictionary<string, int> { { "a", 1 }, { "b", 2 } }`, `ImmutableDictionary<string, int>.Empty.Add("a",
+  1).Add("b", 2)` and `ToDictionary`, `ToImmutableDictionary` or `CreateRange` over pairs written in place with
+  distinct constant keys. They report over a type without `IComparable`, an empty source of a value type, a format
+  from a variable or one the type rejects, a constant that fails (`new DateTime(2026, 2, 30)`), a repeated key, and
+  a key, comparer or source the analyzer cannot read (AGENTS.md, "Boundaries").
 * Newly reported by FP0102: members that read the local time zone, the platform or process-wide state without naming
   it: `new DateTimeOffset(dateTime)`, the implicit conversion from `DateTime` to `DateTimeOffset`,
   `DateTime.IsDaylightSavingTime()`, `TimeZoneInfo.ConvertTime(dateTime, zone)`, `ConvertTimeToUtc`,
   `ConvertTimeBySystemTimeZoneId`, `BitConverter.IsLittleEndian`, `BitConverter.GetBytes`, `string.Intern`,
-  `new Uri(text)`, the clock and time zone behind `DateTime.TryParseExact` and `ParseExact`, and the current culture
-  of a call without a culture-taking overload, such as `string.Join(",", numbers)` or the method group `int.Parse`.
-  A call that FP0106 reports for the current culture gets no FP0102 for it.
+  `new Uri(text)`, the clock and time zone behind `DateTime.ParseExact`, and the current culture of a call without a
+  culture-taking overload, such as `string.Join(",", numbers)` or the method group `int.Parse`. A call that FP0106
+  reports for the current culture gets no FP0102 for it. A row can state when its member reads none of its hidden
+  inputs: `DateTime.ToString(format, CultureInfo.InvariantCulture)` with a format without `z`, `K` or `U`, and
+  `TryParseExact` with the full year and no zone, or with `AssumeUniversal | AdjustToUniversal`, stay silent;
+  `new Uri("https://example.com")` is a constant and stays silent too.
 * No longer reported: `GetHashCode` of `int`, `long`, `char`, `bool`, `double`, enums, `Guid`, `DateTime`,
   `TimeSpan` and `decimal` (FP0102: the hash comes from the value); `Parse` and `ParseExact` of a type named in
   `fprog_pure_apis` and of a non-framework interface through a type parameter (FP0302: members outside the table

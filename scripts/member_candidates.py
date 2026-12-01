@@ -355,7 +355,8 @@ class Signature:
 
 
 class Member:
-    __slots__ = ("id", "namespace", "outer", "inner", "static", "detail", "returns", "parameters", "assembly")
+    __slots__ = ("id", "namespace", "outer", "inner", "static", "detail", "returns", "parameters", "assembly",
+                 "type_parameters")
 
     def __init__(self, **values):
         for name, value in values.items():
@@ -392,6 +393,11 @@ def module_members(path):
             visible = visibility == 1
         visible_types[row] = names.levels(0x02, row) if visible else None
     assembly = path.stem
+    # GenericParam (0x2A): number, flags, owner (TypeOrMethodDef: tag 0 TypeDef, 1 MethodDef), name. A nested type
+    # repeats the type parameters of the types around it, so its own rows name every type parameter in scope.
+    generic_names = {}
+    for number, _, owner, name in sorted(module.rows[0x2A], key=lambda row: (row[2], row[0])):
+        generic_names.setdefault((owner & 1, owner >> 1), []).append(module.string(name))
 
     def parameter_names(method_row):
         first = methods[method_row - 1][5]
@@ -403,6 +409,7 @@ def module_members(path):
             continue
         namespace, outer, inner = levels[0], without_arity(levels[1]), without_arity(levels[-1])
         owner = Names.join(levels)
+        type_parameters = generic_names.get((0, row), [])
         base = dict(namespace=namespace, outer=outer, inner=inner, assembly=assembly)
         first_field, first_method = types[row - 1][4], types[row - 1][5]
         last_field = types[row][4] if row < len(types) else len(fields) + 1
@@ -415,7 +422,7 @@ def module_members(path):
             blob.byte()
             detail = "const" if flags & 0x40 else "readonly" if flags & 0x20 else "mutable"
             yield Member(id=f"F:{owner}.{module.string(name)}", static=bool(flags & 0x10), detail=detail,
-                         returns=blob.type(), parameters=[], **base)
+                         returns=blob.type(), parameters=[], type_parameters=type_parameters, **base)
         for method in range(first_method, last_method):
             _, _, flags, name, signature = methods[method - 1][:5]
             if flags & 7 not in VISIBLE_MEMBER or method in semantics:
@@ -441,7 +448,8 @@ def module_members(path):
             names_by_sequence = parameter_names(method)
             yield Member(id=f"M:{owner}.{text}", static=bool(flags & 0x10), detail="method", returns=returns,
                          parameters=[(names_by_sequence.get(index + 1, f"arg{index}"), types_[index])
-                                     for index in range(len(types_))], **base)
+                                     for index in range(len(types_))],
+                         type_parameters=generic_names.get((1, method), []) + type_parameters, **base)
         for prop, (_, name, signature) in enumerate(properties, start=1):
             if property_owner.get(prop) != row:
                 continue
@@ -461,7 +469,7 @@ def module_members(path):
             names_by_sequence = parameter_names(getter[0]) if getter else {}
             yield Member(id=f"P:{owner}.{text}", static=static, detail=detail, returns=returns,
                          parameters=[(names_by_sequence.get(index + 1, f"arg{index}"), types_[index])
-                                     for index in range(len(types_))], **base)
+                                     for index in range(len(types_))], type_parameters=type_parameters, **base)
 
 
 def public_members(pack):

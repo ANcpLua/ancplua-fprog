@@ -12,6 +12,8 @@ internal static partial class PartialUseGuards
     ///     A use of a member whose row is <c>partial</c> with a precondition. The bad states are the values of the
     ///     arguments, and of the size <c>n</c> of <see cref="MemberUse.Sized" />, for which the precondition does not hold.
     ///     A constant argument has its value; an argument the guard does not understand makes its comparisons unknown.
+    ///     A fact holds or is unknown (<see cref="MemberFacts" />); a precondition that the facts and constants decide
+    ///     needs no search.
     /// </summary>
     public static bool GuardsPrecondition(MemberUse use, Precondition precondition)
     {
@@ -22,7 +24,8 @@ internal static partial class PartialUseGuards
             return false;
 
         var guard = new Guard(use.Operation, precondition.UsesSize ? use.Sized : null);
-        return guard.Excludes(guard.PreconditionFailure(precondition, use));
+        var failure = guard.PreconditionFailure(precondition, use);
+        return failure == Formula.False || guard.Excludes(failure);
     }
 
     private sealed partial class Guard
@@ -48,6 +51,9 @@ internal static partial class PartialUseGuards
                     return Formula.Not(Instantiate(negation.Operand, use));
                 case Precondition.Junction junction:
                     return Formula.All(junction.Operands.Select(operand => Instantiate(operand, use)).ToList(), junction.Conjunction);
+                case Precondition.Fact fact:
+                    // A fact that the use does not prove is unknown, never false, so a negated fact proves nothing.
+                    return MemberFacts.Holds(fact, use) ? Formula.True : Formula.Unknown;
                 case Precondition.Comparison comparison:
                     if (ConstantSum(comparison.Left, use) is { } left && ConstantSum(comparison.Right, use) is { } right)
                         return Formula.Constant(left.Holds(comparison.Kind, right));

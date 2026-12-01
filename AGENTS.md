@@ -139,8 +139,9 @@ The list lives in one file, `ANcpLua.Fprog.Analyzers/Shared/Purity.cs`, and this
 
 A Pure type is trusted as a whole, except for the members in the member table.
 `ANcpLua.Fprog.Analyzers/Shared/MemberTable.tsv` holds one row per member, sorted by documentation-comment id in
-ordinal order, with four tab-separated columns: id, classes, precondition, instead. The build writes the file into a
-UTF-8 string literal of the analyzer DLL, so the DLL carries the table as data and reads no resource.
+ordinal order, with four tab-separated columns: id, classes, precondition, instead; a `hidden` row that states when it
+reads no hidden input has a fifth, hidden unless. The build writes the file into a UTF-8 string literal of the
+analyzer DLL, so the DLL carries the table as data and reads no resource.
 
 - **Candidate**: a public or protected method, constructor, property, indexer, operator or field of a Pure type in
   the reference pack of the pinned SDK, with at least one signal: (1) its XML documentation names an exception other
@@ -162,11 +163,45 @@ UTF-8 string literal of the analyzer DLL, so the DLL carries the table as data a
 - **Precondition**: on a `partial` row, the condition under which the member does not fail. Its variables are the
   parameter names, `value` for a setter, and `n`: the size of the receiver of an instance member, or of the first
   argument of a static member or constructor. It compares sums of variables and number literals (`==`, `!=`, `<`,
-  `<=`, `>`, `>=`) and joins comparisons with `!`, `&&`, `||` and parentheses; `HasValue` alone is the precondition
-  of `Nullable<T>.Value`. Examples: `min <= max` for `Math.Clamp`, `count >= 0` for `Enumerable.Range`,
-  `startIndex >= 0 && length >= 0 && startIndex + length <= n` for `string.Substring(int, int)`. A member whose
-  failure depends on a format string, a key, a comparer, a type argument or a calendar has no precondition, because
-  the grammar cannot state that condition.
+  `<=`, `>`, `>=`), states facts (below), and joins both with `!`, `&&`, `||` and parentheses; `HasValue` alone is the
+  precondition of `Nullable<T>.Value`. Examples: `min <= max` for `Math.Clamp`, `count >= 0` for `Enumerable.Range`,
+  `startIndex >= 0 && length >= 0 && startIndex + length <= n` for `string.Substring(int, int)`,
+  `comparable(TSource) && (nullable(TSource) || n > 0)` for `Enumerable.Min<TSource>`, `format(format)` for
+  `int.ToString(string, IFormatProvider)`, `distinct(key)` for `Dictionary<TKey, TValue>.Add`. A member whose failure
+  depends on what neither a comparison nor a fact states, such as the text that `int.Parse` reads or the lengths of
+  the two arrays of `Array.Sort(keys, items)`, has no precondition and reports at every use.
+- **Facts**: the analyzer decides a fact at analysis time from the use: its type arguments, the nullable state of an
+  argument, or the value of a constant argument. A fact that the use does not prove is unknown, also under `!`, so it
+  excuses no use. `MemberFacts.cs`, `FormatFacts.cs` and `DistinctKeys.cs` in `ANcpLua.Fprog.Analyzers/Shared/`
+  decide them.
+
+  | Fact | Holds when |
+  | --- | --- |
+  | `comparable(T)` | `Comparer<T>.Default` compares two values of the type argument for the type parameter `T` without failing: the type converts implicitly to `IComparable<T>` (its own interface, a constraint, or `IComparable<Base>` through the contravariance of `IComparable<in T>`) or, unless it is a type parameter, to `IComparable`; an enum; `Nullable<U>` or a `ValueTuple` whose type arguments are comparable, since these compare their parts with the default comparer; a `Tuple` whose parts also convert to `IComparable`, since it compares them through `Comparer<object>`. An interface, `object`, `dynamic`, `System.Enum` and `System.ValueType` can hold values of unrelated types and are not comparable |
+  | `nullable(T)` | `default(T)` is null: the type argument is a reference type or `Nullable<U>`, so `Min` and `MinBy` give null for an empty source |
+  | `comparer(p)` | the argument for `p` is a comparer that orders the values itself: a constant other than null, a new object, or not null by its nullable flow state, and not `Comparer<T>.Default`, `Comparer.Default` or `Comparer.DefaultInvariant`, which need comparable values |
+  | `nonempty(p)` | the argument for `p` is a constant text that is not empty, also when it becomes a span, as the search text of `Replace` |
+  | `format(p)` | the argument for `p` is a constant format, or an array of constant formats written in place, and a sample of the member's type accepts it: `sample.ToString(format, CultureInfo.InvariantCulture)` succeeds at analysis time. Samples exist for the integral types, `float`, `double`, `decimal`, `BigInteger`, `Complex`, `DateTime`, `DateTimeOffset`, `TimeSpan`, `Guid` and enums. A standard format with a precision of more than three digits is not run, since its output grows with the precision. As measured on 2026-12-01, a format that `DateTime` or `DateTimeOffset` accepts in `ToString` keeps `TryParseExact` from throwing |
+  | `composite(p)` | the argument for `p` is a constant composite format, and `string.Format` with it succeeds at analysis time on samples of the arguments after it, passed one by one or as an array written in place. `string`, `bool` and `char` ignore an item's format; a value of a type without a sample needs an item without a format. A date, or a value whose static type can hold one, needs the invariant culture as provider, since the calendar of another provider can reject it. An index, alignment or precision of more than three digits is not run |
+  | `invariant(p)` | the argument for `p` is `CultureInfo.InvariantCulture`. `NumberFormatInfo.InvariantInfo` and `DateTimeFormatInfo.InvariantInfo` answer for one kind of formatting each and let the other fall back to the current culture (measured 2026-12-01: `day.ToString("yyyy", NumberFormatInfo.InvariantInfo)` throws for `DateTime.MaxValue` under ar-SA), so they do not count |
+  | `distinct(key)` | on an `Add(key, value)`: the use is an element of a collection initializer that creates the type declaring `Add` and gives it no entries (no arguments, a capacity, a key comparer), or a link of a chain of `Add` calls that starts at `Empty` or at a `Create` without entries, and its constant key differs from every key added before it there. A derived type can add entries or set a comparer in its constructor |
+  | `distinct(source, keySelector, comparer)` | the source is an array or a collection expression without spreads, or a collection initializer of a System collection that gives it no entries, and the keys of its elements are pairwise distinct constants. Without a selector, the key is the first element of a tuple or the key of a `KeyValuePair`, written in place; a selector is a lambda that returns its parameter or one member of it. Selector and comparer are optional |
+  | `zonefree(p)`, `zoned(p)`, `dated(p)` | facts about a constant date and time format, used in hidden-unless conditions ("FP0102: hidden inputs") |
+
+  `distinct` compares keys with the dictionary's key comparer when it is known: none, a null constant,
+  `EqualityComparer<T>.Default`, `Comparer<T>.Default`, `StringComparer.Ordinal` or `StringComparer.OrdinalIgnoreCase`.
+  A sorted dictionary orders text by the current culture by default, so its default comparer decides no text keys. A
+  constant of another runtime type than the key, such as an `int` literal for a `long` key, is not compared.
+- **Hidden unless**: on a `hidden` row, the condition under which the member reads none of its hidden inputs, in the
+  grammar of the precondition. FP0102 decides it the way FP0302 decides a precondition.
+- **Constant members**: `ANcpLua.Fprog.Analyzers/Shared/ConstantMembers.cs` lists the constructors and parsers that
+  the analyzer runs at analysis time, each with why it is pure: the `DateTime` and `DateTimeOffset` constructors from
+  components, `TimeSpan.Parse` and `ParseExact`, the `Uri` constructors, `Guid` and `Version` from text, and `Parse`
+  of the numeric types with a provider. When every argument of a use is a compile-time constant, the invariant culture
+  or `TimeSpan.Zero`, and the call succeeds at analysis time, the use is a constant: neither FP0302 nor FP0102 reads
+  its row. A `Uri` counts with an ASCII address that starts with no slash or backslash and, when absolute, has the
+  scheme `http`, `https`, `ws`, `wss`, `ftp` or `mailto` and is no file or UNC path; such an address reads neither the
+  platform's path rules nor a registered parser. The analyzer calls each member directly and uses no reflection.
 - **Instead**: on every row with `partial`, `hidden` or `effect`, what the message tells the reader to write.
 - **Lookup**: a use finds its row by `ISymbol.GetDocumentationCommentId()` of the member's original definition, an
   extension method by its static form. A property whose getter and setter differ has one row per accessor
@@ -177,11 +212,13 @@ UTF-8 string literal of the analyzer DLL, so the DLL carries the table as data a
   (`P:System.Text.StringBuilder.Chars(System.Int32)`).
 - **Uses**: FP0302 and FP0102 read the table for calls, method groups, constructors (target-typed `new` included),
   property and indexer accessors, fields, user-defined operators and conversions, and the `Add` calls of a collection
-  initializer. A constant operator or conversion runs no member and has no row to read.
+  initializer. A constant operator or conversion runs no member and has no row to read, and neither has a use of a
+  constant member that succeeds at analysis time.
 - **Gate**: `make member-table`, the first step of `make check` and of CI, regenerates the candidates from the pinned
   SDK and fails, naming the member, when a candidate has no row, a row has no candidate, a settable property has both
-  its `P:` row and accessor rows or a row for one accessor, or a row breaks the format (classes, precondition grammar
-  and names, instead). After raising the SDK pin it lists the members to classify.
+  its `P:` row and accessor rows or a row for one accessor, a row breaks the format (classes, the grammar
+  of the precondition and of hidden unless, the parameter and type parameter names they use, instead), or an entry of
+  `ConstantMembers.cs` has no `partial` row. After raising the SDK pin it lists the members to classify.
 
 ## Rule catalog
 
@@ -232,6 +269,27 @@ FP0102 reports three forms. `Random`, `Environment`, `TimeProvider`, `Stopwatch`
   codes (`string.GetHashCode`, `object.GetHashCode`, the members of `HashCode`), randomness (`Guid.NewGuid`) and
   process-wide state (`string.Intern`). The hash codes of `int`, `long`, `char`, `bool`, `double`, enums, `Guid`,
   `DateTime`, `TimeSpan` and `decimal` come from the value with no seed; their rows are `total`.
+- A row's hidden-unless condition ("The member table") states when the member reads none of its hidden inputs; a use
+  that meets it is not reported. The date rows use three facts about a constant format, or each format of an array
+  written in place:
+  - `zonefree(p)`: the format names no time zone. Outside quotes and escapes it has no `z` or `K`, and for parsing no
+    `Z`, which the parser reads as UTC; a standard format counts when its invariant pattern names no zone: `d`, `D`,
+    `f`, `F`, `g`, `G`, `m`, `M`, `s`, `t`, `T`, `y`, `Y`, and for formatting also `r`, `R` and `u`.
+  - `zoned(p)`: a custom format with `z`, so every text that parses carries its offset.
+  - `dated(p)`: the format names the full year, as at least three `y` or the standard formats `d`, `D`, `f`, `F`,
+    `g`, `G`, `s`, `y`, `Y`, so parsing takes no part of the date from the clock and no century from the calendar's
+    two-digit year setting.
+
+  `DateTime.ToString(format, provider)` reads no zone with `zonefree(format) && invariant(provider)`:
+  `day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)` passes, `day.ToString("o", …)` (`K`) and
+  `"HH:mm zzz"` report. `DateTime.TryParseExact` reads neither the clock nor the local zone when the format is
+  `dated` and either the styles are `AssumeUniversal | AdjustToUniversal`, which keep the result in UTC, or the format
+  is `zonefree` and the styles assume and adjust no zone (`None`, the white-space flags, `NoCurrentDateDefault`,
+  `RoundtripKind`). `DateTimeOffset.TryParseExact` does so when the format is `dated` and either `zoned` or parsed with
+  `AssumeUniversal`; otherwise a text without an offset takes the local one.
+- A use of a constant member that succeeds at analysis time is a constant ("The member table"), so
+  `new Uri("https://example.com")` reads neither the platform nor a registered parser, while `new Uri(text)`,
+  `new Uri("/etc/hosts")` and `new Uri("myapp://open")` report.
 - The current culture of a call that FP0106 reports goes to FP0106 alone, so `int.Parse(text)` gets FP0106 and
   FP0302, and `string.Join(",", numbers)`, which has no overload with a provider, gets FP0102.
 - In the body of a `GetHashCode` override, the place for hash codes, a row whose kind is `hash` alone is exempt.
@@ -257,7 +315,7 @@ Culture-free types: `char`, `bool`, `Guid`, `Rune`, `Version`, `Uri`, every enum
 
 | Member | At |
 | --- | --- |
-| A use of a member whose row in the member table is `partial`, unless guarded by its precondition (below). A row without a precondition reports at every use: `int.Parse(text)`, `xs.First(predicate)`, `new DateTime(year, month, day)`, `names.ToImmutableDictionary(…)` | the method name; the written type name of `new T(…)` or the `new` keyword of a target-typed `new(…)`; the property, field or accessor name; the whole element access of an indexer; the operator token; the conversion expression; the element of a collection initializer whose `Add` it is |
+| A use of a member whose row in the member table is `partial`, unless guarded by its precondition (below), or a use of a constant member that fails at analysis time. A row without a precondition reports at every use (`int.Parse(text)`, `xs.First(predicate)`); one with a precondition reports where the use leaves it open: `new DateTime(year, month, day)`, `names.ToImmutableDictionary(…)` over a parameter, `list.Sort()` over a type without `IComparable`, `value.ToString(format, provider)` with a format from a variable | the method name; the written type name of `new T(…)` or the `new` keyword of a target-typed `new(…)`; the property, field or accessor name; the whole element access of an indexer; the operator token; the conversion expression; the element of a collection initializer whose `Add` it is |
 | A read of a dictionary indexer: the type is declared in `System.Collections` or below, implements `IDictionary<,>` or `IReadOnlyDictionary<,>` or derives from `KeyedCollection<,>`, and the indexer takes the key | the whole element access |
 | A positional element read, unless guarded: an array, `string`, `Span<T>`, `ReadOnlySpan<T>`, or a `System.Collections*` type through an `int`, `Index` or `Range` indexer | the whole element access |
 | `Nullable<T>.Value`, unless guarded: the member table row with the precondition `HasValue` | the `Value` name |
@@ -297,7 +355,9 @@ path condition. `ANcpLua.Fprog.Analyzers/Shared/PartialUseGuards*.cs` decides it
   subjects, and a comparison that reduces to a bound on the difference of two of them joins the search:
   `text.Length >= 3 ? text.Substring(0, 3) : text` is guarded, while `text.Substring(start, length)` keeps a sum of
   three variables, which is unknown. An argument that is no subject, such as a call's result or a `double`
-  variable, makes its comparisons unknown.
+  variable, makes its comparisons unknown. A fact that the use proves is true, any other unknown; a precondition
+  that its facts and constants decide needs no search, so `days.Length > 0 ? days.Min() : …` searches for
+  `comparable(DateTime) && (nullable(DateTime) || n > 0)` through `n > 0` alone.
 - **Path condition**: everything that must be true for control to reach the use.
   - in the true branch of an `if`, `?:`, `while` or `for` with condition `G`: `G`; in the false branch of an `if`
     or `?:`: not `G`. The code after a loop learns nothing from its condition;
@@ -563,6 +623,8 @@ FP0601 reports `dynamic`, so a call bound at run time is already marked at its s
 - One analyzer per rule: `ANcpLua.Fprog.Analyzers/Rules/Fp####<Name>Analyzer.cs`. Shared models live in
   `ANcpLua.Fprog.Analyzers/Shared/`: `CoreScope`, `Purity`, `EntryRule`, `UnionModel`, `Mutators`, `LocalAliases`,
   `MutationRoots`, `PartialUseGuards`, `MemberTable` (the rows of `MemberTable.tsv` and their preconditions),
+  `MemberFacts`, `FormatFacts` and `DistinctKeys` (the facts of a precondition), `ConstantMembers` (the members run at
+  analysis time),
   `MemberUses` (the rows an operation uses, where to report and the arguments) and `SystemTypes` (numeric kinds,
   LINQ operator classes and the System namespaces). `PartialUseGuards` is one partial class in a file per concern:
   `PartialUseGuards.cs` (subjects, bad states, known facts), `.PathCondition.cs`, `.Conditions.cs` (reading
@@ -675,14 +737,30 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
 - A member of a Pure type without a signal in the reference pack has no row in the member table and is trusted,
   as is every member of a type named in `fprog_pure_apis`. Such a member can fail: as of the 11.0.100 reference
   pack, `new DateOnly(year, month, day)` documents no exception and has no row.
-- A row covers every construction of a generic member and every value of a format, key or comparer argument, so a
-  member that fails for some of them reports for all. `Array.Sort(values)`, `list.Sort()` and
-  `ImmutableArray<T>.Sort()` fail for elements without `IComparable` and report also over `int`; the overloads that
-  take a `Comparison<T>` are `effect` or `total`. `Min`, `Max`, `MinBy` and `MaxBy` report also over reference
-  types, which give null for an empty source. `value.ToString("D", CultureInfo.InvariantCulture)`,
-  `DateTime.TryParseExact(…)` and `string.Format(provider, format, …)` report also with a valid constant format;
-  `string.Create(CultureInfo.InvariantCulture, $"{value:D}")` has no row. `SingleOrDefault` reports, since two
-  matches throw.
+- A fact decides what it reads at the call. A format, key or comparer that arrives in a variable, a key computed by
+  an expression, a selector other than a lambda that returns its parameter or one member of it, a comparer outside the
+  known ones, and a source with a spread leave the fact unknown, so the use reports: `value.ToString(format, provider)`,
+  `names.ToDictionary(name => name, …)` over a parameter, `pairs.ToDictionary(pair => pair.Key + "x", …)`.
+  `Array.Sort(keys, items)` and `span.Sort(keys, items)` fail when the arrays differ in length, which no fact states,
+  and report at every use, as do the non-generic `Array.Sort(Array)` and `ArrayList.Sort()`, whose element type the
+  call does not show. `SingleOrDefault` reports, since two matches throw. No fact reads the receiver or the state of
+  a builder: `Encoding.UTF8.GetString(bytes)` reports because an encoding with an exception fallback throws for
+  invalid bytes, and `builder.MoveToImmutable()` reports also after as many `Add` calls as the capacity.
+- `comparer` relies on nullable annotations, as FP0303 (b) does. In code without them, a comparer other than a
+  constant or a new object proves nothing, so `list.Sort(comparer)` over a type without `IComparable` reports there;
+  over a comparable type the comparer is not needed. A type parameter counts as comparable by its
+  `IComparable<T>` constraint; the code that supplies the type argument is trusted, as for every type parameter.
+- A provider decides the culture of a call that takes one, and FP0102 takes it at its word: `double.Parse(text,
+  DateTimeFormatInfo.InvariantInfo)` passes, although that provider leaves numbers to the current culture.
+- Format and constant facts are decided by the runtime that runs the compiler, .NET 11 with the pinned SDK, and a
+  sample stands for every value of its type: whether a format is valid does not depend on the value, apart from the
+  edge of a representable range (the numeric limit below). `DateOnly`, `TimeOnly`, `Half`, `Int128`, `UInt128`,
+  `nint`, `nuint` and the types of `System.Numerics` other than `BigInteger` and `Complex` have no sample, so their
+  format rows report at every use; as of the 11.0.100 reference pack, `DateOnly.ToString(format)` and `DateOnly.TryParseExact` have no
+  row. `ParseExact` keeps reporting with a valid constant format, since it throws on text that does not match.
+- Hidden-unless conditions exist for `DateTime.ToString(format, provider)` and the `TryParseExact` overloads of
+  `DateTime` and `DateTimeOffset`. Other `hidden` rows report at every use, among them `DateTime.ToString(format)`,
+  `ParseExact` and the `CultureInfo` lookups by name.
 - Results of transcendental floating-point functions (`Math.Sin`, `Math.Exp`, `Math.Pow`, …) can differ in their
   last bits between platforms. The member table gives them no `hidden` class, it records their failures at most, and
   no rule reports the difference.

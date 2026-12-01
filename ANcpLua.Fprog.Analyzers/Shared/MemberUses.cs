@@ -9,6 +9,7 @@ namespace ancplua_fprog.Shared;
 /// <summary>One use of a member that has a row in the member table.</summary>
 internal sealed class MemberUse(
     IOperation operation,
+    ISymbol member,
     MemberRow row,
     string name,
     Location location,
@@ -17,6 +18,12 @@ internal sealed class MemberUse(
 {
     /// <summary>The operation that calls, reads, writes or creates through the member.</summary>
     public IOperation Operation { get; } = operation;
+
+    /// <summary>
+    ///     The member as the use binds it, with its type arguments; an extension method in its static form. The facts of
+    ///     a precondition read its type arguments and parameters.
+    /// </summary>
+    public ISymbol Member { get; } = member;
 
     public MemberRow Row { get; } = row;
 
@@ -65,7 +72,7 @@ internal static class MemberUses
                 return Property(reference);
             case IFieldReferenceOperation field when MemberTable.Find(field.Field) is { } row
                                                 && NameLocation(field.Syntax) is { } location:
-                return [new MemberUse(operation, row, field.Field.Name, location, field.Instance, NoArguments)];
+                return [new MemberUse(operation, field.Field, row, field.Field.Name, location, field.Instance, NoArguments)];
             case IBinaryOperation { OperatorMethod: { } method, Syntax: BinaryExpressionSyntax syntax } binary:
                 return Operator(operation, method, syntax.OperatorToken, binary.LeftOperand, binary.RightOperand);
             case ICompoundAssignmentOperation { OperatorMethod: { } method, Syntax: AssignmentExpressionSyntax syntax } compound:
@@ -75,7 +82,7 @@ internal static class MemberUses
             case IIncrementOrDecrementOperation { OperatorMethod: { } method } step:
                 return Operator(operation, method, OperatorToken(step.Syntax), step.Target, null);
             case IConversionOperation { OperatorMethod: { } method } conversion when MemberTable.Find(Definition(method)) is { } row:
-                return [new MemberUse(operation, row, "conversion to " + conversion.Type?.ToDisplayString(),
+                return [new MemberUse(operation, method, row, "conversion to " + conversion.Type?.ToDisplayString(),
                     conversion.Syntax.GetLocation(), null, Parameters(method, conversion.Operand, null))];
             default:
                 return [];
@@ -87,6 +94,10 @@ internal static class MemberUses
     {
         var definition = Definition(method);
         if (location is null || MemberTable.Find(definition) is not { } row)
+            return [];
+
+        // A member of Shared/ConstantMembers.cs that succeeds on constant arguments at analysis time is a constant.
+        if (ConstantMembers.Evaluates(definition, arguments))
             return [];
 
         var values = new Dictionary<string, IOperation?>();
@@ -103,14 +114,15 @@ internal static class MemberUses
 
         var name = method.MethodKind == MethodKind.Constructor ? "new " + method.ContainingType.Name : method.Name;
         var sized = definition.IsStatic || method.MethodKind == MethodKind.Constructor ? first : instance;
-        return [new MemberUse(operation, row, name, location, sized, values)];
+        var bound = method.ReducedFrom is null ? method : method.GetConstructedReducedFrom() ?? method;
+        return [new MemberUse(operation, bound, row, name, location, sized, values)];
     }
 
     private static ImmutableArray<MemberUse> Operator(IOperation operation, IMethodSymbol method, SyntaxToken token, IOperation first,
         IOperation? second)
     {
         return MemberTable.Find(Definition(method)) is { } row && token.RawKind != 0
-            ? [new MemberUse(operation, row, "operator " + token.ValueText, token.GetLocation(), first, Parameters(method, first, second))]
+            ? [new MemberUse(operation, method, row, "operator " + token.ValueText, token.GetLocation(), first, Parameters(method, first, second))]
             : [];
     }
 
@@ -153,7 +165,7 @@ internal static class MemberUses
             if (setter)
                 values["value"] = assigned;
 
-            uses.Add(new MemberUse(reference, row, name, location, reference.Instance, values));
+            uses.Add(new MemberUse(reference, property, row, name, location, reference.Instance, values));
         }
 
         return uses.ToImmutable();

@@ -23,7 +23,12 @@ internal enum MemberClasses
 }
 
 /// <summary>One reviewed row of the member table.</summary>
-internal sealed class MemberRow(MemberClasses classes, ImmutableArray<string> hiddenKinds, Precondition? precondition, string instead)
+internal sealed class MemberRow(
+    MemberClasses classes,
+    ImmutableArray<string> hiddenKinds,
+    Precondition? precondition,
+    string instead,
+    Precondition? hiddenUnless)
 {
     private MemberClasses Classes { get; } = classes;
 
@@ -35,6 +40,9 @@ internal sealed class MemberRow(MemberClasses classes, ImmutableArray<string> hi
 
     /// <summary>What the reader writes instead; empty for rows that nothing reports.</summary>
     public string Instead { get; } = instead;
+
+    /// <summary>The condition under which a <c>hidden</c> member reads none of its hidden inputs, or null when none is written.</summary>
+    public Precondition? HiddenUnless { get; } = hiddenUnless;
 
     public bool Is(MemberClasses kind)
     {
@@ -118,7 +126,7 @@ internal static partial class MemberTable
             }
 
             table[columns[0]] = new MemberRow(classes, hidden.ToImmutable(), Precondition.Parse(Column(columns, 2)),
-                Column(columns, 3));
+                Column(columns, 3), Precondition.Parse(Column(columns, 4)));
         }
 
         return table;
@@ -132,8 +140,9 @@ internal static partial class MemberTable
 
 /// <summary>
 ///     The precondition of a <c>partial</c> row: comparisons of sums of parameters, the size <c>n</c> and literals,
-///     joined by <c>!</c>, <c>&amp;&amp;</c> and <c>||</c>; or <c>HasValue</c> alone for <c>Nullable&lt;T&gt;.Value</c>.
-///     The grammar is the one <c>scripts/member_table.py</c> checks.
+///     and facts that the analyzer decides from the use (<see cref="MemberFacts" />), joined by <c>!</c>,
+///     <c>&amp;&amp;</c> and <c>||</c>; or <c>HasValue</c> alone for <c>Nullable&lt;T&gt;.Value</c>. The grammar is the
+///     one <c>scripts/member_table.py</c> checks.
 /// </summary>
 internal abstract class Precondition
 {
@@ -172,6 +181,17 @@ internal abstract class Precondition
         public ImmutableArray<Precondition> Operands { get; } = operands;
         public bool Conjunction { get; } = conjunction;
         public override bool UsesSize => Operands.Any(static operand => operand.UsesSize);
+    }
+
+    /// <summary>
+    ///     A fact such as <c>comparable(T)</c> or <c>format(format)</c>: its name and the parameter or type parameter
+    ///     names it takes.
+    /// </summary>
+    public sealed class Fact(string name, ImmutableArray<string> arguments) : Precondition
+    {
+        public string Name { get; } = name;
+        public ImmutableArray<string> Arguments { get; } = arguments;
+        public override bool UsesSize => false;
     }
 
     public sealed class Comparison(ImmutableArray<Term> left, BinaryOperatorKind kind, ImmutableArray<Term> right) : Precondition
@@ -242,6 +262,9 @@ internal abstract class Precondition
             if (Take("("))
                 return Disjunction() is { } inner && Take(")") ? inner : null;
 
+            if (ReadFact() is { } fact)
+                return fact;
+
             if (Sum() is not { } left)
                 return null;
 
@@ -253,6 +276,42 @@ internal abstract class Precondition
                 : Take(">") ? BinaryOperatorKind.GreaterThan
                 : BinaryOperatorKind.None;
             return kind != BinaryOperatorKind.None && Sum() is { } right ? new Comparison(left, kind, right) : null;
+        }
+
+        /// <summary>A fact <c>name(argument, …)</c>; null, with the position unchanged, when none starts here.</summary>
+        private Fact? ReadFact()
+        {
+            SkipSpaces();
+            var start = _position;
+            if (Name() is not { } name || !MemberFacts.Names.Contains(name) || !Take("("))
+            {
+                _position = start;
+                return null;
+            }
+
+            var arguments = ImmutableArray.CreateBuilder<string>();
+            do
+            {
+                SkipSpaces();
+                if (Name() is not { } argument)
+                    return null;
+
+                arguments.Add(argument);
+            } while (Take(","));
+
+            return Take(")") ? new Fact(name, arguments.ToImmutable()) : null;
+        }
+
+        private string? Name()
+        {
+            var start = _position;
+            if (_position >= text.Length || !(char.IsLetter(text[_position]) || text[_position] == '_'))
+                return null;
+
+            while (_position < text.Length && (char.IsLetterOrDigit(text[_position]) || text[_position] == '_'))
+                _position++;
+
+            return text.Substring(start, _position - start);
         }
 
         private ImmutableArray<Term>? Sum()

@@ -13,7 +13,7 @@ public sealed class Ranking
     public Ranking(List<int> scores)
     {
         _scores = scores;
-        _scores.Sort(); // expect: FP0104, FP0302
+        _scores.Sort(); // expect: FP0104
     }
 
     public int Best => _scores.Count > 0 ? _scores[^1] : 0;

@@ -314,6 +314,124 @@ public sealed class Fp0102Tests(TestContext testContext)
                            """);
     }
 
+    [TestMethod]
+    public Task FP0102_UriFromAConstantAddress_NoReport()
+    {
+        // Shared/ConstantMembers.cs runs the Uri constructor on an ASCII address with a built-in scheme other than file:
+        // the result reads no platform path rules and no registered parser, so neither hidden input applies.
+        return VerifyAsync("""
+                           using System;
+
+                           [Fprog.FunctionalCore]
+                           public static class Links
+                           {
+                               public static Uri Home() => new Uri("https://example.com/docs");
+
+                               public static Uri Relative() => new Uri("docs/index.html", UriKind.Relative);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0102_UriWhoseParsingDependsOnThePlatform_Reports()
+    {
+        // A leading slash is a file path on Unix and an error on Windows; a custom scheme can be registered; a
+        // non-ASCII host goes through the platform's IDN mapping; text from a parameter can be any of these.
+        return VerifyAsync("""
+                           using System;
+
+                           [Fprog.FunctionalCore]
+                           public static class Links
+                           {
+                               public static Uri Given(string text) => new {|FP0102:Uri|}(text);
+
+                               public static Uri Path() => new {|FP0102:Uri|}("/etc/hosts");
+
+                               public static Uri Custom() => new {|FP0102:Uri|}("myapp://open");
+
+                               public static Uri International() => new {|FP0102:Uri|}("https://bücher.example");
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0102_DateFormatsWithoutZoneOrClock_NoReport()
+    {
+        // The fifth column of the member table: formatting with a constant format without z, K or U reads no zone,
+        // and exact parsing with the full year and no zone, or with AssumeUniversal and AdjustToUniversal, reads
+        // neither the clock nor the local zone. An offset in the text keeps a DateTimeOffset away from the local zone.
+        return VerifyAsync("""
+                           using System;
+                           using System.Globalization;
+
+                           [Fprog.FunctionalCore]
+                           public static class Dates
+                           {
+                               public static string Day(DateTime day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+                               public static string Short(DateTime day) => day.ToString("d", CultureInfo.InvariantCulture);
+
+                               public static string Sortable(DateTime day) => day.ToString("u", CultureInfo.InvariantCulture);
+
+                               public static DateTime? Parsed(string text)
+                                   => DateTime.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null;
+
+                               public static DateTime? Either(string text)
+                                   => DateTime.TryParseExact(text, new[] { "yyyy-MM-dd", "yyyyMMdd HH:mm" }, CultureInfo.InvariantCulture,
+                                       DateTimeStyles.AllowWhiteSpaces, out var day) ? day : null;
+
+                               public static DateTime? Utc(string text)
+                                   => DateTime.TryParseExact(text, "yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture,
+                                       DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var day) ? day : null;
+
+                               public static DateTimeOffset? Stamp(string text)
+                                   => DateTimeOffset.TryParseExact(text, "yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture, DateTimeStyles.None, out var at) ? at : null;
+
+                               public static DateTimeOffset? Universal(string text)
+                                   => DateTimeOffset.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : null;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0102_DateFormatsThatReadTheZoneOrTheClock_Reports()
+    {
+        // K, z and U read the local zone when formatting; a format without the full year takes the date or the century
+        // from the clock or the calendar; Z, AssumeLocal and AssumeUniversal without AdjustToUniversal convert to local
+        // time; a DateTimeOffset without an offset in the text takes the local one.
+        return VerifyAsync("""
+                           using System;
+                           using System.Globalization;
+
+                           [Fprog.FunctionalCore]
+                           public static class Dates
+                           {
+                               public static string RoundTrip(DateTime day) => day.{|FP0102:ToString|}("o", CultureInfo.InvariantCulture);
+
+                               public static string Offset(DateTime day) => day.{|FP0102:ToString|}("HH:mm zzz", CultureInfo.InvariantCulture);
+
+                               public static string Culture(DateTime day, CultureInfo culture) => day.{|FP0102:ToString|}("yyyy-MM-dd", culture);
+
+                               public static string Given(DateTime day, string format) => day.{|FP0102:ToString|}(format, CultureInfo.InvariantCulture);
+
+                               public static DateTime? Time(string text)
+                                   => DateTime.{|FP0102:TryParseExact|}(text, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null;
+
+                               public static DateTime? TwoDigits(string text)
+                                   => DateTime.{|FP0102:TryParseExact|}(text, "yy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null;
+
+                               public static DateTime? Zulu(string text)
+                                   => DateTime.{|FP0102:TryParseExact|}(text, "yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null;
+
+                               public static DateTime? Assumed(string text)
+                                   => DateTime.{|FP0102:TryParseExact|}(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var day) ? day : null;
+
+                               public static DateTimeOffset? Local(string text)
+                                   => DateTimeOffset.{|FP0102:TryParseExact|}(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var at) ? at : null;
+                           }
+                           """);
+    }
+
     private Task VerifyAsync(string source)
     {
         return FpAnalyzerTestHost.VerifyRuleAsync("FP0102", source, testContext.CancellationToken);

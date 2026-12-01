@@ -1,4 +1,4 @@
-# id	classes	precondition	instead
+# id	classes	precondition	instead	hidden unless
 F:System.BitConverter.IsLittleEndian	hidden(platform)		BinaryPrimitives with an explicit endianness
 F:System.DateTimeOffset.MaxValue	total		
 F:System.StringComparison.CurrentCulture	hidden(culture)		StringComparison.Ordinal or InvariantCulture, or a CultureInfo passed in
@@ -21,10 +21,10 @@ M:System.Array.BinarySearch(System.Array,System.Int32,System.Int32,System.Object
 M:System.Array.BinarySearch(System.Array,System.Int32,System.Int32,System.Object,System.Collections.IComparer)	partial		check index and length first, then array.AsSpan(index, length).BinarySearch(value, comparer) on a typed array with an explicit comparer
 M:System.Array.BinarySearch(System.Array,System.Object)	partial		Array.BinarySearch<T>(array, value, comparer) on a one-dimensional array with an explicit comparer
 M:System.Array.BinarySearch(System.Array,System.Object,System.Collections.IComparer)	partial		array.AsSpan().BinarySearch(value, comparer) on a typed array with an explicit comparer
-M:System.Array.BinarySearch``1(``0[],System.Int32,System.Int32,``0)	partial		check index and length first and pass an explicit comparer such as StringComparer.Ordinal
-M:System.Array.BinarySearch``1(``0[],System.Int32,System.Int32,``0,System.Collections.Generic.IComparer{``0})	partial		check index and length first, then array.AsSpan(index, length).BinarySearch(value, comparer) with an explicit comparer
-M:System.Array.BinarySearch``1(``0[],``0)	partial		Array.BinarySearch(array, value, comparer) with an explicit comparer such as StringComparer.Ordinal
-M:System.Array.BinarySearch``1(``0[],``0,System.Collections.Generic.IComparer{``0})	partial		array.AsSpan().BinarySearch(value, comparer) with an explicit comparer
+M:System.Array.BinarySearch``1(``0[],System.Int32,System.Int32,``0)	partial	comparable(T) && index >= 0 && length >= 0 && index + length <= n	check index and length first and pass an explicit comparer such as StringComparer.Ordinal
+M:System.Array.BinarySearch``1(``0[],System.Int32,System.Int32,``0,System.Collections.Generic.IComparer{``0})	partial	(comparable(T) || comparer(comparer)) && index >= 0 && length >= 0 && index + length <= n	check index and length first, then array.AsSpan(index, length).BinarySearch(value, comparer) with an explicit comparer
+M:System.Array.BinarySearch``1(``0[],``0)	partial	comparable(T)	Array.BinarySearch(array, value, comparer) with an explicit comparer such as StringComparer.Ordinal
+M:System.Array.BinarySearch``1(``0[],``0,System.Collections.Generic.IComparer{``0})	partial	comparable(T) || comparer(comparer)	array.AsSpan().BinarySearch(value, comparer) with an explicit comparer
 M:System.Array.Clear(System.Array,System.Int32,System.Int32)	partial,effect		build a new array instead of clearing in place, with index and length checked
 M:System.Array.ConstrainedCopy(System.Array,System.Int32,System.Array,System.Int32,System.Int32)	partial,effect		copy into a fresh array (a range or ToArray) instead of writing an existing one
 M:System.Array.Copy(System.Array,System.Array,System.Int32)	partial,effect		take a fresh copy (a range or ToArray) instead of writing into destinationArray
@@ -89,11 +89,11 @@ M:System.Array.Sort(System.Array,System.Array,System.Int32,System.Int32,System.C
 M:System.Array.Sort(System.Array,System.Collections.IComparer)	partial,effect		sort a copy with an explicit comparer: ImmutableArray.CreateRange(array).Sort(comparer)
 M:System.Array.Sort(System.Array,System.Int32,System.Int32)	partial,effect		a sorted copy of the checked range with an explicit comparer
 M:System.Array.Sort(System.Array,System.Int32,System.Int32,System.Collections.IComparer)	partial,effect		check index and length, then sort a copy with an explicit comparer: ImmutableArray.CreateRange(array).Sort(index, length, comparer)
-M:System.Array.Sort``1(``0[])	partial,effect		array.Order(comparer).ToArray() with an explicit comparer such as StringComparer.Ordinal
-M:System.Array.Sort``1(``0[],System.Collections.Generic.IComparer{``0})	partial,effect		sort a copy with an explicit comparer: ImmutableArray.CreateRange(array).Sort(comparer)
+M:System.Array.Sort``1(``0[])	partial,effect	comparable(T)	array.Order(comparer).ToArray() with an explicit comparer such as StringComparer.Ordinal
+M:System.Array.Sort``1(``0[],System.Collections.Generic.IComparer{``0})	partial,effect	comparable(T) || comparer(comparer)	sort a copy with an explicit comparer: ImmutableArray.CreateRange(array).Sort(comparer)
 M:System.Array.Sort``1(``0[],System.Comparison{``0})	effect		array.Order(Comparer<T>.Create(comparison)).ToArray() for a sorted copy
-M:System.Array.Sort``1(``0[],System.Int32,System.Int32)	partial,effect		a sorted copy of the checked range with an explicit comparer
-M:System.Array.Sort``1(``0[],System.Int32,System.Int32,System.Collections.Generic.IComparer{``0})	partial,effect		check index and length, then sort a copy with an explicit comparer: ImmutableArray.CreateRange(array).Sort(index, length, comparer)
+M:System.Array.Sort``1(``0[],System.Int32,System.Int32)	partial,effect	comparable(T) && index >= 0 && length >= 0 && index + length <= n	a sorted copy of the checked range with an explicit comparer
+M:System.Array.Sort``1(``0[],System.Int32,System.Int32,System.Collections.Generic.IComparer{``0})	partial,effect	(comparable(T) || comparer(comparer)) && index >= 0 && length >= 0 && index + length <= n	check index and length, then sort a copy with an explicit comparer: ImmutableArray.CreateRange(array).Sort(index, length, comparer)
 M:System.Array.Sort``2(``0[],``1[])	partial,effect		a sorted copy of the pairs with OrderBy and an explicit comparer
 M:System.Array.Sort``2(``0[],``1[],System.Collections.Generic.IComparer{``0})	partial,effect		zip keys and items and OrderBy the key with an explicit comparer into new arrays
 M:System.Array.Sort``2(``0[],``1[],System.Int32,System.Int32)	partial,effect		a sorted copy of the checked range of pairs with OrderBy and an explicit comparer
@@ -306,8 +306,8 @@ M:System.Byte.Parse(System.String,System.Globalization.NumberStyles)	partial,hid
 M:System.Byte.Parse(System.String,System.Globalization.NumberStyles,System.IFormatProvider)	partial		byte.TryParse(s, style, provider, out var b) with a valid style
 M:System.Byte.Parse(System.String,System.IFormatProvider)	partial		byte.TryParse(s, provider, out var b)
 M:System.Byte.Sign(System.Byte)	total		
-M:System.Byte.ToString(System.String)	partial,hidden(culture)		value.ToString(format, CultureInfo.InvariantCulture) with a valid format
-M:System.Byte.ToString(System.String,System.IFormatProvider)	partial		pass a valid format (a known standard specifier or a custom pattern)
+M:System.Byte.ToString(System.String)	partial,hidden(culture)	format(format)	value.ToString(format, CultureInfo.InvariantCulture) with a valid format
+M:System.Byte.ToString(System.String,System.IFormatProvider)	partial	format(format)	pass a valid format (a known standard specifier or a custom pattern)
 M:System.Byte.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.Byte@)	partial	style >= 0 && style <= 1027 && !(style >= 516 && style <= 1023)	pass a defined integer style such as NumberStyles.Integer or NumberStyles.HexNumber
 M:System.Char.CompareTo(System.Object)	partial		CompareTo(char) with a typed value
 M:System.Char.ConvertFromUtf32(System.Int32)	partial	utf32 >= 0 && utf32 <= 1114111 && !(utf32 >= 55296 && utf32 <= 57343)	Rune.TryCreate(utf32, out var rune) and then rune.ToString()
@@ -396,8 +396,8 @@ M:System.Collections.DictionaryBase.CopyTo(System.Array,System.Int32)	partial,ef
 M:System.Collections.Frozen.FrozenDictionary.Create``2(System.Collections.Generic.IEqualityComparer{``0},System.ReadOnlySpan{System.Collections.Generic.KeyValuePair{``0,``1}})	total		
 M:System.Collections.Frozen.FrozenDictionary.Create``2(System.ReadOnlySpan{System.Collections.Generic.KeyValuePair{``0,``1}})	total		
 M:System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary``2(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}},System.Collections.Generic.IEqualityComparer{``0})	total		
-M:System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Collections.Generic.IEqualityComparer{``1})	partial		source.Select(x => KeyValuePair.Create(keySelector(x), x)).ToFrozenDictionary(comparer), where the last duplicate wins
-M:System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary``3(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Func{``0,``2},System.Collections.Generic.IEqualityComparer{``1})	partial		source.Select(x => KeyValuePair.Create(keySelector(x), elementSelector(x))).ToFrozenDictionary(comparer), where the last duplicate wins
+M:System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Collections.Generic.IEqualityComparer{``1})	partial	distinct(source, keySelector, comparer)	source.Select(x => KeyValuePair.Create(keySelector(x), x)).ToFrozenDictionary(comparer), where the last duplicate wins
+M:System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary``3(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Func{``0,``2},System.Collections.Generic.IEqualityComparer{``1})	partial	distinct(source, keySelector, comparer)	source.Select(x => KeyValuePair.Create(keySelector(x), elementSelector(x))).ToFrozenDictionary(comparer), where the last duplicate wins
 M:System.Collections.Frozen.FrozenDictionary`2.GetAlternateLookup``1	partial		TryGetAlternateLookup<TAlternateKey>(out var lookup)
 M:System.Collections.Frozen.FrozenSet`1.GetAlternateLookup``1	partial		TryGetAlternateLookup<TAlternate>(out var lookup)
 M:System.Collections.Generic.CollectionExtensions.CopyTo``1(System.Collections.Generic.List{``0},System.Span{``0})	partial,effect		list.ToArray() or ImmutableArray.CreateRange(list)
@@ -405,11 +405,11 @@ M:System.Collections.Generic.CollectionExtensions.InsertRange``1(System.Collecti
 M:System.Collections.Generic.Comparer`1.Compare(`0,`0)	partial,hidden(culture)		use an explicit comparer: StringComparer.Ordinal for strings, Comparer<T>.Create for others
 M:System.Collections.Generic.Dictionary`2.#ctor(System.Collections.Generic.IDictionary{`0,`1})	partial		copy with the source dictionary's own comparer, or fill with d[key] = value so a duplicate overwrites
 M:System.Collections.Generic.Dictionary`2.#ctor(System.Collections.Generic.IDictionary{`0,`1},System.Collections.Generic.IEqualityComparer{`0})	partial		ImmutableDictionary<TKey,TValue>.Empty.WithComparers(comparer).SetItems(dictionary)
-M:System.Collections.Generic.Dictionary`2.#ctor(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{`0,`1}})	partial		ImmutableDictionary<TKey,TValue>.Empty.SetItems(collection) (last wins)
-M:System.Collections.Generic.Dictionary`2.#ctor(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{`0,`1}},System.Collections.Generic.IEqualityComparer{`0})	partial		ImmutableDictionary<TKey,TValue>.Empty.WithComparers(comparer).SetItems(collection) (last wins)
+M:System.Collections.Generic.Dictionary`2.#ctor(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{`0,`1}})	partial	distinct(collection)	ImmutableDictionary<TKey,TValue>.Empty.SetItems(collection) (last wins)
+M:System.Collections.Generic.Dictionary`2.#ctor(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{`0,`1}},System.Collections.Generic.IEqualityComparer{`0})	partial	distinct(collection, comparer)	ImmutableDictionary<TKey,TValue>.Empty.WithComparers(comparer).SetItems(collection) (last wins)
 M:System.Collections.Generic.Dictionary`2.#ctor(System.Int32)	partial	capacity >= 0	check capacity >= 0 first
 M:System.Collections.Generic.Dictionary`2.#ctor(System.Int32,System.Collections.Generic.IEqualityComparer{`0})	partial	capacity >= 0	check capacity >= 0 first
-M:System.Collections.Generic.Dictionary`2.Add(`0,`1)	partial,effect		ImmutableDictionary.SetItem(key, value) on an immutable value
+M:System.Collections.Generic.Dictionary`2.Add(`0,`1)	partial,effect	distinct(key)	ImmutableDictionary.SetItem(key, value) on an immutable value
 M:System.Collections.Generic.Dictionary`2.AlternateLookup`1.get_Item(`2)	partial		TryGetValue(key, out var value)
 M:System.Collections.Generic.Dictionary`2.AlternateLookup`1.set_Item(`2,`1)	effect		ImmutableDictionary.SetItem on an immutable dictionary instead of writing through the indexer
 M:System.Collections.Generic.Dictionary`2.EnsureCapacity(System.Int32)	partial,effect	capacity >= 0	pass the capacity to the constructor (new Dictionary<TKey,TValue>(capacity)) instead of growing the receiver
@@ -458,9 +458,9 @@ M:System.Collections.Generic.LinkedList`1.Remove(System.Collections.Generic.Link
 M:System.Collections.Generic.LinkedList`1.RemoveFirst	partial,effect	n > 0	ImmutableList.RemoveAt(0) after checking IsEmpty
 M:System.Collections.Generic.LinkedList`1.RemoveLast	partial,effect	n > 0	ImmutableList.RemoveAt(Count - 1) after checking IsEmpty
 M:System.Collections.Generic.List`1.#ctor(System.Int32)	partial	capacity >= 0	check capacity >= 0 first, or new List<T>()
-M:System.Collections.Generic.List`1.BinarySearch(System.Int32,System.Int32,`0,System.Collections.Generic.IComparer{`0})	partial		pass an explicit comparer such as StringComparer.Ordinal and check index and count against Count first
-M:System.Collections.Generic.List`1.BinarySearch(`0)	partial		BinarySearch(item, comparer) with an explicit comparer such as StringComparer.Ordinal
-M:System.Collections.Generic.List`1.BinarySearch(`0,System.Collections.Generic.IComparer{`0})	partial		pass a non-null comparer such as StringComparer.Ordinal
+M:System.Collections.Generic.List`1.BinarySearch(System.Int32,System.Int32,`0,System.Collections.Generic.IComparer{`0})	partial	(comparable(T) || comparer(comparer)) && index >= 0 && count >= 0 && index + count <= n	pass an explicit comparer such as StringComparer.Ordinal and check index and count against Count first
+M:System.Collections.Generic.List`1.BinarySearch(`0)	partial	comparable(T)	BinarySearch(item, comparer) with an explicit comparer such as StringComparer.Ordinal
+M:System.Collections.Generic.List`1.BinarySearch(`0,System.Collections.Generic.IComparer{`0})	partial	comparable(T) || comparer(comparer)	pass a non-null comparer such as StringComparer.Ordinal
 M:System.Collections.Generic.List`1.CopyTo(System.Int32,`0[],System.Int32,System.Int32)	partial,effect		list.GetRange(index, count).ToArray() after checking the range
 M:System.Collections.Generic.List`1.CopyTo(`0[])	partial,effect		list.ToArray()
 M:System.Collections.Generic.List`1.CopyTo(`0[],System.Int32)	partial,effect		list.ToArray()
@@ -481,17 +481,17 @@ M:System.Collections.Generic.List`1.RemoveAt(System.Int32)	partial,effect	index 
 M:System.Collections.Generic.List`1.RemoveRange(System.Int32,System.Int32)	partial,effect	index >= 0 && count >= 0 && index + count <= n	ImmutableList.RemoveRange(index, count) after checking the range
 M:System.Collections.Generic.List`1.Reverse(System.Int32,System.Int32)	partial,effect		build a new list with the range reversed (Skip, Take, Reverse)
 M:System.Collections.Generic.List`1.Slice(System.Int32,System.Int32)	partial	start >= 0 && length >= 0 && start + length <= n	list.Skip(start).Take(length) or check the range first
-M:System.Collections.Generic.List`1.Sort	partial,effect		sort a copy with an explicit comparer: list.Order(StringComparer.Ordinal).ToImmutableList()
-M:System.Collections.Generic.List`1.Sort(System.Collections.Generic.IComparer{`0})	partial,effect		sort a copy with a non-null comparer: list.Order(comparer).ToImmutableList()
+M:System.Collections.Generic.List`1.Sort	partial,effect	comparable(T)	sort a copy with an explicit comparer: list.Order(StringComparer.Ordinal).ToImmutableList()
+M:System.Collections.Generic.List`1.Sort(System.Collections.Generic.IComparer{`0})	partial,effect	comparable(T) || comparer(comparer)	sort a copy with a non-null comparer: list.Order(comparer).ToImmutableList()
 M:System.Collections.Generic.List`1.Sort(System.Comparison{`0})	effect		list.Order(comparer) or OrderBy into a new sequence, or ImmutableList<T>.Sort
-M:System.Collections.Generic.List`1.Sort(System.Int32,System.Int32,System.Collections.Generic.IComparer{`0})	partial,effect		sort a copy of the range with a non-null comparer after checking index and count against Count
+M:System.Collections.Generic.List`1.Sort(System.Int32,System.Int32,System.Collections.Generic.IComparer{`0})	partial,effect	(comparable(T) || comparer(comparer)) && index >= 0 && count >= 0 && index + count <= n	sort a copy of the range with a non-null comparer after checking index and count against Count
 M:System.Collections.Generic.List`1.get_Capacity	total		
 M:System.Collections.Generic.List`1.get_Item(System.Int32)	partial	index >= 0 && index < n	check index < Count first or use a list pattern
 M:System.Collections.Generic.List`1.set_Capacity(System.Int32)	partial,effect	value >= n	leave the capacity to the runtime, or size a new collection in its constructor
 M:System.Collections.Generic.List`1.set_Item(System.Int32,`0)	partial,effect	index >= 0 && index < n	check index < Count first or use a list pattern; ImmutableList.SetItem for writes
 M:System.Collections.Generic.OrderedDictionary`2.#ctor(System.Int32)	partial	capacity >= 0	check capacity >= 0 first
 M:System.Collections.Generic.OrderedDictionary`2.#ctor(System.Int32,System.Collections.Generic.IEqualityComparer{`0})	partial	capacity >= 0	check capacity >= 0 first
-M:System.Collections.Generic.OrderedDictionary`2.Add(`0,`1)	partial,effect		append to an ImmutableList of pairs after a key check, or TryAdd on a local value
+M:System.Collections.Generic.OrderedDictionary`2.Add(`0,`1)	partial,effect	distinct(key)	append to an ImmutableList of pairs after a key check, or TryAdd on a local value
 M:System.Collections.Generic.OrderedDictionary`2.EnsureCapacity(System.Int32)	partial,effect	capacity >= 0	pass the capacity to the constructor instead of growing the receiver
 M:System.Collections.Generic.OrderedDictionary`2.GetAt(System.Int32)	partial	index >= 0 && index < n	check index < Count first
 M:System.Collections.Generic.OrderedDictionary`2.Insert(System.Int32,`0,`1)	partial,effect		check the index and ContainsKey first; prefer an ImmutableList of pairs
@@ -516,7 +516,7 @@ M:System.Collections.Generic.Queue`1.TrimExcess(System.Int32)	partial,effect	cap
 M:System.Collections.Generic.ReferenceEqualityComparer.GetHashCode(System.Object)	hidden(hash)		derive a stable key from the value instead of an identity hash
 M:System.Collections.Generic.SortedDictionary`2.#ctor(System.Collections.Generic.IDictionary{`0,`1})	partial		ImmutableSortedDictionary.Create<TKey,TValue>(explicit comparer).SetItems(dictionary), where a duplicate overwrites
 M:System.Collections.Generic.SortedDictionary`2.#ctor(System.Collections.Generic.IDictionary{`0,`1},System.Collections.Generic.IComparer{`0})	partial		ImmutableSortedDictionary.Create<TKey,TValue>(comparer).SetItems(dictionary) with a non-null comparer, where a duplicate overwrites
-M:System.Collections.Generic.SortedDictionary`2.Add(`0,`1)	partial,effect		ImmutableSortedDictionary.SetItem(key, value)
+M:System.Collections.Generic.SortedDictionary`2.Add(`0,`1)	partial,effect	distinct(key) && comparable(TKey)	ImmutableSortedDictionary.SetItem(key, value)
 M:System.Collections.Generic.SortedDictionary`2.CopyTo(System.Collections.Generic.KeyValuePair{`0,`1}[],System.Int32)	partial,effect		dictionary.ToArray()
 M:System.Collections.Generic.SortedDictionary`2.Enumerator.MoveNext	effect		foreach or LINQ over the dictionary
 M:System.Collections.Generic.SortedDictionary`2.KeyCollection.CopyTo(`0[],System.Int32)	partial,effect		dictionary.Keys.ToArray()
@@ -529,7 +529,7 @@ M:System.Collections.Generic.SortedList`2.#ctor(System.Collections.Generic.IDict
 M:System.Collections.Generic.SortedList`2.#ctor(System.Collections.Generic.IDictionary{`0,`1},System.Collections.Generic.IComparer{`0})	partial		ImmutableSortedDictionary.Create<TKey,TValue>(comparer).SetItems(dictionary) with a non-null comparer, where a duplicate overwrites
 M:System.Collections.Generic.SortedList`2.#ctor(System.Int32)	partial	capacity >= 0	check capacity >= 0 first
 M:System.Collections.Generic.SortedList`2.#ctor(System.Int32,System.Collections.Generic.IComparer{`0})	partial	capacity >= 0	check capacity >= 0 first
-M:System.Collections.Generic.SortedList`2.Add(`0,`1)	partial,effect		ImmutableSortedDictionary.SetItem(key, value)
+M:System.Collections.Generic.SortedList`2.Add(`0,`1)	partial,effect	distinct(key) && comparable(TKey)	ImmutableSortedDictionary.SetItem(key, value)
 M:System.Collections.Generic.SortedList`2.GetKeyAtIndex(System.Int32)	partial	index >= 0 && index < n	check index < Count first
 M:System.Collections.Generic.SortedList`2.GetValueAtIndex(System.Int32)	partial	index >= 0 && index < n	check index < Count first
 M:System.Collections.Generic.SortedList`2.RemoveAt(System.Int32)	partial,effect	index >= 0 && index < n	ImmutableSortedDictionary.Remove(key) after checking the index
@@ -608,10 +608,10 @@ M:System.Collections.Immutable.IImmutableQueue`1.Dequeue	partial	n > 0	check IsE
 M:System.Collections.Immutable.IImmutableQueue`1.Peek	partial	n > 0	check IsEmpty first
 M:System.Collections.Immutable.IImmutableStack`1.Peek	partial	n >= 1	check IsEmpty first
 M:System.Collections.Immutable.IImmutableStack`1.Pop	partial	n > 0	check IsEmpty first
-M:System.Collections.Immutable.ImmutableArray.BinarySearch``1(System.Collections.Immutable.ImmutableArray{``0},System.Int32,System.Int32,``0)	partial		pass an explicit comparer and check index >= 0, length >= 0 and index + length <= array.Length first
-M:System.Collections.Immutable.ImmutableArray.BinarySearch``1(System.Collections.Immutable.ImmutableArray{``0},System.Int32,System.Int32,``0,System.Collections.Generic.IComparer{``0})	partial		pass a non-null comparer and check index >= 0, length >= 0 and index + length <= array.Length first
-M:System.Collections.Immutable.ImmutableArray.BinarySearch``1(System.Collections.Immutable.ImmutableArray{``0},``0)	partial		ImmutableArray.BinarySearch(array, value, comparer) with an explicit comparer, over values of one comparable type
-M:System.Collections.Immutable.ImmutableArray.BinarySearch``1(System.Collections.Immutable.ImmutableArray{``0},``0,System.Collections.Generic.IComparer{``0})	partial		pass a non-null comparer for the element type
+M:System.Collections.Immutable.ImmutableArray.BinarySearch``1(System.Collections.Immutable.ImmutableArray{``0},System.Int32,System.Int32,``0)	partial	comparable(T) && index >= 0 && length >= 0 && index + length <= n	pass an explicit comparer and check index >= 0, length >= 0 and index + length <= array.Length first
+M:System.Collections.Immutable.ImmutableArray.BinarySearch``1(System.Collections.Immutable.ImmutableArray{``0},System.Int32,System.Int32,``0,System.Collections.Generic.IComparer{``0})	partial	(comparable(T) || comparer(comparer)) && index >= 0 && length >= 0 && index + length <= n	pass a non-null comparer and check index >= 0, length >= 0 and index + length <= array.Length first
+M:System.Collections.Immutable.ImmutableArray.BinarySearch``1(System.Collections.Immutable.ImmutableArray{``0},``0)	partial	comparable(T)	ImmutableArray.BinarySearch(array, value, comparer) with an explicit comparer, over values of one comparable type
+M:System.Collections.Immutable.ImmutableArray.BinarySearch``1(System.Collections.Immutable.ImmutableArray{``0},``0,System.Collections.Generic.IComparer{``0})	partial	comparable(T) || comparer(comparer)	pass a non-null comparer for the element type
 M:System.Collections.Immutable.ImmutableArray.CreateBuilder``1(System.Int32)	partial	initialCapacity >= 0	check initialCapacity >= 0 first
 M:System.Collections.Immutable.ImmutableArray.CreateRange``2(System.Collections.Immutable.ImmutableArray{``0},System.Int32,System.Int32,System.Func{``0,``1})	partial		items.Skip(start).Take(length).Select(selector) or check the range first
 M:System.Collections.Immutable.ImmutableArray.CreateRange``3(System.Collections.Immutable.ImmutableArray{``0},System.Int32,System.Int32,System.Func{``0,``1,``2},``1)	partial		items.Skip(start).Take(length).Select(x => selector(x, arg)) or check the range first
@@ -641,10 +641,10 @@ M:System.Collections.Immutable.ImmutableArray`1.Builder.RemoveAt(System.Int32)	p
 M:System.Collections.Immutable.ImmutableArray`1.Builder.RemoveRange(System.Int32,System.Int32)	partial,effect		ImmutableArray.RemoveRange(index, length) after checking the range
 M:System.Collections.Immutable.ImmutableArray`1.Builder.Replace(`0,`0)	effect		work on an ImmutableArray<T> and return a new array instead of changing the builder
 M:System.Collections.Immutable.ImmutableArray`1.Builder.Replace(`0,`0,System.Collections.Generic.IEqualityComparer{`0})	effect		work on an ImmutableArray<T> and return a new array instead of changing the builder
-M:System.Collections.Immutable.ImmutableArray`1.Builder.Sort	partial,effect		ImmutableArray<T>.Sort(comparer) with an explicit comparer, returning a new array
-M:System.Collections.Immutable.ImmutableArray`1.Builder.Sort(System.Collections.Generic.IComparer{`0})	partial,effect		ImmutableArray<T>.Sort with a non-null comparer, returning a new array
+M:System.Collections.Immutable.ImmutableArray`1.Builder.Sort	partial,effect	comparable(T)	ImmutableArray<T>.Sort(comparer) with an explicit comparer, returning a new array
+M:System.Collections.Immutable.ImmutableArray`1.Builder.Sort(System.Collections.Generic.IComparer{`0})	partial,effect	comparable(T) || comparer(comparer)	ImmutableArray<T>.Sort with a non-null comparer, returning a new array
 M:System.Collections.Immutable.ImmutableArray`1.Builder.Sort(System.Comparison{`0})	effect		ImmutableArray.Sort(comparison)
-M:System.Collections.Immutable.ImmutableArray`1.Builder.Sort(System.Int32,System.Int32,System.Collections.Generic.IComparer{`0})	partial,effect		ImmutableArray<T>.Sort with a non-null comparer after checking index >= 0, count >= 0 and index + count <= Count
+M:System.Collections.Immutable.ImmutableArray`1.Builder.Sort(System.Int32,System.Int32,System.Collections.Generic.IComparer{`0})	partial,effect	(comparable(T) || comparer(comparer)) && index >= 0 && count >= 0 && index + count <= n	ImmutableArray<T>.Sort with a non-null comparer after checking index >= 0, count >= 0 and index + count <= Count
 M:System.Collections.Immutable.ImmutableArray`1.Builder.get_Capacity	total		
 M:System.Collections.Immutable.ImmutableArray`1.Builder.get_Count	total		
 M:System.Collections.Immutable.ImmutableArray`1.Builder.get_Item(System.Int32)	partial	index >= 0 && index < n	check index < Count first
@@ -674,25 +674,25 @@ M:System.Collections.Immutable.ImmutableArray`1.Replace(`0,`0)	partial		find the
 M:System.Collections.Immutable.ImmutableArray`1.Replace(`0,`0,System.Collections.Generic.IEqualityComparer{`0})	partial		find the index with IndexOf(oldValue, 0, Length, equalityComparer) and call SetItem when it is >= 0
 M:System.Collections.Immutable.ImmutableArray`1.SetItem(System.Int32,`0)	partial	index >= 0 && index < n	check index < Length first
 M:System.Collections.Immutable.ImmutableArray`1.Slice(System.Int32,System.Int32)	partial	start >= 0 && length >= 0 && start + length <= n	check start and length against Length first
-M:System.Collections.Immutable.ImmutableArray`1.Sort	partial		Sort(comparer) with an explicit comparer, over values of one comparable type
-M:System.Collections.Immutable.ImmutableArray`1.Sort(System.Collections.Generic.IComparer{`0})	partial		pass a non-null comparer
+M:System.Collections.Immutable.ImmutableArray`1.Sort	partial	comparable(T)	Sort(comparer) with an explicit comparer, over values of one comparable type
+M:System.Collections.Immutable.ImmutableArray`1.Sort(System.Collections.Generic.IComparer{`0})	partial	comparable(T) || comparer(comparer)	pass a non-null comparer
 M:System.Collections.Immutable.ImmutableArray`1.Sort(System.Comparison{`0})	total		
-M:System.Collections.Immutable.ImmutableArray`1.Sort(System.Int32,System.Int32,System.Collections.Generic.IComparer{`0})	partial		pass a non-null comparer and check index >= 0, count >= 0 and index + count <= Length first
-M:System.Collections.Immutable.ImmutableDictionary.CreateRange``2(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}})	partial		ImmutableDictionary<K,V>.Empty.SetItems(items) when the last value may win, or group the keys first
-M:System.Collections.Immutable.ImmutableDictionary.CreateRange``2(System.Collections.Generic.IEqualityComparer{``0},System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}})	partial		ImmutableDictionary<K,V>.Empty.SetItems(items) when the last value may win, or group the keys first
-M:System.Collections.Immutable.ImmutableDictionary.CreateRange``2(System.Collections.Generic.IEqualityComparer{``0},System.Collections.Generic.IEqualityComparer{``1},System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}})	partial		ImmutableDictionary<K,V>.Empty.SetItems(items) when the last value may win, or group the keys first
+M:System.Collections.Immutable.ImmutableArray`1.Sort(System.Int32,System.Int32,System.Collections.Generic.IComparer{`0})	partial	(comparable(T) || comparer(comparer)) && index >= 0 && count >= 0 && index + count <= n	pass a non-null comparer and check index >= 0, count >= 0 and index + count <= Length first
+M:System.Collections.Immutable.ImmutableDictionary.CreateRange``2(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}})	partial	distinct(items)	ImmutableDictionary<K,V>.Empty.SetItems(items) when the last value may win, or group the keys first
+M:System.Collections.Immutable.ImmutableDictionary.CreateRange``2(System.Collections.Generic.IEqualityComparer{``0},System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}})	partial	distinct(items, keyComparer)	ImmutableDictionary<K,V>.Empty.SetItems(items) when the last value may win, or group the keys first
+M:System.Collections.Immutable.ImmutableDictionary.CreateRange``2(System.Collections.Generic.IEqualityComparer{``0},System.Collections.Generic.IEqualityComparer{``1},System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}})	partial	distinct(items, keyComparer)	ImmutableDictionary<K,V>.Empty.SetItems(items) when the last value may win, or group the keys first
 M:System.Collections.Immutable.ImmutableDictionary.Create``2(System.Collections.Generic.IEqualityComparer{``0})	total		
 M:System.Collections.Immutable.ImmutableDictionary.Create``2(System.Collections.Generic.IEqualityComparer{``0},System.Collections.Generic.IEqualityComparer{``1})	total		
-M:System.Collections.Immutable.ImmutableDictionary.ToImmutableDictionary``2(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}})	partial		ImmutableDictionary<K,V>.Empty.SetItems(items) when the last value may win, or group the keys first
-M:System.Collections.Immutable.ImmutableDictionary.ToImmutableDictionary``2(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}},System.Collections.Generic.IEqualityComparer{``0})	partial		ImmutableDictionary<K,V>.Empty.SetItems(items) when the last value may win, or group the keys first
-M:System.Collections.Immutable.ImmutableDictionary.ToImmutableDictionary``2(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}},System.Collections.Generic.IEqualityComparer{``0},System.Collections.Generic.IEqualityComparer{``1})	partial		ImmutableDictionary<K,V>.Empty.SetItems(items) when the last value may win, or group the keys first
-M:System.Collections.Immutable.ImmutableDictionary.ToImmutableDictionary``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1})	partial		GroupBy(keySelector) first, or SetItems on ImmutableDictionary<K,V>.Empty
-M:System.Collections.Immutable.ImmutableDictionary.ToImmutableDictionary``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Collections.Generic.IEqualityComparer{``1})	partial		GroupBy(keySelector, keyComparer) first, or SetItems on an empty dictionary with that comparer
+M:System.Collections.Immutable.ImmutableDictionary.ToImmutableDictionary``2(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}})	partial	distinct(source)	ImmutableDictionary<K,V>.Empty.SetItems(items) when the last value may win, or group the keys first
+M:System.Collections.Immutable.ImmutableDictionary.ToImmutableDictionary``2(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}},System.Collections.Generic.IEqualityComparer{``0})	partial	distinct(source, keyComparer)	ImmutableDictionary<K,V>.Empty.SetItems(items) when the last value may win, or group the keys first
+M:System.Collections.Immutable.ImmutableDictionary.ToImmutableDictionary``2(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}},System.Collections.Generic.IEqualityComparer{``0},System.Collections.Generic.IEqualityComparer{``1})	partial	distinct(source, keyComparer)	ImmutableDictionary<K,V>.Empty.SetItems(items) when the last value may win, or group the keys first
+M:System.Collections.Immutable.ImmutableDictionary.ToImmutableDictionary``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1})	partial	distinct(source, keySelector)	GroupBy(keySelector) first, or SetItems on ImmutableDictionary<K,V>.Empty
+M:System.Collections.Immutable.ImmutableDictionary.ToImmutableDictionary``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Collections.Generic.IEqualityComparer{``1})	partial	distinct(source, keySelector, keyComparer)	GroupBy(keySelector, keyComparer) first, or SetItems on an empty dictionary with that comparer
 M:System.Collections.Immutable.ImmutableDictionary.ToImmutableDictionary``2(System.Collections.Immutable.ImmutableDictionary{``0,``1}.Builder)	total		
-M:System.Collections.Immutable.ImmutableDictionary.ToImmutableDictionary``3(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Func{``0,``2})	partial		GroupBy(keySelector) first, or SetItems on ImmutableDictionary<K,V>.Empty
-M:System.Collections.Immutable.ImmutableDictionary.ToImmutableDictionary``3(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Func{``0,``2},System.Collections.Generic.IEqualityComparer{``1})	partial		GroupBy(keySelector, keyComparer) first, or SetItems on an empty dictionary with that comparer
-M:System.Collections.Immutable.ImmutableDictionary.ToImmutableDictionary``3(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Func{``0,``2},System.Collections.Generic.IEqualityComparer{``1},System.Collections.Generic.IEqualityComparer{``2})	partial		GroupBy(keySelector, keyComparer) first, or SetItems on an empty dictionary with those comparers
-M:System.Collections.Immutable.ImmutableDictionary`2.Add(`0,`1)	partial		SetItem(key, value), or check ContainsKey first
+M:System.Collections.Immutable.ImmutableDictionary.ToImmutableDictionary``3(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Func{``0,``2})	partial	distinct(source, keySelector)	GroupBy(keySelector) first, or SetItems on ImmutableDictionary<K,V>.Empty
+M:System.Collections.Immutable.ImmutableDictionary.ToImmutableDictionary``3(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Func{``0,``2},System.Collections.Generic.IEqualityComparer{``1})	partial	distinct(source, keySelector, keyComparer)	GroupBy(keySelector, keyComparer) first, or SetItems on an empty dictionary with that comparer
+M:System.Collections.Immutable.ImmutableDictionary.ToImmutableDictionary``3(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Func{``0,``2},System.Collections.Generic.IEqualityComparer{``1},System.Collections.Generic.IEqualityComparer{``2})	partial	distinct(source, keySelector, keyComparer)	GroupBy(keySelector, keyComparer) first, or SetItems on an empty dictionary with those comparers
+M:System.Collections.Immutable.ImmutableDictionary`2.Add(`0,`1)	partial	distinct(key)	SetItem(key, value), or check ContainsKey first
 M:System.Collections.Immutable.ImmutableDictionary`2.AddRange(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{`0,`1}})	partial		SetItems(pairs) when the last value may win, or check the keys first
 M:System.Collections.Immutable.ImmutableDictionary`2.Builder.Add(System.Collections.Generic.KeyValuePair{`0,`1})	partial,effect		SetItem on an ImmutableDictionary, or check ContainsKey first
 M:System.Collections.Immutable.ImmutableDictionary`2.Builder.Add(`0,`1)	partial,effect		SetItem on an ImmutableDictionary, or check ContainsKey first
@@ -720,12 +720,12 @@ M:System.Collections.Immutable.ImmutableList.IndexOf``1(System.Collections.Immut
 M:System.Collections.Immutable.ImmutableList.LastIndexOf``1(System.Collections.Immutable.IImmutableList{``0},``0,System.Int32)	partial	(n == 0 && startIndex == 0) || (0 <= startIndex && startIndex < n)	check the bound first, or use LastIndexOf(item)
 M:System.Collections.Immutable.ImmutableList.LastIndexOf``1(System.Collections.Immutable.IImmutableList{``0},``0,System.Int32,System.Int32)	partial		check startIndex and count against Count first
 M:System.Collections.Immutable.ImmutableList.Replace``1(System.Collections.Immutable.IImmutableList{``0},``0,``0)	partial		find the index with IndexOf and call SetItem when it is >= 0
-M:System.Collections.Immutable.ImmutableList`1.BinarySearch(System.Int32,System.Int32,`0,System.Collections.Generic.IComparer{`0})	partial		pass a non-null comparer and check index >= 0 && count >= 0 first
-M:System.Collections.Immutable.ImmutableList`1.BinarySearch(`0)	partial		BinarySearch(item, comparer) with an explicit comparer, over values of one comparable type
-M:System.Collections.Immutable.ImmutableList`1.BinarySearch(`0,System.Collections.Generic.IComparer{`0})	partial		pass a non-null comparer
-M:System.Collections.Immutable.ImmutableList`1.Builder.BinarySearch(System.Int32,System.Int32,`0,System.Collections.Generic.IComparer{`0})	partial		pass a non-null comparer and check index >= 0 && count >= 0 first
-M:System.Collections.Immutable.ImmutableList`1.Builder.BinarySearch(`0)	partial		BinarySearch(item, comparer) with an explicit comparer, over values of one comparable type
-M:System.Collections.Immutable.ImmutableList`1.Builder.BinarySearch(`0,System.Collections.Generic.IComparer{`0})	partial		pass a non-null comparer
+M:System.Collections.Immutable.ImmutableList`1.BinarySearch(System.Int32,System.Int32,`0,System.Collections.Generic.IComparer{`0})	partial	(comparable(T) || comparer(comparer)) && index >= 0 && count >= 0	pass a non-null comparer and check index >= 0 && count >= 0 first
+M:System.Collections.Immutable.ImmutableList`1.BinarySearch(`0)	partial	comparable(T)	BinarySearch(item, comparer) with an explicit comparer, over values of one comparable type
+M:System.Collections.Immutable.ImmutableList`1.BinarySearch(`0,System.Collections.Generic.IComparer{`0})	partial	comparable(T) || comparer(comparer)	pass a non-null comparer
+M:System.Collections.Immutable.ImmutableList`1.Builder.BinarySearch(System.Int32,System.Int32,`0,System.Collections.Generic.IComparer{`0})	partial	(comparable(T) || comparer(comparer)) && index >= 0 && count >= 0	pass a non-null comparer and check index >= 0 && count >= 0 first
+M:System.Collections.Immutable.ImmutableList`1.Builder.BinarySearch(`0)	partial	comparable(T)	BinarySearch(item, comparer) with an explicit comparer, over values of one comparable type
+M:System.Collections.Immutable.ImmutableList`1.Builder.BinarySearch(`0,System.Collections.Generic.IComparer{`0})	partial	comparable(T) || comparer(comparer)	pass a non-null comparer
 M:System.Collections.Immutable.ImmutableList`1.Builder.CopyTo(System.Int32,`0[],System.Int32,System.Int32)	partial,effect		builder.ToImmutable().GetRange(index, count).ToArray() after checking the range
 M:System.Collections.Immutable.ImmutableList`1.Builder.CopyTo(`0[],System.Int32)	partial,effect		builder.ToImmutable().ToArray()
 M:System.Collections.Immutable.ImmutableList`1.Builder.FindIndex(System.Int32,System.Int32,System.Predicate{`0})	partial		check startIndex and count against Count first
@@ -747,10 +747,10 @@ M:System.Collections.Immutable.ImmutableList`1.Builder.RemoveRange(System.Int32,
 M:System.Collections.Immutable.ImmutableList`1.Builder.Replace(`0,`0)	partial,effect		check IndexOf(oldValue) >= 0 first, and work on an ImmutableList<T> (SetItem) instead of the builder
 M:System.Collections.Immutable.ImmutableList`1.Builder.Replace(`0,`0,System.Collections.Generic.IEqualityComparer{`0})	partial,effect		check IndexOf(oldValue) >= 0 first, and work on an ImmutableList<T> (SetItem) instead of the builder
 M:System.Collections.Immutable.ImmutableList`1.Builder.Reverse(System.Int32,System.Int32)	partial,effect		ImmutableList.Reverse(index, count) on an immutable value after checking the range
-M:System.Collections.Immutable.ImmutableList`1.Builder.Sort	partial,effect		ImmutableList<T>.Sort(comparer) with an explicit comparer, returning a new list
-M:System.Collections.Immutable.ImmutableList`1.Builder.Sort(System.Collections.Generic.IComparer{`0})	partial,effect		ImmutableList<T>.Sort with a non-null comparer, returning a new list
+M:System.Collections.Immutable.ImmutableList`1.Builder.Sort	partial,effect	comparable(T)	ImmutableList<T>.Sort(comparer) with an explicit comparer, returning a new list
+M:System.Collections.Immutable.ImmutableList`1.Builder.Sort(System.Collections.Generic.IComparer{`0})	partial,effect	comparable(T) || comparer(comparer)	ImmutableList<T>.Sort with a non-null comparer, returning a new list
 M:System.Collections.Immutable.ImmutableList`1.Builder.Sort(System.Comparison{`0})	effect		ImmutableList.Sort(comparison)
-M:System.Collections.Immutable.ImmutableList`1.Builder.Sort(System.Int32,System.Int32,System.Collections.Generic.IComparer{`0})	partial,effect		ImmutableList<T>.Sort with a non-null comparer after checking index >= 0, count >= 0 and index + count <= Count
+M:System.Collections.Immutable.ImmutableList`1.Builder.Sort(System.Int32,System.Int32,System.Collections.Generic.IComparer{`0})	partial,effect	(comparable(T) || comparer(comparer)) && index >= 0 && count >= 0 && index + count <= n	ImmutableList<T>.Sort with a non-null comparer after checking index >= 0, count >= 0 and index + count <= Count
 M:System.Collections.Immutable.ImmutableList`1.Builder.get_Item(System.Int32)	partial	index >= 0 && index <= n - 1	check 0 <= index < Count first
 M:System.Collections.Immutable.ImmutableList`1.Builder.set_Item(System.Int32,`0)	partial,effect	index >= 0 && index <= n - 1	check 0 <= index < Count first; use ImmutableList<T>.SetItem instead of the setter
 M:System.Collections.Immutable.ImmutableList`1.CopyTo(System.Int32,`0[],System.Int32,System.Int32)	partial,effect		list.GetRange(index, count).ToArray() after checking the range
@@ -771,28 +771,28 @@ M:System.Collections.Immutable.ImmutableList`1.Replace(`0,`0)	partial		find the 
 M:System.Collections.Immutable.ImmutableList`1.Replace(`0,`0,System.Collections.Generic.IEqualityComparer{`0})	partial		find the index with IndexOf(oldValue, 0, Count, equalityComparer) and call SetItem when it is >= 0
 M:System.Collections.Immutable.ImmutableList`1.Reverse(System.Int32,System.Int32)	partial		check index and count against Count first
 M:System.Collections.Immutable.ImmutableList`1.SetItem(System.Int32,`0)	partial	index >= 0 && index < n	check index < Count first
-M:System.Collections.Immutable.ImmutableList`1.Sort	partial		Sort(comparer) with an explicit comparer, over values of one comparable type
-M:System.Collections.Immutable.ImmutableList`1.Sort(System.Collections.Generic.IComparer{`0})	partial		pass a non-null comparer
+M:System.Collections.Immutable.ImmutableList`1.Sort	partial	comparable(T)	Sort(comparer) with an explicit comparer, over values of one comparable type
+M:System.Collections.Immutable.ImmutableList`1.Sort(System.Collections.Generic.IComparer{`0})	partial	comparable(T) || comparer(comparer)	pass a non-null comparer
 M:System.Collections.Immutable.ImmutableList`1.Sort(System.Comparison{`0})	total		
-M:System.Collections.Immutable.ImmutableList`1.Sort(System.Int32,System.Int32,System.Collections.Generic.IComparer{`0})	partial		pass a non-null comparer and check index >= 0, count >= 0 and index + count <= Count first
+M:System.Collections.Immutable.ImmutableList`1.Sort(System.Int32,System.Int32,System.Collections.Generic.IComparer{`0})	partial	(comparable(T) || comparer(comparer)) && index >= 0 && count >= 0 && index + count <= n	pass a non-null comparer and check index >= 0, count >= 0 and index + count <= Count first
 M:System.Collections.Immutable.ImmutableQueue.Dequeue``1(System.Collections.Immutable.IImmutableQueue{``0},``0@)	partial	n > 0	check IsEmpty first
 M:System.Collections.Immutable.ImmutableQueue`1.Dequeue	partial	n > 0	check IsEmpty first
 M:System.Collections.Immutable.ImmutableQueue`1.Dequeue(`0@)	partial	n > 0	check IsEmpty first
 M:System.Collections.Immutable.ImmutableQueue`1.Peek	partial	n > 0	check IsEmpty first
 M:System.Collections.Immutable.ImmutableQueue`1.PeekRef	partial	n > 0	check IsEmpty first
-M:System.Collections.Immutable.ImmutableSortedDictionary.CreateRange``2(System.Collections.Generic.IComparer{``0},System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}})	partial		ImmutableSortedDictionary.Create<TKey,TValue>(keyComparer).SetItems(items) so the last value wins
-M:System.Collections.Immutable.ImmutableSortedDictionary.CreateRange``2(System.Collections.Generic.IComparer{``0},System.Collections.Generic.IEqualityComparer{``1},System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}})	partial		ImmutableSortedDictionary.Create<TKey,TValue>(keyComparer, valueComparer).SetItems(items)
-M:System.Collections.Immutable.ImmutableSortedDictionary.CreateRange``2(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}})	partial		ImmutableSortedDictionary<TKey,TValue>.Empty.SetItems(items)
+M:System.Collections.Immutable.ImmutableSortedDictionary.CreateRange``2(System.Collections.Generic.IComparer{``0},System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}})	partial	distinct(items, keyComparer) && (comparable(TKey) || comparer(keyComparer))	ImmutableSortedDictionary.Create<TKey,TValue>(keyComparer).SetItems(items) so the last value wins
+M:System.Collections.Immutable.ImmutableSortedDictionary.CreateRange``2(System.Collections.Generic.IComparer{``0},System.Collections.Generic.IEqualityComparer{``1},System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}})	partial	distinct(items, keyComparer) && (comparable(TKey) || comparer(keyComparer))	ImmutableSortedDictionary.Create<TKey,TValue>(keyComparer, valueComparer).SetItems(items)
+M:System.Collections.Immutable.ImmutableSortedDictionary.CreateRange``2(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}})	partial	distinct(items) && comparable(TKey)	ImmutableSortedDictionary<TKey,TValue>.Empty.SetItems(items)
 M:System.Collections.Immutable.ImmutableSortedDictionary.Create``2(System.Collections.Generic.IComparer{``0})	total		
 M:System.Collections.Immutable.ImmutableSortedDictionary.Create``2(System.Collections.Generic.IComparer{``0},System.Collections.Generic.IEqualityComparer{``1})	total		
-M:System.Collections.Immutable.ImmutableSortedDictionary.ToImmutableSortedDictionary``2(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}})	partial		ImmutableSortedDictionary<TKey,TValue>.Empty.SetItems(source)
-M:System.Collections.Immutable.ImmutableSortedDictionary.ToImmutableSortedDictionary``2(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}},System.Collections.Generic.IComparer{``0})	partial		ImmutableSortedDictionary.Create<TKey,TValue>(keyComparer).SetItems(source)
-M:System.Collections.Immutable.ImmutableSortedDictionary.ToImmutableSortedDictionary``2(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}},System.Collections.Generic.IComparer{``0},System.Collections.Generic.IEqualityComparer{``1})	partial		ImmutableSortedDictionary<TKey,TValue>.Empty.WithComparers(keyComparer, valueComparer).SetItems(source) (last value wins)
+M:System.Collections.Immutable.ImmutableSortedDictionary.ToImmutableSortedDictionary``2(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}})	partial	distinct(source) && comparable(TKey)	ImmutableSortedDictionary<TKey,TValue>.Empty.SetItems(source)
+M:System.Collections.Immutable.ImmutableSortedDictionary.ToImmutableSortedDictionary``2(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}},System.Collections.Generic.IComparer{``0})	partial	distinct(source, keyComparer) && (comparable(TKey) || comparer(keyComparer))	ImmutableSortedDictionary.Create<TKey,TValue>(keyComparer).SetItems(source)
+M:System.Collections.Immutable.ImmutableSortedDictionary.ToImmutableSortedDictionary``2(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}},System.Collections.Generic.IComparer{``0},System.Collections.Generic.IEqualityComparer{``1})	partial	distinct(source, keyComparer) && (comparable(TKey) || comparer(keyComparer))	ImmutableSortedDictionary<TKey,TValue>.Empty.WithComparers(keyComparer, valueComparer).SetItems(source) (last value wins)
 M:System.Collections.Immutable.ImmutableSortedDictionary.ToImmutableSortedDictionary``2(System.Collections.Immutable.ImmutableSortedDictionary{``0,``1}.Builder)	total		
-M:System.Collections.Immutable.ImmutableSortedDictionary.ToImmutableSortedDictionary``3(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Func{``0,``2})	partial		group by key first, or Empty.SetItems(source.Select(...)) so the last value wins
-M:System.Collections.Immutable.ImmutableSortedDictionary.ToImmutableSortedDictionary``3(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Func{``0,``2},System.Collections.Generic.IComparer{``1})	partial		group by key first, or Create<TKey,TValue>(keyComparer).SetItems(source.Select(...))
-M:System.Collections.Immutable.ImmutableSortedDictionary.ToImmutableSortedDictionary``3(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Func{``0,``2},System.Collections.Generic.IComparer{``1},System.Collections.Generic.IEqualityComparer{``2})	partial		group by key first, or Create<TKey,TValue>(keyComparer, valueComparer).SetItems(source.Select(...))
-M:System.Collections.Immutable.ImmutableSortedDictionary`2.Add(`0,`1)	partial		SetItem(key, value), or check ContainsKey first
+M:System.Collections.Immutable.ImmutableSortedDictionary.ToImmutableSortedDictionary``3(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Func{``0,``2})	partial	distinct(source, keySelector) && comparable(TKey)	group by key first, or Empty.SetItems(source.Select(...)) so the last value wins
+M:System.Collections.Immutable.ImmutableSortedDictionary.ToImmutableSortedDictionary``3(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Func{``0,``2},System.Collections.Generic.IComparer{``1})	partial	distinct(source, keySelector, keyComparer) && (comparable(TKey) || comparer(keyComparer))	group by key first, or Create<TKey,TValue>(keyComparer).SetItems(source.Select(...))
+M:System.Collections.Immutable.ImmutableSortedDictionary.ToImmutableSortedDictionary``3(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Func{``0,``2},System.Collections.Generic.IComparer{``1},System.Collections.Generic.IEqualityComparer{``2})	partial	distinct(source, keySelector, keyComparer) && (comparable(TKey) || comparer(keyComparer))	group by key first, or Create<TKey,TValue>(keyComparer, valueComparer).SetItems(source.Select(...))
+M:System.Collections.Immutable.ImmutableSortedDictionary`2.Add(`0,`1)	partial	distinct(key) && comparable(TKey)	SetItem(key, value), or check ContainsKey first
 M:System.Collections.Immutable.ImmutableSortedDictionary`2.AddRange(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{`0,`1}})	partial		SetItems(items)
 M:System.Collections.Immutable.ImmutableSortedDictionary`2.Builder.Add(System.Collections.Generic.KeyValuePair{`0,`1})	partial,effect		ImmutableSortedDictionary.SetItem on the immutable dictionary instead of a builder
 M:System.Collections.Immutable.ImmutableSortedDictionary`2.Builder.Add(`0,`1)	partial,effect		ImmutableSortedDictionary.SetItem on the immutable dictionary instead of a builder
@@ -1227,15 +1227,15 @@ M:System.DateTime.ToShortTimeString	hidden(culture)		ToString with format t and 
 M:System.DateTime.ToString	partial,hidden(culture)		value.ToString(CultureInfo.InvariantCulture) or an explicit format and culture
 M:System.DateTime.ToString(System.IFormatProvider)	partial		CultureInfo.InvariantCulture or another Gregorian-calendar culture, or check the provider calendar's supported range first
 M:System.DateTime.ToString(System.String)	partial,hidden(clock),hidden(timezone),hidden(culture)		ToString with an explicit format and CultureInfo.InvariantCulture on a UTC value, or format a DateTimeOffset
-M:System.DateTime.ToString(System.String,System.IFormatProvider)	partial,hidden(clock),hidden(timezone)		format a UTC value or a DateTimeOffset with an explicit format that has no z, K or U
+M:System.DateTime.ToString(System.String,System.IFormatProvider)	partial,hidden(clock),hidden(timezone)	format(format) && invariant(provider)	format a UTC value or a DateTimeOffset with an explicit format that has no z, K or U	zonefree(format) && invariant(provider)
 M:System.DateTime.ToUniversalTime	hidden(timezone)		TimeZoneInfo.ConvertTimeToUtc(dateTime, zone) with the zone passed in
 M:System.DateTime.TryParse(System.String,System.DateTime@)	hidden(clock),hidden(timezone),hidden(culture)		DateTime.TryParseExact(s, format, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal plus AdjustToUniversal, out var d)
 M:System.DateTime.TryParse(System.String,System.IFormatProvider,System.DateTime@)	hidden(clock),hidden(timezone)		DateTime.TryParseExact with a format that includes the date and DateTimeStyles.AssumeUniversal plus AdjustToUniversal
 M:System.DateTime.TryParse(System.String,System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTime@)	partial,hidden(clock),hidden(timezone)		TryParseExact with valid styles such as AssumeUniversal plus AdjustToUniversal and a format that includes the date
-M:System.DateTime.TryParseExact(System.ReadOnlySpan{System.Char},System.ReadOnlySpan{System.Char},System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTime@)	partial,hidden(clock),hidden(timezone)		pass valid styles such as AssumeUniversal plus AdjustToUniversal and a format that includes the date
-M:System.DateTime.TryParseExact(System.ReadOnlySpan{System.Char},System.String[],System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTime@)	partial,hidden(clock),hidden(timezone)		pass valid styles such as AssumeUniversal plus AdjustToUniversal and formats that include the date
-M:System.DateTime.TryParseExact(System.String,System.String,System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTime@)	partial,hidden(clock),hidden(timezone)		pass a valid constant format that includes the date and valid styles such as AssumeUniversal plus AdjustToUniversal
-M:System.DateTime.TryParseExact(System.String,System.String[],System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTime@)	partial,hidden(clock),hidden(timezone)		pass valid constant formats that include the date and valid styles such as AssumeUniversal plus AdjustToUniversal
+M:System.DateTime.TryParseExact(System.ReadOnlySpan{System.Char},System.ReadOnlySpan{System.Char},System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTime@)	partial,hidden(clock),hidden(timezone)	format(format) && ((style >= 0 && style <= 95) || (style >= 128 && style <= 143))	pass valid styles such as AssumeUniversal plus AdjustToUniversal and a format that includes the date	dated(format) && ((style >= 80 && style <= 95) || zonefree(format) && ((style >= 0 && style <= 15) || (style >= 128 && style <= 143)))
+M:System.DateTime.TryParseExact(System.ReadOnlySpan{System.Char},System.String[],System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTime@)	partial,hidden(clock),hidden(timezone)	format(formats) && ((style >= 0 && style <= 95) || (style >= 128 && style <= 143))	pass valid styles such as AssumeUniversal plus AdjustToUniversal and formats that include the date	dated(formats) && ((style >= 80 && style <= 95) || zonefree(formats) && ((style >= 0 && style <= 15) || (style >= 128 && style <= 143)))
+M:System.DateTime.TryParseExact(System.String,System.String,System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTime@)	partial,hidden(clock),hidden(timezone)	format(format) && ((style >= 0 && style <= 95) || (style >= 128 && style <= 143))	pass a valid constant format that includes the date and valid styles such as AssumeUniversal plus AdjustToUniversal	dated(format) && ((style >= 80 && style <= 95) || zonefree(format) && ((style >= 0 && style <= 15) || (style >= 128 && style <= 143)))
+M:System.DateTime.TryParseExact(System.String,System.String[],System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTime@)	partial,hidden(clock),hidden(timezone)	format(formats) && ((style >= 0 && style <= 95) || (style >= 128 && style <= 143))	pass valid constant formats that include the date and valid styles such as AssumeUniversal plus AdjustToUniversal	dated(formats) && ((style >= 80 && style <= 95) || zonefree(formats) && ((style >= 0 && style <= 15) || (style >= 128 && style <= 143)))
 M:System.DateTime.op_Addition(System.DateTime,System.TimeSpan)	limit		
 M:System.DateTime.op_Subtraction(System.DateTime,System.TimeSpan)	limit		
 M:System.DateTimeOffset.#ctor(System.DateTime)	limit,hidden(timezone)		new DateTimeOffset(dateTime, offset) with the offset passed in
@@ -1277,14 +1277,14 @@ M:System.DateTimeOffset.ToOffset(System.TimeSpan)	partial		check the offset is w
 M:System.DateTimeOffset.ToString	partial,hidden(culture)		value.ToString("O", CultureInfo.InvariantCulture)
 M:System.DateTimeOffset.ToString(System.IFormatProvider)	partial		CultureInfo.InvariantCulture or another Gregorian-calendar culture, or check the provider calendar's supported range first
 M:System.DateTimeOffset.ToString(System.String)	partial,hidden(culture)		ToString(format, CultureInfo.InvariantCulture) with a valid format
-M:System.DateTimeOffset.ToString(System.String,System.IFormatProvider)	partial		a valid format other than U with CultureInfo.InvariantCulture
+M:System.DateTimeOffset.ToString(System.String,System.IFormatProvider)	partial	format(format) && invariant(formatProvider)	a valid format other than U with CultureInfo.InvariantCulture
 M:System.DateTimeOffset.TryParse(System.String,System.DateTimeOffset@)	hidden(clock),hidden(timezone),hidden(culture)		DateTimeOffset.TryParseExact(input, format, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var d)
 M:System.DateTimeOffset.TryParse(System.String,System.IFormatProvider,System.DateTimeOffset@)	hidden(clock),hidden(timezone)		DateTimeOffset.TryParseExact with a format that includes date and offset and DateTimeStyles.AssumeUniversal
 M:System.DateTimeOffset.TryParse(System.String,System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTimeOffset@)	partial,hidden(clock),hidden(timezone)		TryParseExact with DateTimeStyles.AssumeUniversal and a format that includes date and offset
-M:System.DateTimeOffset.TryParseExact(System.ReadOnlySpan{System.Char},System.ReadOnlySpan{System.Char},System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTimeOffset@)	partial,hidden(clock),hidden(timezone)		pass DateTimeStyles.AssumeUniversal and a format that includes date and offset
-M:System.DateTimeOffset.TryParseExact(System.ReadOnlySpan{System.Char},System.String[],System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTimeOffset@)	partial,hidden(clock),hidden(timezone)		pass DateTimeStyles.AssumeUniversal and formats that include date and offset
-M:System.DateTimeOffset.TryParseExact(System.String,System.String,System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTimeOffset@)	partial,hidden(clock),hidden(timezone)		pass a valid constant format that includes date and offset, and DateTimeStyles.AssumeUniversal
-M:System.DateTimeOffset.TryParseExact(System.String,System.String[],System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTimeOffset@)	partial,hidden(clock),hidden(timezone)		pass valid constant formats that include date and offset, and DateTimeStyles.AssumeUniversal
+M:System.DateTimeOffset.TryParseExact(System.ReadOnlySpan{System.Char},System.ReadOnlySpan{System.Char},System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTimeOffset@)	partial,hidden(clock),hidden(timezone)	format(format) && ((styles >= 0 && styles <= 7) || (styles >= 16 && styles <= 23) || (styles >= 32 && styles <= 39) || (styles >= 48 && styles <= 55) || (styles >= 64 && styles <= 71) || (styles >= 80 && styles <= 87) || (styles >= 128 && styles <= 135) || (styles >= 144 && styles <= 151) || (styles >= 160 && styles <= 167) || (styles >= 176 && styles <= 183) || (styles >= 192 && styles <= 199) || (styles >= 208 && styles <= 215))	pass DateTimeStyles.AssumeUniversal and a format that includes date and offset	dated(format) && (zoned(format) || (styles >= 64 && styles <= 95) || (styles >= 192 && styles <= 223))
+M:System.DateTimeOffset.TryParseExact(System.ReadOnlySpan{System.Char},System.String[],System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTimeOffset@)	partial,hidden(clock),hidden(timezone)	format(formats) && ((styles >= 0 && styles <= 7) || (styles >= 16 && styles <= 23) || (styles >= 32 && styles <= 39) || (styles >= 48 && styles <= 55) || (styles >= 64 && styles <= 71) || (styles >= 80 && styles <= 87) || (styles >= 128 && styles <= 135) || (styles >= 144 && styles <= 151) || (styles >= 160 && styles <= 167) || (styles >= 176 && styles <= 183) || (styles >= 192 && styles <= 199) || (styles >= 208 && styles <= 215))	pass DateTimeStyles.AssumeUniversal and formats that include date and offset	dated(formats) && (zoned(formats) || (styles >= 64 && styles <= 95) || (styles >= 192 && styles <= 223))
+M:System.DateTimeOffset.TryParseExact(System.String,System.String,System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTimeOffset@)	partial,hidden(clock),hidden(timezone)	format(format) && ((styles >= 0 && styles <= 7) || (styles >= 16 && styles <= 23) || (styles >= 32 && styles <= 39) || (styles >= 48 && styles <= 55) || (styles >= 64 && styles <= 71) || (styles >= 80 && styles <= 87) || (styles >= 128 && styles <= 135) || (styles >= 144 && styles <= 151) || (styles >= 160 && styles <= 167) || (styles >= 176 && styles <= 183) || (styles >= 192 && styles <= 199) || (styles >= 208 && styles <= 215))	pass a valid constant format that includes date and offset, and DateTimeStyles.AssumeUniversal	dated(format) && (zoned(format) || (styles >= 64 && styles <= 95) || (styles >= 192 && styles <= 223))
+M:System.DateTimeOffset.TryParseExact(System.String,System.String[],System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTimeOffset@)	partial,hidden(clock),hidden(timezone)	format(formats) && ((styles >= 0 && styles <= 7) || (styles >= 16 && styles <= 23) || (styles >= 32 && styles <= 39) || (styles >= 48 && styles <= 55) || (styles >= 64 && styles <= 71) || (styles >= 80 && styles <= 87) || (styles >= 128 && styles <= 135) || (styles >= 144 && styles <= 151) || (styles >= 160 && styles <= 167) || (styles >= 176 && styles <= 183) || (styles >= 192 && styles <= 199) || (styles >= 208 && styles <= 215))	pass valid constant formats that include date and offset, and DateTimeStyles.AssumeUniversal	dated(formats) && (zoned(formats) || (styles >= 64 && styles <= 95) || (styles >= 192 && styles <= 223))
 M:System.DateTimeOffset.op_Addition(System.DateTimeOffset,System.TimeSpan)	limit		
 M:System.DateTimeOffset.op_Implicit(System.DateTime)~System.DateTimeOffset	limit,hidden(timezone)		new DateTimeOffset(dateTime, offset) with the offset passed in
 M:System.DateTimeOffset.op_Subtraction(System.DateTimeOffset,System.TimeSpan)	limit		
@@ -1323,8 +1323,8 @@ M:System.Decimal.ToInt16(System.Decimal)	partial	value > -32769 && value < 32768
 M:System.Decimal.ToInt32(System.Decimal)	partial	d > -2147483649 && d < 2147483648	check the range first
 M:System.Decimal.ToInt64(System.Decimal)	partial	d > -9223372036854775809 && d < 9223372036854775808	check the range first
 M:System.Decimal.ToSByte(System.Decimal)	partial	value > -129 && value < 128	check value > -129 && value < 128 first
-M:System.Decimal.ToString(System.String)	partial,hidden(culture)		ToString(format, CultureInfo.InvariantCulture) with a valid format
-M:System.Decimal.ToString(System.String,System.IFormatProvider)	partial		use a valid standard or custom format
+M:System.Decimal.ToString(System.String)	partial,hidden(culture)	format(format)	ToString(format, CultureInfo.InvariantCulture) with a valid format
+M:System.Decimal.ToString(System.String,System.IFormatProvider)	partial	format(format)	use a valid standard or custom format
 M:System.Decimal.ToUInt16(System.Decimal)	partial	value > -1 && value < 65536	check the range first
 M:System.Decimal.ToUInt32(System.Decimal)	partial	d > -1 && d < 4294967296	check the range first
 M:System.Decimal.ToUInt64(System.Decimal)	partial	d > -1 && d < 18446744073709551616	check the range first
@@ -1389,7 +1389,7 @@ M:System.Double.Round(System.Double,System.Int32)	partial	digits >= 0	check digi
 M:System.Double.Round(System.Double,System.Int32,System.MidpointRounding)	partial	digits >= 0 && mode >= 0 && mode <= 4	check digits >= 0 first and pass a named MidpointRounding member
 M:System.Double.Round(System.Double,System.MidpointRounding)	partial	mode >= 0 && mode <= 4	pass a defined MidpointRounding
 M:System.Double.Sign(System.Double)	limit		
-M:System.Double.ToString(System.String)	partial,hidden(culture)		ToString(format, CultureInfo.InvariantCulture) with a valid format
+M:System.Double.ToString(System.String)	partial,hidden(culture)	format(format)	ToString(format, CultureInfo.InvariantCulture) with a valid format
 M:System.Double.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.Double@)	partial	style >= 0 && style <= 511	pass a NumberStyles without AllowHexSpecifier, AllowBinarySpecifier or undefined bits
 M:System.Enum.CompareTo(System.Object)	partial		compare the typed enum values
 M:System.Enum.Format(System.Type,System.Object,System.String)	partial		value.ToString(format) on a typed enum with G, D, X or F
@@ -1422,8 +1422,8 @@ M:System.Enum.ToObject(System.Type,System.SByte)	partial		cast (TEnum)value with
 M:System.Enum.ToObject(System.Type,System.UInt16)	partial		cast (TEnum)value with the enum type known statically
 M:System.Enum.ToObject(System.Type,System.UInt32)	partial		cast (TEnum)value with the enum type known statically
 M:System.Enum.ToObject(System.Type,System.UInt64)	partial		cast (TEnum)value with the enum type known statically
-M:System.Enum.ToString(System.String)	partial		ToString() or a format of G, D, X or F
-M:System.Enum.ToString(System.String,System.IFormatProvider)	partial		ToString() or a format of G, D, X or F
+M:System.Enum.ToString(System.String)	partial	format(format)	ToString() or a format of G, D, X or F
+M:System.Enum.ToString(System.String,System.IFormatProvider)	partial	format(format)	ToString() or a format of G, D, X or F
 M:System.Enum.TryFormat``1(``0,System.Span{System.Char},System.Int32@,System.ReadOnlySpan{System.Char})	partial,effect		value.ToString() or ToString with G, D, X or F
 M:System.Enum.TryParse(System.Type,System.ReadOnlySpan{System.Char},System.Boolean,System.Object@)	partial		Enum.TryParse<TEnum>(value, ignoreCase, out var result)
 M:System.Enum.TryParse(System.Type,System.ReadOnlySpan{System.Char},System.Object@)	partial		Enum.TryParse<TEnum>(value, out var result)
@@ -1854,8 +1854,8 @@ M:System.Guid.Parse(System.String)	partial		Guid.TryParse(input, out var guid)
 M:System.Guid.Parse(System.String,System.IFormatProvider)	partial		Guid.TryParse(s, provider, out var guid)
 M:System.Guid.ParseExact(System.ReadOnlySpan{System.Char},System.ReadOnlySpan{System.Char})	partial		Guid.TryParseExact(input, format, out var guid)
 M:System.Guid.ParseExact(System.String,System.String)	partial		Guid.TryParseExact(input, format, out var guid)
-M:System.Guid.ToString(System.String)	partial		ToString() or a format of N, D, B, P or X
-M:System.Guid.ToString(System.String,System.IFormatProvider)	partial		ToString() or a format of N, D, B, P or X
+M:System.Guid.ToString(System.String)	partial	format(format)	ToString() or a format of N, D, B, P or X
+M:System.Guid.ToString(System.String,System.IFormatProvider)	partial	format(format)	ToString() or a format of N, D, B, P or X
 M:System.Half.Abs(System.Half)	total		
 M:System.Half.Clamp(System.Half,System.Half,System.Half)	partial	!(min > max)	check min <= max first
 M:System.Half.CompareTo(System.Object)	partial		CompareTo(Half) with a typed argument
@@ -1946,8 +1946,8 @@ M:System.Int32.Parse(System.String,System.Globalization.NumberStyles)	partial,hi
 M:System.Int32.Parse(System.String,System.Globalization.NumberStyles,System.IFormatProvider)	partial		int.TryParse(s, style, provider, out var value)
 M:System.Int32.Parse(System.String,System.IFormatProvider)	partial		int.TryParse(s, provider, out var value)
 M:System.Int32.Sign(System.Int32)	total		
-M:System.Int32.ToString(System.String)	partial,hidden(culture)		value.ToString(format, CultureInfo.InvariantCulture) with a constant valid format
-M:System.Int32.ToString(System.String,System.IFormatProvider)	partial		pass a constant valid format such as "D"
+M:System.Int32.ToString(System.String)	partial,hidden(culture)	format(format)	value.ToString(format, CultureInfo.InvariantCulture) with a constant valid format
+M:System.Int32.ToString(System.String,System.IFormatProvider)	partial	format(format)	pass a constant valid format such as "D"
 M:System.Int32.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.Int32@)	partial	style >= 0 && style <= 1027 && !(style > 515 && style < 1024)	pass NumberStyles.Integer, HexNumber or BinaryNumber
 M:System.Int64.Abs(System.Int64)	limit		
 M:System.Int64.Clamp(System.Int64,System.Int64,System.Int64)	partial	min <= max	check min <= max first
@@ -1964,8 +1964,8 @@ M:System.Int64.Parse(System.String,System.Globalization.NumberStyles)	partial,hi
 M:System.Int64.Parse(System.String,System.Globalization.NumberStyles,System.IFormatProvider)	partial		long.TryParse(s, style, provider, out var value)
 M:System.Int64.Parse(System.String,System.IFormatProvider)	partial		long.TryParse(s, provider, out var value)
 M:System.Int64.Sign(System.Int64)	total		
-M:System.Int64.ToString(System.String)	partial,hidden(culture)		value.ToString(format, CultureInfo.InvariantCulture) with a constant valid format
-M:System.Int64.ToString(System.String,System.IFormatProvider)	partial		pass a constant valid format such as "D"
+M:System.Int64.ToString(System.String)	partial,hidden(culture)	format(format)	value.ToString(format, CultureInfo.InvariantCulture) with a constant valid format
+M:System.Int64.ToString(System.String,System.IFormatProvider)	partial	format(format)	pass a constant valid format such as "D"
 M:System.Int64.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.Int64@)	partial	style >= 0 && style <= 1027 && !(style > 515 && style < 1024)	pass NumberStyles.Integer, HexNumber or BinaryNumber
 M:System.IntPtr.#ctor(System.Int64)	partial,hidden(platform)	value >= -2147483648 && value <= 2147483647	keep the value as long, or check it fits in int before converting
 M:System.IntPtr.Abs(System.IntPtr)	limit		
@@ -2034,10 +2034,10 @@ M:System.Linq.Enumerable.Max(System.Collections.Generic.IEnumerable{System.Nulla
 M:System.Linq.Enumerable.Max(System.Collections.Generic.IEnumerable{System.Nullable{System.Int64}})	total		
 M:System.Linq.Enumerable.Max(System.Collections.Generic.IEnumerable{System.Nullable{System.Single}})	total		
 M:System.Linq.Enumerable.Max(System.Collections.Generic.IEnumerable{System.Single})	partial	n > 0	check n > 0 first, or Max over (float?)x which gives null when empty
-M:System.Linq.Enumerable.MaxBy``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1})	partial		check the source is non-empty first, or use a nullable element type
-M:System.Linq.Enumerable.MaxBy``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Collections.Generic.IComparer{``1})	partial		check the source is non-empty first, or use a nullable element type
-M:System.Linq.Enumerable.Max``1(System.Collections.Generic.IEnumerable{``0})	partial		check the source is non-empty first, or use a nullable element type
-M:System.Linq.Enumerable.Max``1(System.Collections.Generic.IEnumerable{``0},System.Collections.Generic.IComparer{``0})	partial		check the source is non-empty first, or use a nullable element type
+M:System.Linq.Enumerable.MaxBy``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1})	partial	comparable(TKey) && (nullable(TSource) || n > 0)	check the source is non-empty first, or use a nullable element type
+M:System.Linq.Enumerable.MaxBy``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Collections.Generic.IComparer{``1})	partial	(comparable(TKey) || comparer(comparer)) && (nullable(TSource) || n > 0)	check the source is non-empty first, or use a nullable element type
+M:System.Linq.Enumerable.Max``1(System.Collections.Generic.IEnumerable{``0})	partial	comparable(TSource) && (nullable(TSource) || n > 0)	check the source is non-empty first, or use a nullable element type
+M:System.Linq.Enumerable.Max``1(System.Collections.Generic.IEnumerable{``0},System.Collections.Generic.IComparer{``0})	partial	(comparable(TSource) || comparer(comparer)) && (nullable(TSource) || n > 0)	check the source is non-empty first, or use a nullable element type
 M:System.Linq.Enumerable.Max``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Decimal})	partial	n > 0	check n > 0 first, or a selector returning decimal? which gives null when empty
 M:System.Linq.Enumerable.Max``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Double})	partial	n > 0	check n > 0 first, or a selector returning double? which gives null when empty
 M:System.Linq.Enumerable.Max``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Int32})	partial	n > 0	check n > 0 first, or a selector returning int? which gives null when empty
@@ -2048,7 +2048,7 @@ M:System.Linq.Enumerable.Max``1(System.Collections.Generic.IEnumerable{``0},Syst
 M:System.Linq.Enumerable.Max``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Nullable{System.Int64}})	total		
 M:System.Linq.Enumerable.Max``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Nullable{System.Single}})	total		
 M:System.Linq.Enumerable.Max``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Single})	partial	n > 0	check n > 0 first, or a selector returning float? which gives null when empty
-M:System.Linq.Enumerable.Max``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1})	partial		check the source is non-empty first, or select a nullable result
+M:System.Linq.Enumerable.Max``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1})	partial	comparable(TResult) && (nullable(TResult) || n > 0)	check the source is non-empty first, or select a nullable result
 M:System.Linq.Enumerable.Min(System.Collections.Generic.IEnumerable{System.Decimal})	partial	n > 0	check source.Any() first, or source.DefaultIfEmpty(fallback).Min()
 M:System.Linq.Enumerable.Min(System.Collections.Generic.IEnumerable{System.Double})	partial	n > 0	check n > 0 first, or Min over (double?)x which gives null when empty
 M:System.Linq.Enumerable.Min(System.Collections.Generic.IEnumerable{System.Int32})	partial	n > 0	check n > 0 first, or Min over (int?)x which gives null when empty
@@ -2059,10 +2059,10 @@ M:System.Linq.Enumerable.Min(System.Collections.Generic.IEnumerable{System.Nulla
 M:System.Linq.Enumerable.Min(System.Collections.Generic.IEnumerable{System.Nullable{System.Int64}})	total		
 M:System.Linq.Enumerable.Min(System.Collections.Generic.IEnumerable{System.Nullable{System.Single}})	total		
 M:System.Linq.Enumerable.Min(System.Collections.Generic.IEnumerable{System.Single})	partial	n > 0	check n > 0 first, or Min over (float?)x which gives null when empty
-M:System.Linq.Enumerable.MinBy``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1})	partial		check the source is non-empty first, or use a nullable element type
-M:System.Linq.Enumerable.MinBy``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Collections.Generic.IComparer{``1})	partial		check the source is non-empty first, or use a nullable element type
-M:System.Linq.Enumerable.Min``1(System.Collections.Generic.IEnumerable{``0})	partial		check the source is non-empty first, or use a nullable element type
-M:System.Linq.Enumerable.Min``1(System.Collections.Generic.IEnumerable{``0},System.Collections.Generic.IComparer{``0})	partial		check the source is non-empty first, or use a nullable element type
+M:System.Linq.Enumerable.MinBy``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1})	partial	comparable(TKey) && (nullable(TSource) || n > 0)	check the source is non-empty first, or use a nullable element type
+M:System.Linq.Enumerable.MinBy``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Collections.Generic.IComparer{``1})	partial	(comparable(TKey) || comparer(comparer)) && (nullable(TSource) || n > 0)	check the source is non-empty first, or use a nullable element type
+M:System.Linq.Enumerable.Min``1(System.Collections.Generic.IEnumerable{``0})	partial	comparable(TSource) && (nullable(TSource) || n > 0)	check the source is non-empty first, or use a nullable element type
+M:System.Linq.Enumerable.Min``1(System.Collections.Generic.IEnumerable{``0},System.Collections.Generic.IComparer{``0})	partial	(comparable(TSource) || comparer(comparer)) && (nullable(TSource) || n > 0)	check the source is non-empty first, or use a nullable element type
 M:System.Linq.Enumerable.Min``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Decimal})	partial	n > 0	check n > 0 first, or a selector returning decimal? which gives null when empty
 M:System.Linq.Enumerable.Min``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Double})	partial	n > 0	check n > 0 first, or a selector returning double? which gives null when empty
 M:System.Linq.Enumerable.Min``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Int32})	partial	n > 0	check n > 0 first, or a selector returning int? which gives null when empty
@@ -2073,7 +2073,7 @@ M:System.Linq.Enumerable.Min``1(System.Collections.Generic.IEnumerable{``0},Syst
 M:System.Linq.Enumerable.Min``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Nullable{System.Int64}})	total		
 M:System.Linq.Enumerable.Min``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Nullable{System.Single}})	total		
 M:System.Linq.Enumerable.Min``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Single})	partial	n > 0	check n > 0 first, or a selector returning float? which gives null when empty
-M:System.Linq.Enumerable.Min``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1})	partial		check the source is non-empty first, or select a nullable result
+M:System.Linq.Enumerable.Min``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1})	partial	comparable(TResult) && (nullable(TResult) || n > 0)	check the source is non-empty first, or select a nullable result
 M:System.Linq.Enumerable.OrderByDescending``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1})	total		
 M:System.Linq.Enumerable.OrderByDescending``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Collections.Generic.IComparer{``1})	total		
 M:System.Linq.Enumerable.OrderBy``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1})	total		
@@ -2111,14 +2111,14 @@ M:System.Linq.Enumerable.ThenByDescending``2(System.Linq.IOrderedEnumerable{``0}
 M:System.Linq.Enumerable.ThenByDescending``2(System.Linq.IOrderedEnumerable{``0},System.Func{``0,``1},System.Collections.Generic.IComparer{``1})	total		
 M:System.Linq.Enumerable.ThenBy``2(System.Linq.IOrderedEnumerable{``0},System.Func{``0,``1})	total		
 M:System.Linq.Enumerable.ThenBy``2(System.Linq.IOrderedEnumerable{``0},System.Func{``0,``1},System.Collections.Generic.IComparer{``1})	total		
-M:System.Linq.Enumerable.ToDictionary``2(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}})	partial		GroupBy the key first to resolve duplicates, or ToLookup
-M:System.Linq.Enumerable.ToDictionary``2(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}},System.Collections.Generic.IEqualityComparer{``0})	partial		GroupBy the key first to resolve duplicates, or ToLookup
-M:System.Linq.Enumerable.ToDictionary``2(System.Collections.Generic.IEnumerable{System.ValueTuple{``0,``1}})	partial		GroupBy the key first to resolve duplicates, or ToLookup
-M:System.Linq.Enumerable.ToDictionary``2(System.Collections.Generic.IEnumerable{System.ValueTuple{``0,``1}},System.Collections.Generic.IEqualityComparer{``0})	partial		GroupBy the key first to resolve duplicates, or ToLookup
-M:System.Linq.Enumerable.ToDictionary``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1})	partial		GroupBy the key first to resolve duplicates, or ToLookup
-M:System.Linq.Enumerable.ToDictionary``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Collections.Generic.IEqualityComparer{``1})	partial		GroupBy the key first to resolve duplicates, or ToLookup
-M:System.Linq.Enumerable.ToDictionary``3(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Func{``0,``2})	partial		GroupBy the key first to resolve duplicates, or ToLookup
-M:System.Linq.Enumerable.ToDictionary``3(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Func{``0,``2},System.Collections.Generic.IEqualityComparer{``1})	partial		GroupBy the key first to resolve duplicates, or ToLookup
+M:System.Linq.Enumerable.ToDictionary``2(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}})	partial	distinct(source)	GroupBy the key first to resolve duplicates, or ToLookup
+M:System.Linq.Enumerable.ToDictionary``2(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}},System.Collections.Generic.IEqualityComparer{``0})	partial	distinct(source, comparer)	GroupBy the key first to resolve duplicates, or ToLookup
+M:System.Linq.Enumerable.ToDictionary``2(System.Collections.Generic.IEnumerable{System.ValueTuple{``0,``1}})	partial	distinct(source)	GroupBy the key first to resolve duplicates, or ToLookup
+M:System.Linq.Enumerable.ToDictionary``2(System.Collections.Generic.IEnumerable{System.ValueTuple{``0,``1}},System.Collections.Generic.IEqualityComparer{``0})	partial	distinct(source, comparer)	GroupBy the key first to resolve duplicates, or ToLookup
+M:System.Linq.Enumerable.ToDictionary``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1})	partial	distinct(source, keySelector)	GroupBy the key first to resolve duplicates, or ToLookup
+M:System.Linq.Enumerable.ToDictionary``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Collections.Generic.IEqualityComparer{``1})	partial	distinct(source, keySelector, comparer)	GroupBy the key first to resolve duplicates, or ToLookup
+M:System.Linq.Enumerable.ToDictionary``3(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Func{``0,``2})	partial	distinct(source, keySelector)	GroupBy the key first to resolve duplicates, or ToLookup
+M:System.Linq.Enumerable.ToDictionary``3(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Func{``0,``2},System.Collections.Generic.IEqualityComparer{``1})	partial	distinct(source, keySelector, comparer)	GroupBy the key first to resolve duplicates, or ToLookup
 M:System.Linq.ImmutableArrayExtensions.Aggregate``1(System.Collections.Immutable.ImmutableArray{``0},System.Func{``0,``0,``0})	total		
 M:System.Linq.ImmutableArrayExtensions.Aggregate``2(System.Collections.Immutable.ImmutableArray{``1},``0,System.Func{``0,``1,``0})	total		
 M:System.Linq.ImmutableArrayExtensions.Aggregate``3(System.Collections.Immutable.ImmutableArray{``2},``0,System.Func{``0,``2,``0},System.Func{``0,``1})	total		
@@ -2214,19 +2214,19 @@ M:System.MemoryExtensions.BinarySearch``2(System.Span{``0},``0,``1)	total
 M:System.MemoryExtensions.BinarySearch``2(System.Span{``0},``1)	total		
 M:System.MemoryExtensions.CopyTo``1(``0[],System.Memory{``0})	partial,effect		source.ToArray() or an immutable copy instead of writing into a destination
 M:System.MemoryExtensions.CopyTo``1(``0[],System.Span{``0})	partial,effect		source.ToArray() or an immutable copy instead of writing into a destination
-M:System.MemoryExtensions.Max``1(System.ReadOnlySpan{``0})	partial		check the span is not empty (list pattern) and fold with an explicit comparer
-M:System.MemoryExtensions.Max``1(System.ReadOnlySpan{``0},System.Collections.Generic.IComparer{``0})	partial		check the span is not empty (list pattern) and pass a non-null comparer
-M:System.MemoryExtensions.Min``1(System.ReadOnlySpan{``0})	partial		check the span is not empty (list pattern) and fold with an explicit comparer
-M:System.MemoryExtensions.Min``1(System.ReadOnlySpan{``0},System.Collections.Generic.IComparer{``0})	partial		check the span is not empty (list pattern) and pass a non-null comparer
+M:System.MemoryExtensions.Max``1(System.ReadOnlySpan{``0})	partial	comparable(T) && (nullable(T) || n > 0)	check the span is not empty (list pattern) and fold with an explicit comparer
+M:System.MemoryExtensions.Max``1(System.ReadOnlySpan{``0},System.Collections.Generic.IComparer{``0})	partial	(comparable(T) || comparer(comparer)) && (nullable(T) || n > 0)	check the span is not empty (list pattern) and pass a non-null comparer
+M:System.MemoryExtensions.Min``1(System.ReadOnlySpan{``0})	partial	comparable(T) && (nullable(T) || n > 0)	check the span is not empty (list pattern) and fold with an explicit comparer
+M:System.MemoryExtensions.Min``1(System.ReadOnlySpan{``0},System.Collections.Generic.IComparer{``0})	partial	(comparable(T) || comparer(comparer)) && (nullable(T) || n > 0)	check the span is not empty (list pattern) and pass a non-null comparer
 M:System.MemoryExtensions.ReplaceAnyExcept``1(System.ReadOnlySpan{``0},System.Span{``0},System.Buffers.SearchValues{``0},``0)	partial,effect		build a new array with the replacements instead of writing into destination
 M:System.MemoryExtensions.ReplaceAny``1(System.ReadOnlySpan{``0},System.Span{``0},System.Buffers.SearchValues{``0},``0)	partial,effect		build a new array with the replacements instead of writing into destination
 M:System.MemoryExtensions.Replace``1(System.ReadOnlySpan{``0},System.Span{``0},``0,``0)	partial,effect		build a new array with the replacements, or string.Replace for text
 M:System.MemoryExtensions.Replace``1(System.ReadOnlySpan{``0},System.Span{``0},``0,``0,System.Collections.Generic.IEqualityComparer{``0})	partial,effect		build a new array with the replacements instead of writing into destination
-M:System.MemoryExtensions.Sort``1(System.Span{``0})	partial,effect		sort a copy with an explicit comparer (ImmutableArray.Sort(comparer) or Order(comparer))
+M:System.MemoryExtensions.Sort``1(System.Span{``0})	partial,effect	comparable(T)	sort a copy with an explicit comparer (ImmutableArray.Sort(comparer) or Order(comparer))
 M:System.MemoryExtensions.Sort``1(System.Span{``0},System.Comparison{``0})	effect		sort a copy with OrderBy or ImmutableArray.Sort(comparison)
 M:System.MemoryExtensions.Sort``2(System.Span{``0},System.Span{``1})	partial,effect		check keys.Length == items.Length and sort copies (zip, then OrderBy with a comparer)
 M:System.MemoryExtensions.Sort``2(System.Span{``0},System.Span{``1},System.Comparison{``0})	partial,effect		sort pairs into a new sequence with OrderBy on the key
-M:System.MemoryExtensions.Sort``2(System.Span{``0},``1)	partial,effect		pass a non-null comparer and sort a copy (ImmutableArray.Sort(comparer))
+M:System.MemoryExtensions.Sort``2(System.Span{``0},``1)	partial,effect	comparable(T) || comparer(comparer)	pass a non-null comparer and sort a copy (ImmutableArray.Sort(comparer))
 M:System.MemoryExtensions.Sort``3(System.Span{``0},System.Span{``1},``2)	partial,effect		sort pairs into a new sequence with OrderBy on the key and the comparer
 M:System.MemoryExtensions.ToLower(System.ReadOnlySpan{System.Char},System.Span{System.Char},System.Globalization.CultureInfo)	partial,effect		build a new string with text.ToLower(culture) or ToLowerInvariant(), or write into a separate buffer
 M:System.MemoryExtensions.ToLowerInvariant(System.ReadOnlySpan{System.Char},System.Span{System.Char})	partial,effect		text.ToLowerInvariant() for a new string
@@ -2318,8 +2318,8 @@ M:System.Numerics.BigInteger.Parse(System.String,System.IFormatProvider)	partial
 M:System.Numerics.BigInteger.Pow(System.Numerics.BigInteger,System.Int32)	partial	exponent >= 0	check exponent >= 0 first
 M:System.Numerics.BigInteger.Remainder(System.Numerics.BigInteger,System.Numerics.BigInteger)	partial	divisor != 0	check divisor != 0 first
 M:System.Numerics.BigInteger.ToByteArray(System.Boolean,System.Boolean)	partial		check Sign >= 0 before isUnsigned: true, or pass isUnsigned: false
-M:System.Numerics.BigInteger.ToString(System.String)	partial,hidden(culture)		ToString(format, CultureInfo.InvariantCulture) with a valid format
-M:System.Numerics.BigInteger.ToString(System.String,System.IFormatProvider)	partial		a valid constant format such as "D" or "X"
+M:System.Numerics.BigInteger.ToString(System.String)	partial,hidden(culture)	format(format)	ToString(format, CultureInfo.InvariantCulture) with a valid format
+M:System.Numerics.BigInteger.ToString(System.String,System.IFormatProvider)	partial	format(format)	a valid constant format such as "D" or "X"
 M:System.Numerics.BigInteger.TryParse(System.ReadOnlySpan{System.Byte},System.Globalization.NumberStyles,System.IFormatProvider,System.Numerics.BigInteger@)	partial	(style >= 0 && style <= 515) || (style >= 1024 && style <= 1027)	pass NumberStyles.Integer, HexNumber or BinaryNumber with an explicit provider
 M:System.Numerics.BigInteger.TryParse(System.ReadOnlySpan{System.Byte},System.IFormatProvider,System.Numerics.BigInteger@)	total		
 M:System.Numerics.BigInteger.TryParse(System.ReadOnlySpan{System.Byte},System.Numerics.BigInteger@)	hidden(culture)		BigInteger.TryParse(utf8Text, CultureInfo.InvariantCulture, out var value)
@@ -2353,8 +2353,8 @@ M:System.Numerics.Complex.Parse(System.ReadOnlySpan{System.Char},System.Globaliz
 M:System.Numerics.Complex.Parse(System.ReadOnlySpan{System.Char},System.IFormatProvider)	partial		Complex.TryParse(s, provider, out var value)
 M:System.Numerics.Complex.Parse(System.String,System.Globalization.NumberStyles,System.IFormatProvider)	partial		Complex.TryParse(s, style, provider, out var value)
 M:System.Numerics.Complex.Parse(System.String,System.IFormatProvider)	partial		Complex.TryParse(s, provider, out var value)
-M:System.Numerics.Complex.ToString(System.String)	partial,hidden(culture)		ToString(format, CultureInfo.InvariantCulture) with a valid format
-M:System.Numerics.Complex.ToString(System.String,System.IFormatProvider)	partial		a valid constant format such as "G" or "R"
+M:System.Numerics.Complex.ToString(System.String)	partial,hidden(culture)	format(format)	ToString(format, CultureInfo.InvariantCulture) with a valid format
+M:System.Numerics.Complex.ToString(System.String,System.IFormatProvider)	partial	format(format)	a valid constant format such as "G" or "R"
 M:System.Numerics.Complex.op_Division(System.Double,System.Numerics.Complex)	total		
 M:System.Numerics.Complex.op_Division(System.Numerics.Complex,System.Double)	total		
 M:System.Numerics.Complex.op_Division(System.Numerics.Complex,System.Numerics.Complex)	total		
@@ -2858,8 +2858,8 @@ M:System.SByte.Parse(System.String,System.Globalization.NumberStyles)	partial,hi
 M:System.SByte.Parse(System.String,System.Globalization.NumberStyles,System.IFormatProvider)	partial		sbyte.TryParse(s, style, provider, out var value)
 M:System.SByte.Parse(System.String,System.IFormatProvider)	partial		sbyte.TryParse(s, provider, out var value)
 M:System.SByte.Sign(System.SByte)	total		
-M:System.SByte.ToString(System.String)	partial,hidden(culture)		value.ToString(format, CultureInfo.InvariantCulture) with a constant valid format
-M:System.SByte.ToString(System.String,System.IFormatProvider)	partial		pass a constant valid format such as "D"
+M:System.SByte.ToString(System.String)	partial,hidden(culture)	format(format)	value.ToString(format, CultureInfo.InvariantCulture) with a constant valid format
+M:System.SByte.ToString(System.String,System.IFormatProvider)	partial	format(format)	pass a constant valid format such as "D"
 M:System.SByte.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.SByte@)	partial	style >= 0 && style <= 1027 && !(style > 515 && style < 1024)	pass NumberStyles.Integer, HexNumber or BinaryNumber
 M:System.SequencePosition.GetHashCode	hidden(hash)		compare positions with Equals instead of hashing
 M:System.Single.Abs(System.Single)	total		
@@ -2880,7 +2880,7 @@ M:System.Single.Round(System.Single,System.Int32)	partial	digits >= 0	check digi
 M:System.Single.Round(System.Single,System.Int32,System.MidpointRounding)	partial	digits >= 0 && mode >= 0 && mode <= 4	check digits >= 0 first and pass a named MidpointRounding member
 M:System.Single.Round(System.Single,System.MidpointRounding)	partial	mode >= 0 && mode <= 4	pass a named MidpointRounding member
 M:System.Single.Sign(System.Single)	limit		
-M:System.Single.ToString(System.String)	partial,hidden(culture)		value.ToString(format, CultureInfo.InvariantCulture) with a constant format valid for float (not D or B)
+M:System.Single.ToString(System.String)	partial,hidden(culture)	format(format)	value.ToString(format, CultureInfo.InvariantCulture) with a constant format valid for float (not D or B)
 M:System.Single.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.Single@)	partial	(style >= 0 && style <= 511) || (style >= 640 && style <= 647) || (style >= 672 && style <= 679)	pass NumberStyles.Float or NumberStyles.HexFloat
 M:System.Span`1.#ctor(System.Void*,System.Int32)	partial	length >= 0	check length >= 0 first, or take a span over managed memory
 M:System.Span`1.#ctor(`0[])	partial		use an array whose runtime type is exactly T[], or ReadOnlySpan<T>
@@ -2920,16 +2920,16 @@ M:System.String.EndsWith(System.Text.Rune)	total
 M:System.String.EndsWith(System.Text.Rune,System.StringComparison)	partial	comparisonType >= 0 && comparisonType <= 5	use a defined StringComparison such as StringComparison.Ordinal
 M:System.String.Equals(System.String,System.String,System.StringComparison)	partial	comparisonType >= 0 && comparisonType <= 5	pass a named StringComparison such as StringComparison.Ordinal
 M:System.String.Equals(System.String,System.StringComparison)	partial	comparisonType >= 0 && comparisonType <= 5	pass a named StringComparison such as StringComparison.Ordinal
-M:System.String.Format(System.IFormatProvider,System.String,System.Object)	partial		string.Create(provider, $"...") with an interpolated string
-M:System.String.Format(System.IFormatProvider,System.String,System.Object,System.Object)	partial		string.Create(provider, $"...") with an interpolated string
-M:System.String.Format(System.IFormatProvider,System.String,System.Object,System.Object,System.Object)	partial		string.Create(provider, $"...") with an interpolated string
-M:System.String.Format(System.IFormatProvider,System.String,System.Object[])	partial		string.Create(provider, $"...") with an interpolated string
+M:System.String.Format(System.IFormatProvider,System.String,System.Object)	partial	composite(format)	string.Create(provider, $"...") with an interpolated string
+M:System.String.Format(System.IFormatProvider,System.String,System.Object,System.Object)	partial	composite(format)	string.Create(provider, $"...") with an interpolated string
+M:System.String.Format(System.IFormatProvider,System.String,System.Object,System.Object,System.Object)	partial	composite(format)	string.Create(provider, $"...") with an interpolated string
+M:System.String.Format(System.IFormatProvider,System.String,System.Object[])	partial	composite(format)	string.Create(provider, $"...") with an interpolated string
 M:System.String.Format(System.IFormatProvider,System.Text.CompositeFormat,System.Object[])	partial		check args.Length >= format.MinimumArgumentCount first and use specifiers valid for the argument types
 M:System.String.Format(System.IFormatProvider,System.Text.CompositeFormat,System.ReadOnlySpan{System.Object})	partial		string.Create(provider, $"...") with an interpolated string
-M:System.String.Format(System.String,System.Object)	partial,hidden(culture)		string.Create(CultureInfo.InvariantCulture, $"...")
-M:System.String.Format(System.String,System.Object,System.Object)	partial,hidden(culture)		string.Create(CultureInfo.InvariantCulture, $"...")
-M:System.String.Format(System.String,System.Object,System.Object,System.Object)	partial,hidden(culture)		string.Create(CultureInfo.InvariantCulture, $"...")
-M:System.String.Format(System.String,System.Object[])	partial,hidden(culture)		string.Create(CultureInfo.InvariantCulture, $"...")
+M:System.String.Format(System.String,System.Object)	partial,hidden(culture)	composite(format)	string.Create(CultureInfo.InvariantCulture, $"...")
+M:System.String.Format(System.String,System.Object,System.Object)	partial,hidden(culture)	composite(format)	string.Create(CultureInfo.InvariantCulture, $"...")
+M:System.String.Format(System.String,System.Object,System.Object,System.Object)	partial,hidden(culture)	composite(format)	string.Create(CultureInfo.InvariantCulture, $"...")
+M:System.String.Format(System.String,System.Object[])	partial,hidden(culture)	composite(format)	string.Create(CultureInfo.InvariantCulture, $"...")
 M:System.String.Format``1(System.IFormatProvider,System.Text.CompositeFormat,``0)	partial		string.Create(provider, $"...") with an interpolated string
 M:System.String.Format``2(System.IFormatProvider,System.Text.CompositeFormat,``0,``1)	partial		use a CompositeFormat with MinimumArgumentCount <= 2 and specifiers valid for T0 and T1
 M:System.String.Format``3(System.IFormatProvider,System.Text.CompositeFormat,``0,``1,``2)	partial		string.Create(provider, $"...") with an interpolated string
@@ -2998,9 +2998,9 @@ M:System.String.PadRight(System.Int32)	partial	totalWidth >= 0	check totalWidth 
 M:System.String.PadRight(System.Int32,System.Char)	partial	totalWidth >= 0	check totalWidth >= 0 first
 M:System.String.Remove(System.Int32)	partial	startIndex >= 0 && startIndex <= n	check 0 <= startIndex <= Length first
 M:System.String.Remove(System.Int32,System.Int32)	partial	startIndex >= 0 && count >= 0 && startIndex + count <= n	check startIndex >= 0, count >= 0 and startIndex <= s.Length - count first
-M:System.String.Replace(System.String,System.String)	partial		check oldValue.Length > 0 first
-M:System.String.Replace(System.String,System.String,System.Boolean,System.Globalization.CultureInfo)	partial		check oldValue.Length > 0 first
-M:System.String.Replace(System.String,System.String,System.StringComparison)	partial		check oldValue.Length > 0 first and pass a named StringComparison
+M:System.String.Replace(System.String,System.String)	partial	nonempty(oldValue)	check oldValue.Length > 0 first
+M:System.String.Replace(System.String,System.String,System.Boolean,System.Globalization.CultureInfo)	partial	nonempty(oldValue)	check oldValue.Length > 0 first
+M:System.String.Replace(System.String,System.String,System.StringComparison)	partial	nonempty(oldValue) && comparisonType >= 0 && comparisonType <= 5	check oldValue.Length > 0 first and pass a named StringComparison
 M:System.String.Replace(System.Text.Rune,System.Text.Rune)	limit		
 M:System.String.Split(System.Char,System.Int32,System.StringSplitOptions)	partial	count >= 0 && options >= 0 && options <= 3	check count >= 0 first and pass named StringSplitOptions flags
 M:System.String.Split(System.Char[],System.Int32)	partial	count >= 0	check count >= 0 first
@@ -3178,18 +3178,18 @@ M:System.Text.StringBuilder.Append(System.Text.StringBuilder.AppendInterpolatedS
 M:System.Text.StringBuilder.Append(System.UInt16)	limit,effect		build the text immutably with string.Concat or an interpolated string
 M:System.Text.StringBuilder.Append(System.UInt32)	limit,effect		build the text immutably with string.Concat or an interpolated string
 M:System.Text.StringBuilder.Append(System.UInt64)	limit,effect		build the text immutably with string.Concat or an interpolated string
-M:System.Text.StringBuilder.AppendFormat(System.IFormatProvider,System.String,System.Object)	partial,effect		an interpolated string with string.Create(provider, ...), which the compiler checks
-M:System.Text.StringBuilder.AppendFormat(System.IFormatProvider,System.String,System.Object,System.Object)	partial,effect		an interpolated string with string.Create(provider, ...), which the compiler checks
-M:System.Text.StringBuilder.AppendFormat(System.IFormatProvider,System.String,System.Object,System.Object,System.Object)	partial,effect		an interpolated string with string.Create(provider, ...), which the compiler checks
-M:System.Text.StringBuilder.AppendFormat(System.IFormatProvider,System.String,System.Object[])	partial,effect		an interpolated string with string.Create(provider, ...), which the compiler checks
-M:System.Text.StringBuilder.AppendFormat(System.IFormatProvider,System.String,System.ReadOnlySpan{System.Object})	partial,effect		an interpolated string with string.Create(provider, ...), which the compiler checks
+M:System.Text.StringBuilder.AppendFormat(System.IFormatProvider,System.String,System.Object)	partial,effect	composite(format)	an interpolated string with string.Create(provider, ...), which the compiler checks
+M:System.Text.StringBuilder.AppendFormat(System.IFormatProvider,System.String,System.Object,System.Object)	partial,effect	composite(format)	an interpolated string with string.Create(provider, ...), which the compiler checks
+M:System.Text.StringBuilder.AppendFormat(System.IFormatProvider,System.String,System.Object,System.Object,System.Object)	partial,effect	composite(format)	an interpolated string with string.Create(provider, ...), which the compiler checks
+M:System.Text.StringBuilder.AppendFormat(System.IFormatProvider,System.String,System.Object[])	partial,effect	composite(format)	an interpolated string with string.Create(provider, ...), which the compiler checks
+M:System.Text.StringBuilder.AppendFormat(System.IFormatProvider,System.String,System.ReadOnlySpan{System.Object})	partial,effect	composite(format)	an interpolated string with string.Create(provider, ...), which the compiler checks
 M:System.Text.StringBuilder.AppendFormat(System.IFormatProvider,System.Text.CompositeFormat,System.Object[])	partial,effect		an interpolated string with string.Create(provider, ...), or check format.MinimumArgumentCount against args.Length first
 M:System.Text.StringBuilder.AppendFormat(System.IFormatProvider,System.Text.CompositeFormat,System.ReadOnlySpan{System.Object})	partial,effect		an interpolated string with string.Create(provider, ...), or check format.MinimumArgumentCount against args.Length first
-M:System.Text.StringBuilder.AppendFormat(System.String,System.Object)	partial,hidden(culture),effect		an interpolated string with string.Create(CultureInfo.InvariantCulture, ...), which the compiler checks
-M:System.Text.StringBuilder.AppendFormat(System.String,System.Object,System.Object)	partial,hidden(culture),effect		an interpolated string with string.Create(CultureInfo.InvariantCulture, ...), which the compiler checks
-M:System.Text.StringBuilder.AppendFormat(System.String,System.Object,System.Object,System.Object)	partial,hidden(culture),effect		an interpolated string with string.Create(CultureInfo.InvariantCulture, ...), which the compiler checks
-M:System.Text.StringBuilder.AppendFormat(System.String,System.Object[])	partial,hidden(culture),effect		an interpolated string with string.Create(CultureInfo.InvariantCulture, ...), which the compiler checks
-M:System.Text.StringBuilder.AppendFormat(System.String,System.ReadOnlySpan{System.Object})	partial,hidden(culture),effect		an interpolated string with string.Create(CultureInfo.InvariantCulture, ...), which the compiler checks
+M:System.Text.StringBuilder.AppendFormat(System.String,System.Object)	partial,hidden(culture),effect	composite(format)	an interpolated string with string.Create(CultureInfo.InvariantCulture, ...), which the compiler checks
+M:System.Text.StringBuilder.AppendFormat(System.String,System.Object,System.Object)	partial,hidden(culture),effect	composite(format)	an interpolated string with string.Create(CultureInfo.InvariantCulture, ...), which the compiler checks
+M:System.Text.StringBuilder.AppendFormat(System.String,System.Object,System.Object,System.Object)	partial,hidden(culture),effect	composite(format)	an interpolated string with string.Create(CultureInfo.InvariantCulture, ...), which the compiler checks
+M:System.Text.StringBuilder.AppendFormat(System.String,System.Object[])	partial,hidden(culture),effect	composite(format)	an interpolated string with string.Create(CultureInfo.InvariantCulture, ...), which the compiler checks
+M:System.Text.StringBuilder.AppendFormat(System.String,System.ReadOnlySpan{System.Object})	partial,hidden(culture),effect	composite(format)	an interpolated string with string.Create(CultureInfo.InvariantCulture, ...), which the compiler checks
 M:System.Text.StringBuilder.AppendFormat``1(System.IFormatProvider,System.Text.CompositeFormat,``0)	partial,effect		string.Format(provider, format, arg0) into a new string
 M:System.Text.StringBuilder.AppendFormat``2(System.IFormatProvider,System.Text.CompositeFormat,``0,``1)	partial,effect		an interpolated string with string.Create(provider, ...), or check format.MinimumArgumentCount <= 2 first
 M:System.Text.StringBuilder.AppendFormat``3(System.IFormatProvider,System.Text.CompositeFormat,``0,``1,``2)	partial,effect		an interpolated string with string.Create(provider, ...), or check format.MinimumArgumentCount <= 3 first
@@ -3243,9 +3243,9 @@ M:System.Text.StringBuilder.Insert(System.Int32,System.UInt32)	partial,effect	in
 M:System.Text.StringBuilder.Insert(System.Int32,System.UInt64)	partial,effect	index >= 0 && index <= n	check 0 <= index <= Length first; build a new string with string.Concat of slices
 M:System.Text.StringBuilder.Remove(System.Int32,System.Int32)	partial,effect		check startIndex >= 0, length >= 0 and startIndex <= Length - length first; build a new string with string.Concat of the kept slices
 M:System.Text.StringBuilder.Replace(System.Char,System.Char,System.Int32,System.Int32)	partial,effect		check startIndex >= 0, count >= 0 and startIndex <= Length - count first; use string.Replace on an immutable string
-M:System.Text.StringBuilder.Replace(System.ReadOnlySpan{System.Char},System.ReadOnlySpan{System.Char})	partial,effect		check a non-empty oldValue first; or use string.Replace on a string
+M:System.Text.StringBuilder.Replace(System.ReadOnlySpan{System.Char},System.ReadOnlySpan{System.Char})	partial,effect	nonempty(oldValue)	check a non-empty oldValue first; or use string.Replace on a string
 M:System.Text.StringBuilder.Replace(System.ReadOnlySpan{System.Char},System.ReadOnlySpan{System.Char},System.Int32,System.Int32)	partial,effect		check a non-empty oldValue and startIndex, count against sb.Length first; or use string.Replace on a string
-M:System.Text.StringBuilder.Replace(System.String,System.String)	partial,effect		check oldValue.Length > 0 first; use string.Replace(oldValue, newValue, StringComparison.Ordinal) on an immutable string
+M:System.Text.StringBuilder.Replace(System.String,System.String)	partial,effect	nonempty(oldValue)	check oldValue.Length > 0 first; use string.Replace(oldValue, newValue, StringComparison.Ordinal) on an immutable string
 M:System.Text.StringBuilder.Replace(System.String,System.String,System.Int32,System.Int32)	partial,effect		check oldValue.Length > 0 and the range first; use string.Replace on an immutable string
 M:System.Text.StringBuilder.Replace(System.Text.Rune,System.Text.Rune)	limit,effect		string.Replace(oldRune.ToString(), newRune.ToString(), StringComparison.Ordinal) on a string
 M:System.Text.StringBuilder.Replace(System.Text.Rune,System.Text.Rune,System.Int32,System.Int32)	partial,effect		replace on a new string after checking startIndex >= 0, count >= 0 and startIndex + count <= sb.Length
@@ -3370,8 +3370,8 @@ M:System.TimeSpan.ParseExact(System.String,System.String,System.IFormatProvider,
 M:System.TimeSpan.ParseExact(System.String,System.String[],System.IFormatProvider)	partial		TimeSpan.TryParseExact(input, formats, formatProvider, out var value)
 M:System.TimeSpan.ParseExact(System.String,System.String[],System.IFormatProvider,System.Globalization.TimeSpanStyles)	partial		TimeSpan.TryParseExact(input, formats, formatProvider, styles, out var value)
 M:System.TimeSpan.Subtract(System.TimeSpan)	limit		
-M:System.TimeSpan.ToString(System.String)	partial,hidden(culture)		ToString("c"), or ToString(format, CultureInfo.InvariantCulture) with a valid format
-M:System.TimeSpan.ToString(System.String,System.IFormatProvider)	partial		use a fixed valid format such as "c"
+M:System.TimeSpan.ToString(System.String)	partial,hidden(culture)	format(format)	ToString("c"), or ToString(format, CultureInfo.InvariantCulture) with a valid format
+M:System.TimeSpan.ToString(System.String,System.IFormatProvider)	partial	format(format)	use a fixed valid format such as "c"
 M:System.TimeSpan.op_Addition(System.TimeSpan,System.TimeSpan)	limit		
 M:System.TimeSpan.op_Division(System.TimeSpan,System.Double)	partial	divisor != 0	check divisor != 0 first
 M:System.TimeSpan.op_Division(System.TimeSpan,System.TimeSpan)	total		
@@ -3525,8 +3525,8 @@ M:System.UInt16.Parse(System.String,System.Globalization.NumberStyles)	partial,h
 M:System.UInt16.Parse(System.String,System.Globalization.NumberStyles,System.IFormatProvider)	partial		ushort.TryParse(s, style, provider, out var value)
 M:System.UInt16.Parse(System.String,System.IFormatProvider)	partial		ushort.TryParse(s, provider, out var value)
 M:System.UInt16.Sign(System.UInt16)	total		
-M:System.UInt16.ToString(System.String)	partial,hidden(culture)		ToString(format, CultureInfo.InvariantCulture) with a constant valid format
-M:System.UInt16.ToString(System.String,System.IFormatProvider)	partial		pass a constant valid format string
+M:System.UInt16.ToString(System.String)	partial,hidden(culture)	format(format)	ToString(format, CultureInfo.InvariantCulture) with a constant valid format
+M:System.UInt16.ToString(System.String,System.IFormatProvider)	partial	format(format)	pass a constant valid format string
 M:System.UInt16.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.UInt16@)	partial	style >= 0 && style <= 1027 && !(style > 515 && style < 1024)	pass a constant defined style (NumberStyles.Integer, HexNumber or BinaryNumber) or check the style range first
 M:System.UInt32.Clamp(System.UInt32,System.UInt32,System.UInt32)	partial	min <= max	check min <= max first
 M:System.UInt32.CompareTo(System.Object)	partial		CompareTo(uint) with a typed value
@@ -3542,8 +3542,8 @@ M:System.UInt32.Parse(System.String,System.Globalization.NumberStyles)	partial,h
 M:System.UInt32.Parse(System.String,System.Globalization.NumberStyles,System.IFormatProvider)	partial		uint.TryParse(s, style, provider, out var value)
 M:System.UInt32.Parse(System.String,System.IFormatProvider)	partial		uint.TryParse(s, provider, out var value)
 M:System.UInt32.Sign(System.UInt32)	total		
-M:System.UInt32.ToString(System.String)	partial,hidden(culture)		ToString(format, CultureInfo.InvariantCulture) with a constant valid format
-M:System.UInt32.ToString(System.String,System.IFormatProvider)	partial		pass a constant valid format string
+M:System.UInt32.ToString(System.String)	partial,hidden(culture)	format(format)	ToString(format, CultureInfo.InvariantCulture) with a constant valid format
+M:System.UInt32.ToString(System.String,System.IFormatProvider)	partial	format(format)	pass a constant valid format string
 M:System.UInt32.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.UInt32@)	partial	style >= 0 && style <= 1027 && !(style > 515 && style < 1024)	pass a constant defined style (NumberStyles.Integer, HexNumber or BinaryNumber) or check the style range first
 M:System.UInt64.Clamp(System.UInt64,System.UInt64,System.UInt64)	partial	min <= max	check min <= max first
 M:System.UInt64.CompareTo(System.Object)	partial		CompareTo(ulong) with a typed value
@@ -3559,8 +3559,8 @@ M:System.UInt64.Parse(System.String,System.Globalization.NumberStyles)	partial,h
 M:System.UInt64.Parse(System.String,System.Globalization.NumberStyles,System.IFormatProvider)	partial		ulong.TryParse(s, style, provider, out var value)
 M:System.UInt64.Parse(System.String,System.IFormatProvider)	partial		ulong.TryParse(s, provider, out var value)
 M:System.UInt64.Sign(System.UInt64)	total		
-M:System.UInt64.ToString(System.String)	partial,hidden(culture)		ToString(format, CultureInfo.InvariantCulture) with a constant valid format
-M:System.UInt64.ToString(System.String,System.IFormatProvider)	partial		pass a constant valid format string
+M:System.UInt64.ToString(System.String)	partial,hidden(culture)	format(format)	ToString(format, CultureInfo.InvariantCulture) with a constant valid format
+M:System.UInt64.ToString(System.String,System.IFormatProvider)	partial	format(format)	pass a constant valid format string
 M:System.UInt64.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.UInt64@)	partial	style >= 0 && style <= 1027 && !(style > 515 && style < 1024)	pass a constant defined style (NumberStyles.Integer, HexNumber or BinaryNumber) or check the style range first
 M:System.UIntPtr.#ctor(System.UInt64)	partial,hidden(platform)	value <= 4294967295	check value <= uint.MaxValue before converting, or keep the value as ulong
 M:System.UIntPtr.Clamp(System.UIntPtr,System.UIntPtr,System.UIntPtr)	partial	min <= max	check min <= max first

@@ -4922,7 +4922,7 @@ public sealed class Fp0302Tests(TestContext testContext)
 
                                public static Func<string, IFormatProvider, int> Group() => int.{|FP0302:Parse|};
 
-                               public static int Literal() => new Dictionary<string, int> { {|FP0302:{ "a", 1 }|} }.Count;
+                               public static int Keyed(string key) => new Dictionary<string, int> { {|FP0302:{ key, 1 }|} }.Count;
                            }
                            """);
     }
@@ -5023,9 +5023,9 @@ public sealed class Fp0302Tests(TestContext testContext)
     [TestMethod]
     public Task FP0302_PartialRowsThatLookTotal_Reports()
     {
-        // Measured for the member table: a bad format or style combination throws in TryParseExact, two matches
-        // throw in SingleOrDefault, keys without IComparable throw in Min and MinBy, and the range arguments of
-        // ToBase64CharArray can lie outside the arrays. The rows have no precondition the fragment can write.
+        // Measured for the member table: an invalid style combination or a single-character format that is no standard
+        // format throws in TryParseExact, two matches throw in SingleOrDefault, values without IComparable throw in Min
+        // and MinBy, and the range arguments of ToBase64CharArray can lie outside the arrays.
         return VerifyAsync("""
                            using System;
                            using System.Collections.Generic;
@@ -5037,7 +5037,8 @@ public sealed class Fp0302Tests(TestContext testContext)
                            public static class LookTotal
                            {
                                public static DateTime? When(string text)
-                                   => DateTime.{|FP0302:TryParseExact|}(text, "yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var value)
+                                   => DateTime.{|FP0302:TryParseExact|}(text, "yyyy", CultureInfo.InvariantCulture,
+                                       DateTimeStyles.AssumeLocal | DateTimeStyles.AssumeUniversal, out var value)
                                        ? value
                                        : null;
 
@@ -5045,9 +5046,9 @@ public sealed class Fp0302Tests(TestContext testContext)
 
                                public static int OnlyOne(ImmutableArray<int> xs) => xs.{|FP0302:SingleOrDefault|}();
 
-                               public static string? Minimum(IEnumerable<string> names) => names.{|FP0302:Min|}(StringComparer.Ordinal);
+                               public static object? Minimum(IEnumerable<object> items) => items.{|FP0302:Min|}();
 
-                               public static string? Shortest(IEnumerable<string> names) => names.{|FP0302:MinBy|}(name => name.Length);
+                               public static string? Shortest(IEnumerable<string> names) => names.{|FP0302:MinBy|}(name => (object)name.Length);
 
                                public static int EncodeTo(byte[] value, char[] output) => Convert.{|FP0302:ToBase64CharArray|}(value, 0, value.Length, output, 0);
                            }
@@ -5145,6 +5146,524 @@ public sealed class Fp0302Tests(TestContext testContext)
 
                                    return bits;
                                }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_DefaultComparerOverComparableTypes_NoReport()
+    {
+        // comparable(T): the element or key type converts to IComparable<T> or IComparable, by its own interface, a
+        // constraint or the contravariance of IComparable<in T>; Nullable<T> and tuples of comparable parts count too.
+        // nullable(T): Min and MinBy give null for an empty source of a reference type. comparer(comparer): a comparer
+        // that is not null and not Comparer<T>.Default orders the values itself.
+        return VerifyAsync("""
+                           #nullable enable
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+                           using System.Linq;
+
+                           public abstract class Rank : IComparable<Rank>
+                           {
+                               public int CompareTo(Rank? other) => 0;
+                           }
+
+                           public sealed class Square : Rank;
+
+                           public sealed class Shape;
+
+                           [Fprog.FunctionalCore]
+                           public static class Ordered
+                           {
+                               public static int[] Numbers(ImmutableArray<int> values)
+                               {
+                                   var copy = values.ToArray();
+                                   Array.Sort(copy);
+                                   Array.Sort(copy, 0, copy.Length);
+                                   copy.AsSpan().Sort();
+                                   return copy;
+                               }
+
+                               public static List<string> Names(IEnumerable<string> names)
+                               {
+                                   var list = new List<string>(names);
+                                   list.Sort();
+                                   list.Sort(StringComparer.Ordinal);
+                                   return list;
+                               }
+
+                               public static List<Shape> Shapes(IEnumerable<Shape> shapes, IComparer<Shape> order)
+                               {
+                                   var list = new List<Shape>(shapes);
+                                   list.Sort(order);
+                                   return list;
+                               }
+
+                               public static ImmutableArray<DayOfWeek> Days(ImmutableArray<DayOfWeek> days) => days.Sort();
+
+                               public static ImmutableList<(int, string)> Pairs(ImmutableList<(int, string)> pairs) => pairs.Sort();
+
+                               public static ImmutableArray<int?> Optional(ImmutableArray<int?> values) => values.Sort();
+
+                               public static ImmutableArray<Square> Squares(ImmutableArray<Square> squares) => squares.Sort();
+
+                               public static int Find(int[] sorted, int value) => Array.BinarySearch(sorted, value);
+
+                               public static int FindName(List<string> sorted, string name) => sorted.BinarySearch(name);
+
+                               public static int FindDay(ImmutableArray<DateTime> sorted, DateTime day) => sorted.BinarySearch(day);
+
+                               public static string? First(IEnumerable<string> names) => names.Min();
+
+                               public static string? Last(IEnumerable<string> names) => names.Max(StringComparer.Ordinal);
+
+                               public static string? Shortest(IEnumerable<string> names) => names.MinBy(name => name.Length);
+
+                               public static string? Longest(IEnumerable<string> names) => names.MaxBy(name => name.Length);
+
+                               public static string? Initial(IEnumerable<string> names) => names.Min(name => name.Trim());
+
+                               public static DateTime Earliest(DateTime[] days) => days.Length > 0 ? days.Min() : DateTime.UnixEpoch;
+
+                               public static DayOfWeek Latest(DayOfWeek[] days) => days.Length > 0 ? days.Max() : DayOfWeek.Sunday;
+
+                               public static T Smallest<T>(ImmutableArray<T> values) where T : IComparable<T> => values.Length > 0 ? values.Min()! : default!;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_DefaultComparerOverTypesWithoutOrder_Reports()
+    {
+        // The default comparer throws for two values without IComparable, and Min and MinBy throw for an empty source
+        // of a value type. An interface or object can hold values of unrelated types; a tuple compares its parts.
+        return VerifyAsync("""
+                           #nullable enable
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+                           using System.Linq;
+
+                           public sealed class Shape;
+
+                           // Only the generic interface: Tuple compares its parts through Comparer<object>, which needs IComparable.
+                           public sealed class Rank : IComparable<Rank>
+                           {
+                               public int CompareTo(Rank? other) => 0;
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public static class Unordered
+                           {
+                               public static Shape[] Shapes(ImmutableArray<Shape> shapes)
+                               {
+                                   var copy = shapes.ToArray();
+                                   Array.{|FP0302:Sort|}(copy);
+                                   return copy;
+                               }
+
+                               public static List<object> Items(IEnumerable<object> items)
+                               {
+                                   var list = new List<object>(items);
+                                   list.{|FP0302:Sort|}();
+                                   return list;
+                               }
+
+                               public static List<Shape> Maybe(IEnumerable<Shape> shapes, IComparer<Shape>? order)
+                               {
+                                   var list = new List<Shape>(shapes);
+                                   list.{|FP0302:Sort|}(order);
+                                   return list;
+                               }
+
+                               public static ImmutableArray<IComparable> Mixed(ImmutableArray<IComparable> values) => values.{|FP0302:Sort|}();
+
+                               public static ImmutableArray<KeyValuePair<int, int>> Pairs(ImmutableArray<KeyValuePair<int, int>> pairs) => pairs.{|FP0302:Sort|}();
+
+                               public static ImmutableArray<(int, Shape)> Tuples(ImmutableArray<(int, Shape)> pairs) => pairs.{|FP0302:Sort|}();
+
+                               public static Shape? Smallest(IEnumerable<Shape> shapes) => shapes.{|FP0302:Min|}();
+
+                               public static string? ByShape(IEnumerable<string> names, Func<string, Shape> shape) => names.{|FP0302:MinBy|}(shape);
+
+                               public static DateTime Earliest(DateTime[] days) => days.{|FP0302:Min|}();
+
+                               public static (int, int) Lowest(IEnumerable<(int, int)> pairs) => pairs.{|FP0302:MinBy|}(pair => pair.Item1);
+
+                               public static T Smallest<T>(ImmutableArray<T> values) => values.{|FP0302:Min|}()!;
+
+                               public static int Find(Shape[] sorted, Shape value) => Array.{|FP0302:BinarySearch|}(sorted, value);
+
+                               public static ImmutableArray<Tuple<Rank>> Ranked(ImmutableArray<Tuple<Rank>> ranks) => ranks.{|FP0302:Sort|}();
+
+                               public static ImmutableArray<Enum> Kinds(ImmutableArray<Enum> kinds) => kinds.{|FP0302:Sort|}();
+
+                               public static ImmutableArray<Shape> Defaulted(ImmutableArray<Shape> shapes) => shapes.{|FP0302:Sort|}(Comparer<Shape>.Default);
+
+                               public static T Lowest<T>(ImmutableArray<T> values) where T : IComparable => values.Length > 0 ? values.{|FP0302:Min|}()! : default!;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ConstantFormatsTheTypeAccepts_NoReport()
+    {
+        // format(format): the constant format succeeds on a sample of the type with the invariant culture. composite:
+        // string.Format succeeds on samples of the arguments; char, bool and text ignore an item's format, and a value of
+        // another type formats without one. Exact parsing follows the format, and its styles are a valid combination.
+        return VerifyAsync("""
+                           using System;
+                           using System.Globalization;
+                           using System.Numerics;
+                           using System.Text;
+
+                           [Fprog.FunctionalCore]
+                           public static class Formats
+                           {
+                               public static string Padded(int value) => value.ToString("D4", CultureInfo.InvariantCulture);
+
+                               public static string Money(decimal amount) => amount.ToString("N2", CultureInfo.InvariantCulture);
+
+                               public static string Hex(long value) => value.ToString("X8", CultureInfo.InvariantCulture);
+
+                               public static string Big(BigInteger value) => value.ToString("N0", NumberFormatInfo.InvariantInfo);
+
+                               public static string Day(DateTime day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+                               public static string Stamp(DateTimeOffset at) => at.ToString("O", CultureInfo.InvariantCulture);
+
+                               public static string Span(TimeSpan duration) => duration.ToString("c", CultureInfo.InvariantCulture);
+
+                               public static string Id(Guid id) => id.ToString("N");
+
+                               public static string Name(DayOfWeek day) => day.ToString("G");
+
+                               public static string Line(decimal amount) => string.Format(CultureInfo.InvariantCulture, "{0:N2}", amount);
+
+                               public static string Pair(int count, string name) => string.Format(CultureInfo.InvariantCulture, "{0} of {1}", count, name);
+
+                               public static string Ignored(int a, char b, bool c) => string.Format(CultureInfo.InvariantCulture, "{0,-3:X}|{1:Q}|{2}", a, b, c);
+
+                               public static string Braced(object item) => string.Format(CultureInfo.InvariantCulture, "{{{0}}}", item);
+
+                               public static string Four(int a, int b) => string.Format(CultureInfo.InvariantCulture, "{0}{1}{2}{3}", new object[] { a, b, a, b });
+
+                               public static string Built(int count) => new StringBuilder().AppendFormat(CultureInfo.InvariantCulture, "{0,5}", count).ToString();
+
+                               public static DateTime? Parsed(string text)
+                                   => DateTime.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null;
+
+                               public static DateTime? Either(string text)
+                                   => DateTime.TryParseExact(text, new[] { "yyyy-MM-dd", "yyyyMMdd" }, CultureInfo.InvariantCulture,
+                                       DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var day) ? day : null;
+
+                               public static DateTime? FromSpan(ReadOnlySpan<char> text)
+                                   => DateTime.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null;
+
+                               public static DateTimeOffset? Offset(string text)
+                                   => DateTimeOffset.TryParseExact(text, "yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : null;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_FormatsOutsideTheFact_Reports()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Globalization;
+
+                           [Fprog.FunctionalCore]
+                           public static class Formats
+                           {
+                               public static string Letter(int value) => value.{|FP0302:ToString|}("Q", CultureInfo.InvariantCulture);
+
+                               public static string Wide(int value) => value.{|FP0302:ToString|}("D1000", CultureInfo.InvariantCulture);
+
+                               public static string Given(int value, string format) => value.{|FP0302:ToString|}(format, CultureInfo.InvariantCulture);
+
+                               public static string Calendar(DateTime day, CultureInfo culture) => day.{|FP0302:ToString|}("yyyy-MM-dd", culture);
+
+                               public static string NumberInfo(DateTimeOffset at) => at.{|FP0302:ToString|}("O", NumberFormatInfo.InvariantInfo);
+
+                               public static string NumberInfoItem(DateTime day) => string.{|FP0302:Format|}(NumberFormatInfo.InvariantInfo, "{0}", day);
+
+                               public static string Quote(DateTime day) => day.{|FP0302:ToString|}("yyyy'", CultureInfo.InvariantCulture);
+
+                               public static string Id(Guid id) => id.{|FP0302:ToString|}("Z");
+
+                               public static string Name(DayOfWeek day) => day.{|FP0302:ToString|}("N");
+
+                               public static string Missing(int value) => string.{|FP0302:Format|}(CultureInfo.InvariantCulture, "{0} {1}", value);
+
+                               public static string BadItem(int value) => string.{|FP0302:Format|}(CultureInfo.InvariantCulture, "{0:Q}", value);
+
+                               public static string Unknown(object item) => string.{|FP0302:Format|}(CultureInfo.InvariantCulture, "{0:N2}", item);
+
+                               public static string Dated(DateTime day, CultureInfo culture) => string.{|FP0302:Format|}(culture, "{0}", day);
+
+                               public static string Aligned(int value) => string.{|FP0302:Format|}(CultureInfo.InvariantCulture, "{0,10000}", value);
+
+                               public static string Passed(object[] items) => string.{|FP0302:Format|}(CultureInfo.InvariantCulture, "{0}", items);
+
+                               public static DateTime? ParsedLetter(string text)
+                                   => DateTime.{|FP0302:TryParseExact|}(text, "Q", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null;
+
+                               public static DateTime? OneBad(string text)
+                                   => DateTime.{|FP0302:TryParseExact|}(text, new[] { "yyyy", "Q" }, CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null;
+
+                               public static DateTimeOffset? NoDefault(string text)
+                                   => DateTimeOffset.{|FP0302:TryParseExact|}(text, "yyyy", CultureInfo.InvariantCulture, DateTimeStyles.NoCurrentDateDefault, out var at) ? at : null;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ConstantArgumentsThatSucceed_NoReport()
+    {
+        // Shared/ConstantMembers.cs runs these members at analysis time; a use that succeeds is a constant.
+        return VerifyAsync("""
+                           using System;
+                           using System.Globalization;
+
+                           [Fprog.FunctionalCore]
+                           public static class Constants
+                           {
+                               private const string Origin = "https://example.com";
+
+                               public static DateTime NewYear() => new DateTime(2026, 1, 1);
+
+                               public static DateTime Noon() => new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+
+                               public static DateTime Leap() => new(2024, 2, 29);
+
+                               public static DateTimeOffset Epoch() => new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+                               public static Uri Home() => new Uri("https://example.com/docs?page=1");
+
+                               public static Uri Named() => new Uri(Origin);
+
+                               public static Uri Mail() => new Uri("mailto:team@example.com");
+
+                               public static Uri Relative() => new Uri("docs/index.html", UriKind.Relative);
+
+                               public static Guid Known() => Guid.Parse("3f2504e0-4f89-11d3-9a0c-0305e82c3301");
+
+                               public static Guid KnownText() => new Guid("3f2504e0-4f89-11d3-9a0c-0305e82c3301");
+
+                               public static Guid Compact() => Guid.ParseExact("3f2504e04f8911d39a0c0305e82c3301", "N");
+
+                               public static Version Minimum() => Version.Parse("1.2.3");
+
+                               public static Version MinimumText() => new Version("1.2.3.4");
+
+                               public static int Answer() => int.Parse("42", CultureInfo.InvariantCulture);
+
+                               public static decimal Tenth() => decimal.Parse("0.1", CultureInfo.InvariantCulture);
+
+                               public static double Half() => double.Parse("0.5", NumberStyles.Float, CultureInfo.InvariantCulture);
+
+                               public static TimeSpan Timeout() => TimeSpan.Parse("00:00:30", CultureInfo.InvariantCulture);
+
+                               public static TimeSpan Window() => TimeSpan.ParseExact("01:30", @"hh\:mm", CultureInfo.InvariantCulture);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ConstantArgumentsThatFailOrDepend_Reports()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Globalization;
+
+                           [Fprog.FunctionalCore]
+                           public static class Constants
+                           {
+                               public static DateTime Missing() => new {|FP0302:DateTime|}(2026, 2, 30);
+
+                               public static DateTime Given(int year) => new {|FP0302:DateTime|}(year, 1, 1);
+
+                               public static DateTimeOffset Odd() => new {|FP0302:DateTimeOffset|}(2026, 1, 1, 0, 0, 0, TimeSpan.FromMinutes(1.5));
+
+                               public static Uri Text() => new {|FP0302:Uri|}("not a uri");
+
+                               public static Uri Path() => new {|FP0302:Uri|}("/etc/hosts");
+
+                               public static Uri File() => new {|FP0302:Uri|}("file:///etc/hosts");
+
+                               public static Uri Custom() => new {|FP0302:Uri|}("myapp://open");
+
+                               public static Uri International() => new {|FP0302:Uri|}("https://bücher.example");
+
+                               public static Guid Broken() => Guid.{|FP0302:Parse|}("not a guid");
+
+                               public static Version Negative() => Version.{|FP0302:Parse|}("1.-2");
+
+                               public static int Culture(CultureInfo culture) => int.{|FP0302:Parse|}("42", culture);
+
+                               public static int Overflow() => int.{|FP0302:Parse|}("99999999999", CultureInfo.InvariantCulture);
+
+                               public static int Current() => int.{|FP0302:Parse|}("42");
+
+                               public static decimal DateInfo() => decimal.{|FP0302:Parse|}("0.1", DateTimeFormatInfo.InvariantInfo);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_DistinctConstantKeys_NoReport()
+    {
+        // distinct(key): each Add of an initializer or of a chain from an empty dictionary adds a constant key that no
+        // earlier Add added. distinct(source, …): the pairs of an array, collection expression or initializer have
+        // pairwise distinct constant keys. An index initializer overwrites, so a repeated key there fails nothing.
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Frozen;
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+                           using System.Linq;
+
+                           [Fprog.FunctionalCore]
+                           public enum Color { Red, Green }
+
+                           [Fprog.FunctionalCore]
+                           public static class Keys
+                           {
+                               private const string Blue = "blue";
+
+                               public static Dictionary<string, int> Added() => new Dictionary<string, int> { { "a", 1 }, { "b", 2 }, { Blue, 3 } };
+
+                               public static Dictionary<string, int> Indexed() => new Dictionary<string, int> { ["a"] = 1, ["a"] = 2 };
+
+                               public static Dictionary<string, int> IgnoringCase() => new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { "a", 1 }, { "b", 2 } };
+
+                               public static Dictionary<Color, string> ByColor() => new() { { Color.Red, "r" }, { Color.Green, "g" } };
+
+                               public static Dictionary<int, string> Sized() => new Dictionary<int, string>(4) { { 1, "one" }, { 2, "two" } };
+
+                               public static SortedDictionary<int, string> Sorted() => new SortedDictionary<int, string> { { 2, "two" }, { 1, "one" } };
+
+                               public static ImmutableDictionary<string, int> Chain() => ImmutableDictionary<string, int>.Empty.Add("a", 1).Add("b", 2);
+
+                               public static ImmutableDictionary<string, int> Created()
+                                   => ImmutableDictionary.Create<string, int>(StringComparer.Ordinal).Add("a", 1).Add("b", 2);
+
+                               public static ImmutableDictionary<string, int> FromPairs()
+                                   => new[] { KeyValuePair.Create("a", 1), new KeyValuePair<string, int>("b", 2) }.ToImmutableDictionary();
+
+                               public static ImmutableDictionary<string, int> Range() => ImmutableDictionary.CreateRange([KeyValuePair.Create("a", 1), KeyValuePair.Create("b", 2)]);
+
+                               public static ImmutableDictionary<string, int> FromTuples() => new[] { ("a", 1), ("b", 2) }.ToImmutableDictionary(pair => pair.Item1, pair => pair.Item2);
+
+                               public static Dictionary<string, int> Named()
+                                   => new[] { (Name: "a", Value: 1), (Name: "b", Value: 2) }.ToDictionary(pair => pair.Name, pair => pair.Value);
+
+                               public static Dictionary<string, int> Tuples() => new[] { ("a", 1), ("b", 2) }.ToDictionary();
+
+                               public static Dictionary<string, int> Anonymous()
+                                   => new[] { new { Name = "a", Size = 1 }, new { Name = "b", Size = 2 } }.ToDictionary(item => item.Name, item => item.Size);
+
+                               public static Dictionary<string, string> Identity() => new[] { "a", "b" }.ToDictionary(name => name, name => name + name);
+
+                               public static FrozenDictionary<string, int> Frozen()
+                                   => new List<(string, int)> { ("a", 1), ("b", 2) }.ToFrozenDictionary(pair => pair.Item1, pair => pair.Item2);
+
+                               public static ImmutableSortedDictionary<int, string> SortedRange()
+                                   => new[] { KeyValuePair.Create(2, "two"), KeyValuePair.Create(1, "one") }.ToImmutableSortedDictionary();
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_RepeatedOrUnknownKeys_Reports()
+    {
+        // The Add that repeats a key throws; so does a range with a repeated key. A key, comparer or entry the analyzer
+        // cannot read leaves the fact unknown, and a sorted dictionary orders text by the current culture by default.
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+                           using System.Linq;
+
+                           public sealed class Seeded : Dictionary<string, int>
+                           {
+                               public Seeded() => Add("a", 0);
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public static class Keys
+                           {
+                               public static Seeded Derived() => new Seeded { {|FP0302:{ "a", 1 }|} };
+
+                               public static Dictionary<string, int> FromDerived() => new DerivedList { new("a", 1) }.{|FP0302:ToDictionary|}();
+
+                               public static Dictionary<string, int> Twice() => new Dictionary<string, int> { { "a", 1 }, {|FP0302:{ "a", 2 }|} };
+
+                               public static Dictionary<string, int> IgnoringCase()
+                                   => new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { "a", 1 }, {|FP0302:{ "A", 2 }|} };
+
+                               public static Dictionary<string, int> Given(string key) => new Dictionary<string, int> { {|FP0302:{ key, 1 }|} };
+
+                               public static Dictionary<string, int> Copied(Dictionary<string, int> other) => new {|FP0302:Dictionary|}<string, int>(other) { {|FP0302:{ "a", 1 }|} };
+
+                               public static Dictionary<string, int> Compared(StringComparer comparer) => new Dictionary<string, int>(comparer) { {|FP0302:{ "a", 1 }|} };
+
+                               public static SortedDictionary<string, int> Sorted() => new SortedDictionary<string, int> { {|FP0302:{ "a", 1 }|} };
+
+                               public static ImmutableDictionary<string, int> Chain() => ImmutableDictionary<string, int>.Empty.Add("a", 1).{|FP0302:Add|}("a", 2);
+
+                               public static ImmutableDictionary<string, int> Onto(ImmutableDictionary<string, int> prices) => prices.{|FP0302:Add|}("a", 1);
+
+                               public static ImmutableDictionary<string, int> Pairs()
+                                   => new[] { KeyValuePair.Create("a", 1), KeyValuePair.Create("a", 2) }.{|FP0302:ToImmutableDictionary|}();
+
+                               public static Dictionary<string, int> Spread((string, int)[] more) => ((ImmutableArray<(string, int)>)[("a", 1), .. more]).{|FP0302:ToDictionary|}();
+
+                               public static Dictionary<string, int> Selected(string[] names) => names.{|FP0302:ToDictionary|}(name => name, name => name.Length);
+
+                               public static Dictionary<string, int> Computed() => new[] { ("a", 1), ("b", 2) }.{|FP0302:ToDictionary|}(pair => pair.Item1 + "x", pair => pair.Item2);
+                           }
+
+                           public sealed class DerivedList : List<KeyValuePair<string, int>>;
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_NonEmptyConstantSearchText_NoReport()
+    {
+        // nonempty(oldValue): Replace throws for an empty search text; a constant that is not empty finds none.
+        return VerifyAsync("""
+                           using System;
+                           using System.Text;
+
+                           [Fprog.FunctionalCore]
+                           public static class Texts
+                           {
+                               public static string Lines(string text) => text.Replace("\r\n", "\n");
+
+                               public static string Ordinal(string text) => text.Replace("a", "b", StringComparison.OrdinalIgnoreCase);
+
+                               public static string Built(string text) => new StringBuilder(text).Replace("a", "b").ToString();
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_EmptyOrUnknownSearchText_Reports()
+    {
+        return VerifyAsync("""
+                           using System;
+
+                           [Fprog.FunctionalCore]
+                           public static class Texts
+                           {
+                               public static string Given(string text, string oldValue) => text.{|FP0302:Replace|}(oldValue, "x");
+
+                               public static string Empty(string text) => text.{|FP0302:Replace|}("", "x");
+
+                               public static string Undefined(string text) => text.{|FP0302:Replace|}("a", "b", (StringComparison)9);
                            }
                            """);
     }

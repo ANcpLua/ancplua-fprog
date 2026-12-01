@@ -1,0 +1,196 @@
+using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Operations;
+
+namespace ancplua_fprog.Shared;
+
+/// <summary>
+///     The facts of the precondition grammar (AGENTS.md, "The member table"). A fact is decided at analysis time from
+///     the use: its type arguments, the nullable state of an argument, or the value of a constant argument. A fact that
+///     the use does not prove is unknown to the guard, so it never excuses a use.
+/// </summary>
+internal static class MemberFacts
+{
+    public static readonly ImmutableHashSet<string> Names =
+        ImmutableHashSet.Create("comparable", "nullable", "comparer", "nonempty", "format", "composite", "invariant", "distinct",
+            "zonefree", "zoned", "dated");
+
+    public static bool Holds(Precondition.Fact fact, MemberUse use)
+    {
+        var compilation = use.Operation.SemanticModel?.Compilation;
+        if (compilation is null || fact.Arguments.IsEmpty)
+            return false;
+
+        var first = fact.Arguments[0];
+        switch (fact.Name)
+        {
+            case "comparable":
+                return TypeArgument(use.Member, first) is { } comparable && IsComparable(comparable, compilation, 0);
+            case "nullable":
+                return TypeArgument(use.Member, first) is { } type && HoldsNull(type);
+            case "comparer":
+                return use.Argument(first) is { } value && IsOwnComparer(value);
+            case "nonempty":
+                return use.Argument(first) is { } text && FormatFacts.Text(text).ConstantValue is { HasValue: true, Value: string { Length: > 0 } };
+            case "invariant":
+                return use.Argument(first) is { } provider && IsInvariantProvider(provider);
+            case "format":
+                return use.Argument(first) is { } format && FormatFacts.Accepts(use.Member.ContainingType, format);
+            case "composite":
+                return FormatFacts.FormatsArguments(use, first);
+            case "distinct":
+                return DistinctKeys.Holds(use, fact.Arguments);
+            case "zonefree":
+            case "zoned":
+            case "dated":
+                return use.Argument(first) is { } dateFormat
+                       && FormatFacts.DescribesDate(dateFormat, fact.Name, use.Member.Name == "ToString");
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>The type argument for the type parameter <paramref name="name" /> of the member or of a type around it.</summary>
+    private static ITypeSymbol? TypeArgument(ISymbol member, string name)
+    {
+        if (member is IMethodSymbol method)
+            for (var index = 0; index < method.TypeParameters.Length && index < method.TypeArguments.Length; index++)
+                if (method.TypeParameters[index].Name == name)
+                    return method.TypeArguments[index];
+
+        for (var type = member.ContainingType; type is not null; type = type.ContainingType)
+            for (var index = 0; index < type.TypeParameters.Length && index < type.TypeArguments.Length; index++)
+                if (type.TypeParameters[index].Name == name)
+                    return type.TypeArguments[index];
+
+        return null;
+    }
+
+    /// <summary>
+    ///     <c>Comparer&lt;T&gt;.Default</c> compares two values of the type without failing: the type converts implicitly to
+    ///     <c>IComparable&lt;T&gt;</c> (its own interface, a constraint, or <c>IComparable&lt;Base&gt;</c> through the
+    ///     contravariance of <c>IComparable&lt;in T&gt;</c>) or, outside type parameters, to <c>IComparable</c>; an enum;
+    ///     <c>Nullable&lt;T&gt;</c> or a <c>ValueTuple</c> whose type arguments are comparable, since these compare their
+    ///     parts with the default comparer; a <c>Tuple</c> whose parts are also comparable as objects, since it compares
+    ///     them through <c>Comparer&lt;object&gt;</c>. An interface, <c>object</c>, <c>dynamic</c>, <c>System.Enum</c> and
+    ///     <c>System.ValueType</c> can hold values of unrelated types and are not comparable. A type parameter is judged by
+    ///     its <c>IComparable&lt;T&gt;</c> constraint, so <c>T : IComparable</c> alone, which <c>System.Enum</c> meets, is not.
+    /// </summary>
+    private static bool IsComparable(ITypeSymbol type, Compilation compilation, int depth)
+    {
+        if (depth > 8)
+            return false;
+
+        if (type is INamedTypeSymbol named)
+        {
+            if (named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
+                return IsComparable(named.TypeArguments[0], compilation, depth + 1);
+
+            var system = named.ContainingType is null && SystemTypes.IsSystemNamespace(named.ContainingNamespace);
+            if (named.IsTupleType || system && named.Name == "ValueTuple")
+            {
+                var parts = named.IsTupleType ? named.TupleUnderlyingType?.TypeArguments ?? named.TypeArguments : named.TypeArguments;
+                foreach (var part in parts)
+                    if (!IsComparable(part, compilation, depth + 1))
+                        return false;
+
+                return !parts.IsEmpty;
+            }
+
+            if (system && named.Name == "Tuple")
+            {
+                foreach (var part in named.TypeArguments)
+                    if (!IsComparable(part, compilation, depth + 1) || !ComparableAsObject(part, compilation))
+                        return false;
+
+                return !named.TypeArguments.IsEmpty;
+            }
+
+            if (named.TypeKind == TypeKind.Enum)
+                return true;
+        }
+
+        if (type.TypeKind is TypeKind.Interface or TypeKind.Error or TypeKind.Dynamic
+            || type.SpecialType is SpecialType.System_Object or SpecialType.System_Enum or SpecialType.System_ValueType)
+            return false;
+
+        // The implicit conversion covers the interfaces of a type, the constraints of a type parameter, and the
+        // contravariance of IComparable<in T>, as in Derived : Base, Base : IComparable<Base>.
+        return compilation.GetTypeByMetadataName("System.IComparable`1") is { } generic && Converts(compilation, type, generic.Construct(type))
+               || type.TypeKind != TypeKind.TypeParameter && ComparableAsObject(type, compilation);
+    }
+
+    // Comparer<object> needs the non-generic IComparable of the value; a Nullable<T> boxes to its value.
+    private static bool ComparableAsObject(ITypeSymbol type, Compilation compilation)
+    {
+        if (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable)
+            type = nullable.TypeArguments[0];
+
+        return type.TypeKind is not (TypeKind.Interface or TypeKind.TypeParameter or TypeKind.Dynamic)
+               && type.SpecialType is not (SpecialType.System_Object or SpecialType.System_Enum or SpecialType.System_ValueType)
+               && compilation.GetTypeByMetadataName("System.IComparable") is { } plain && Converts(compilation, type, plain);
+    }
+
+    private static bool Converts(Compilation compilation, ITypeSymbol source, ITypeSymbol destination)
+    {
+        return compilation.ClassifyCommonConversion(source, destination) is { Exists: true, IsImplicit: true, IsUserDefined: false };
+    }
+
+    /// <summary><c>default(T)</c> is null: a reference type, or <c>Nullable&lt;T&gt;</c>.</summary>
+    private static bool HoldsNull(ITypeSymbol type)
+    {
+        return type.IsReferenceType || type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
+    }
+
+    /// <summary>
+    ///     A comparer that orders the values itself: not null, as a constant other than null, a new object, or by its
+    ///     nullable flow state; and not the default comparer (<c>Comparer&lt;T&gt;.Default</c>, <c>Comparer.Default</c>,
+    ///     <c>Comparer.DefaultInvariant</c>), which needs the values to be comparable.
+    /// </summary>
+    private static bool IsOwnComparer(IOperation value)
+    {
+        var stripped = Strip(value);
+        if (stripped is IPropertyReferenceOperation { Instance: null, Property: { Name: "Default" or "DefaultInvariant" } property }
+            && (SystemTypes.IsNamed(property.ContainingType, "System.Collections.Generic", "Comparer", 1)
+                || SystemTypes.IsNamed(property.ContainingType, "System.Collections", "Comparer")))
+            return false;
+
+        if (stripped.ConstantValue.HasValue)
+            return stripped.ConstantValue.Value is not null;
+
+        if (stripped is IObjectCreationOperation or IAnonymousObjectCreationOperation)
+            return true;
+
+        return value.SemanticModel is { } model
+               && model.GetTypeInfo(stripped.Syntax).Nullability.FlowState == NullableFlowState.NotNull;
+    }
+
+    /// <summary>
+    ///     <c>CultureInfo.InvariantCulture</c>. <c>NumberFormatInfo.InvariantInfo</c> and <c>DateTimeFormatInfo.InvariantInfo</c>
+    ///     each answer for one kind of formatting and let the other fall back to the current culture, so they do not count.
+    /// </summary>
+    public static bool IsInvariantProvider(IOperation value)
+    {
+        return Strip(value) is IPropertyReferenceOperation { Instance: null, Property: { Name: "InvariantCulture" } property }
+               && SystemTypes.IsNamed(property.ContainingType, "System.Globalization", "CultureInfo");
+    }
+
+    /// <summary>The operand behind parentheses and conversions without an operator method.</summary>
+    public static IOperation Strip(IOperation operation)
+    {
+        while (true)
+        {
+            switch (operation)
+            {
+                case IConversionOperation { OperatorMethod: null, IsTryCast: false } conversion:
+                    operation = conversion.Operand;
+                    break;
+                case IParenthesizedOperation parenthesized:
+                    operation = parenthesized.Operand;
+                    break;
+                default:
+                    return operation;
+            }
+        }
+    }
+}

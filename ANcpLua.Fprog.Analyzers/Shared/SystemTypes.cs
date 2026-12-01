@@ -81,6 +81,13 @@ internal static class SystemTypes
         return IsSystemNamespace(ns);
     }
 
+    /// <summary>True for the top-level type <paramref name="name" /> with <paramref name="arity" /> in namespace <paramref name="ns" />.</summary>
+    public static bool IsNamed(ITypeSymbol? type, string ns, string name, int arity = 0)
+    {
+        return type is INamedTypeSymbol { ContainingType: null } named && named.Name == name && named.Arity == arity
+               && named.ContainingNamespace?.ToDisplayString() == ns;
+    }
+
     public static bool IsSystemNamespace(INamespaceSymbol? ns)
     {
         return ns is { Name: "System", ContainingNamespace.IsGlobalNamespace: true };

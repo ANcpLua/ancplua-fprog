@@ -51,7 +51,9 @@ public sealed class Fp0102HiddenInputAnalyzer : DiagnosticAnalyzer
         string? instead = null;
         foreach (var use in uses)
         {
-            if (!use.Row.Is(MemberClasses.Hidden))
+            // A row may state when the member reads none of its hidden inputs, such as a date format without a zone.
+            if (!use.Row.Is(MemberClasses.Hidden)
+                || use.Row.HiddenUnless is { } unless && PartialUseGuards.GuardsPrecondition(use, unless))
                 continue;
 
             kinds.UnionWith(use.Row.HiddenKinds);
