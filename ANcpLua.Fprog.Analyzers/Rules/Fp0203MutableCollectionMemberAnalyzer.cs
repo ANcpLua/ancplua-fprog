@@ -12,7 +12,7 @@ public sealed class Fp0203MutableCollectionMemberAnalyzer : DiagnosticAnalyzer
     private static readonly DiagnosticDescriptor Rule = FpDescriptors.Functional(
         "FP0203",
         "Hold immutable collections in the functional core",
-        "Hold an immutable collection instead: ImmutableArray<T>, ImmutableList<T>, ImmutableDictionary<TKey, TValue> or a frozen collection, sorted with an explicit comparer when its order leaves the collection, and string in place of StringBuilder");
+        "Hold an immutable collection instead: ImmutableArray<T>, ImmutableList<T>, ImmutableDictionary<TKey, TValue> or a frozen collection, sorted with an explicit comparer when its order leaves the collection, and string in place of StringBuilder. Return the updated collection or a new instance from any method that mutated it, instead of discarding the change.");
 
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [Rule];

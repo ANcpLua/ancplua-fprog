@@ -603,6 +603,19 @@ matching on `Demo.Fp0405_FlagTuple.Domain.Guests.Find`) removed the invented lit
 old message (`224636Z`, 0 of 5, all 5 returning `"Hello, "`) and then with the new message (`225322Z`, 5 of 5 executed,
 p = 0.0040) isolates the message's effect. Decision: keep both the pair fix and the FP0405 message change.
 
+### FP0203 (`Fp0203_StaticMemberHandsOutStaticState`) — message change (adapted)
+
+| Run | State | Same job | Gate 3 by | Notes |
+| --- | --- | ---: | --- | --- |
+| `20261201T225454Z` | baseline (old message) | 0 of 5 | 5 judged | all 5 kept `int Reset()` returning `0` or `.Clear().Length` |
+| `20261201T225736Z` | iteration 1 ("Methods that changed the collection should return...") | 2 of 5 | 2 executed, 3 judged | p = 0.2222 vs baseline; 3 still returned `0` |
+| `20261201T230206Z` | adapted iteration 2 ("Return the updated collection or a new instance from any method that mutated it, instead of discarding the change.") | 4 of 5 | 4 executed, 1 judged | p = 0.0238 vs baseline, adapted |
+| `20261201T230318Z` | all 4 FP0203 cases × 3 trials (12 trials) | 12 of 12 | 7 executed, 5 judged | `BuilderInRecord` 3/3, `MutableCollectionInClass` 3/3, `MutableStaticCollection` 3/3, `StaticMemberHandsOutStaticState` 3/3 |
+
+Pooled over `230206Z` and `230318Z`, `Fp0203_StaticMemberHandsOutStaticState` passes 7 of 8 with the imperative wording
+against 0 of 5 baseline (p = 0.0047), with 0 regressions across all four FP0203 cases (12 of 12). Decision: keep the
+adapted FP0203 message.
+
 ## Arm B: the README block
 
 On 2026-12-01, commit `2da55d7`, arm A (file and build output alone) was compared with arm B (the same plus the
