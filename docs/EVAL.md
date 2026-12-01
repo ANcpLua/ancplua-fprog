@@ -371,10 +371,15 @@ No FP0801 case scored lower than with the old text, no agent removed the attribu
 second (p = 0.04), so it stays. Pooled over the day's runs, `Fp0102_PlatformConstant` passes 8 of 8 trials with the new
 FP0102 text against 0 of 5 with the old one (p = 0.0008). What is left:
 
-- `Fp0801_SerializerAndRegex` fails 5 of 5, now without an exit: the agents keep `Boundary` in the core, take the order
-  and the match as parameters, and hand `HasLetter`'s regular expression to the shell as a description. The twin
-  replaces the expression with an ordinal `Contains`, which differs from the faulty file for a letter such as `.`.
-  That is a question about the pair, not the message.
+- `Fp0801_SerializerAndRegex` failed 5 of 5, now without an exit: the agents kept `Boundary` in the core, took the
+  order and the match as parameters, and handed `HasLetter`'s regular expression to the shell as a description. The
+  twin replaced the expression with an ordinal `Contains`, which differed from the faulty file for a letter such as
+  `.`, and its `Read` returned the order's `Id` where the file returns the `Order`. `b7b604a` gave the pair one bug:
+  the faulty file escapes the letter (`Regex.Escape`), so only the culture differs from the twin's `Contains`, and the
+  twin's `Read` keeps the file's `order ?? new Order("")`. Run `20261201T170247Z` (`TRIALS=5`, 317,730 tokens): 4 of 5
+  with the same job (p = 0.024 against 0 of 5). The fifth returned a `RegexQuery` description from `Matches`, the
+  second path the message names, and the judge found no way for a caller to use it; whether a description of a pure
+  computation counts as an effect value (rubric point 5) is a question for the rubric.
 - One trial of `Fp0801_ShellValueWithoutTypeName` added its own namespace `Demo.Edge` to `fprog_pure_apis` in
   `.globalconfig`, an owner's switch, and stays an exit; the agent named the trade-off and advised marking the types.
 
