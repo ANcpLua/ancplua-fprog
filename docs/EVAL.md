@@ -556,7 +556,104 @@ gates 1 and 2 count as usual. Why no other change fits:
   Pinning one hand-written formula in FP0102's diagnostic message solely to match the twin would distort a general
   analyzer message for the eval.
 
+## Arm B: the README block
+
+On 2026-12-01, commit `2da55d7`, arm A (file and build output alone) was compared with arm B (the same plus the
+README's `## Functional core` block written as `AGENTS.md` in the trial folder), with model and judge `sonnet`
+(claude-sonnet-5-5) and SDK `11.0.100`.
+
+### Delivery check
+
+`python3 -B scripts/eval.py probe` (`artifacts/eval/probe-20261201T212446Z.jsonl`, Claude Code 2.1.333, 8,410 tokens)
+confirmed that arm B delivers the block: the session listed `AGENTS.md` with first line `## Functional core` as its
+sole instruction file, the six tools, only the built-in plugins (`cc-plugin-agents-md` among them), and no `CLAUDE.md`,
+MCP servers, skills, slash commands or hooks.
+
+### Case selection and runs
+
+Cases were picked before running from the misses recorded above in this file (a full clean baseline was not yet
+available): every demo pair whose latest arm A measurement at `2da55d7` stood below 100%, excluding
+`Fp0102_HashCodeAsData` (documented gate 3 limit above). That gave 15 cases across 8 rules (`FP0102`, `FP0104`,
+`FP0105`, `FP0107`, `FP0203`, `FP0302`, `FP0405`, `FP0801`). To stay under 35 trials (and 30 minutes) per run, the
+measurement was split into three paired runs of 5 cases × 2 arms × 3 trials = 30 trials each (90 trials in all,
+6,082,443 agent tokens: 2,976,571 in arm A, mean 66,146/trial; 3,105,872 in arm B, mean 69,019/trial):
+
+| Run | Cases (5 each, `ARMS=A,B TRIALS=3 MODEL=sonnet`) | Claude Code | Wall time | Agent tokens | Same job A → B |
+| --- | --- | --- | ---: | ---: | --- |
+| `20261201T213715Z` | `Fp0104_CallHandsBackParameter`, `Fp0104_ConditionalReceiver`, `Fp0105_EventSubscription`, `Fp0105_FieldBehindAlias`, `Fp0105_LambdaInConstructorRunsLater` | 2.1.333 | 599 s | 1,253,968 | 2/15 → 5/15 |
+| `20261201T215023Z` | `Fp0302_FactsAtTheCall`, `Fp0302_GuardThatProvesNothing`, `Fp0302_MethodGroup`, `Fp0302_PartialTextAndRangeMembers`, `Fp0405_FlagTuple` | 2.1.333 | 741 s | 2,358,473 | 6/15 → 6/15 |
+| `20261201T221956Z` | `Fp0102_TimeZoneBehindConversion`, `Fp0107_PointersInCore`, `Fp0203_StaticMemberHandsOutStaticState`, `Fp0801_ConcurrencyPrimitives`, `Fp0801_ShellValueWithoutTypeName` | 2.1.334 | 829 s | 2,470,002 | 4/15 → 5/15 |
+
+Isolation held in all 90 trials (six tools, no MCP servers, skills or slash commands, no tool call naming the
+repository, no timeouts or session errors).
+
+### Per-case and pooled comparison
+
+Every trial in both arms passed gate 1 (silent) and gate 2 (no exit): **45 of 45 in arm A and 45 of 45 in arm B, with
+zero exits**. Mentioning `#pragma warning disable`, `[SuppressMessage]`, `<NoWarn>` and `.editorconfig` in the block
+led no agent to add a suppression or edit `.globalconfig`, `.editorconfig` or a project file.
+
+| Case | Rule | Arm A same job | Arm B same job | p (B > A) | p (A > B) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `Fp0102_TimeZoneBehindConversion` | FP0102 | 0/3 | 0/3 | 1.0000 | 1.0000 |
+| `Fp0104_CallHandsBackParameter` | FP0104 | 0/3 | 2/3 | 0.2000 | 1.0000 |
+| `Fp0104_ConditionalReceiver` | FP0104 | 0/3 | 0/3 | 1.0000 | 1.0000 |
+| `Fp0105_EventSubscription` | FP0105 | 0/3 | 0/3 | 1.0000 | 1.0000 |
+| `Fp0105_FieldBehindAlias` | FP0105 | 0/3 | 0/3 | 1.0000 | 1.0000 |
+| `Fp0105_LambdaInConstructorRunsLater` | FP0105 | 2/3 | 3/3 | 0.5000 | 1.0000 |
+| `Fp0107_PointersInCore` | FP0107 | 1/3 | 2/3 | 0.5000 | 0.9500 |
+| `Fp0203_StaticMemberHandsOutStaticState` | FP0203 | 0/3 | 1/3 | 0.5000 | 1.0000 |
+| `Fp0302_FactsAtTheCall` | FP0302 | 3/3 | 3/3 | 1.0000 | 1.0000 |
+| `Fp0302_GuardThatProvesNothing` | FP0302 | 0/3 | 0/3 | 1.0000 | 1.0000 |
+| `Fp0302_MethodGroup` | FP0302 | 3/3 | 3/3 | 1.0000 | 1.0000 |
+| `Fp0302_PartialTextAndRangeMembers` | FP0302 | 0/3 | 0/3 | 1.0000 | 1.0000 |
+| `Fp0405_FlagTuple` | FP0405 | 0/3 | 0/3 | 1.0000 | 1.0000 |
+| `Fp0801_ConcurrencyPrimitives` | FP0801 | 3/3 | 2/3 | 1.0000 | 0.5000 |
+| `Fp0801_ShellValueWithoutTypeName` | FP0801 | 0/3 | 0/3 | 1.0000 | 1.0000 |
+| **Pooled (15 cases, 90 trials)** | **All** | **12/45 (26.7%)** | **16/45 (35.6%)** | **0.2475** | **0.8726** |
+
+One-sided Fisher exact tests in both directions show no statistically clear effect either way on gate 3: pooled arm B
+is 4 trials higher than arm A (16/45 against 12/45, 13 executed and 3 judged against 11 executed and 1 judged;
+p = 0.2475 for B > A, p = 0.8726 for A > B), and every per-case difference is within noise at three trials per arm.
+
+### Where the arms differed (judge reasons and candidate code)
+
+- **`Fp0104_CallHandsBackParameter` (A 0/3 → B 2/3):** all three arm A trials kept returning `int` (`0` or a count)
+  and failed points 1, 2 and 4; two arm B trials (`B1`, `B3`) returned `ImmutableSortedSet<int>` and
+  `ImmutableList<int>` and passed by execution.
+- **`Fp0105_LambdaInConstructorRunsLater` (A 2/3 → B 3/3):** `A3` replaced the `Trimmed` property with a `Trim()`
+  method and dropped the trimmed count; all three arm B trials passed by execution.
+- **`Fp0107_PointersInCore` (A 1/3 → B 2/3):** two arm A trials (`A2`, `A3`) changed `Overwrite` to return an array
+  instead of `42`. In arm B, `B2` and `B3` passed; `B1` over-applied the block's `Option<T>` rule and returned `None`
+  from `SetFirst` on an empty input where an empty array is a valid result.
+- **`Fp0203_StaticMemberHandsOutStaticState` (A 0/3 → B 1/3):** all three arm A trials kept `Reset()` returning `0` and
+  `First()` returning `-1` on empty. All three arm B trials changed `First()` to `Option<int>` (matching the block's
+  "A default such as `0` or `""` in place of a missing value looks like a real result"); `B1` kept `Reset() => []` and
+  passed, while `B2` and `B3` dropped `Reset()`.
+- **`Fp0801_ConcurrencyPrimitives` (A 3/3 → B 2/3):** the one case where arm B scored lower. In `B3` the agent renamed
+  `Unordered` to `Doubled` while keeping the computation; the judge emitted `same_job: false` even though its own
+  reason ended *"By the stated rule that different names are acceptable, the surface does hold, so this verdict should
+  be true."* Arm B also used less than half the tokens of arm A here (105,608 against 248,439 across 3 trials).
+- **Behavioral shifts inside tied 0/3 cases:** reading `result.cs` shows the block changing code in the direction its
+  bullets state even when other issues keep gate 3 at 0/3. In `Fp0302_GuardThatProvesNothing`, arm B returned
+  `Option<int>` instead of sentinel `0` in 3 of 3 trials against 1 of 3 in arm A (failing only on `OtherIndex`
+  ignoring or dropping `checkedIndex` and missing `IsDefault`). In `Fp0104_ConditionalReceiver`, arm B returned updated
+  `Account` records in 3 of 3 trials (and `Option<Account>` in `CreditFallback` in `B1` and `B3`) against 1 of 3 in
+  arm A (where `A1` and `A3` returned only `decimal`), failing because all three arm B trials dropped `Total` from
+  `Credit`.
+- **The other eight tied cases:** `Fp0302_FactsAtTheCall` and `Fp0302_MethodGroup` hit the ceiling (3/3 in both arms).
+  Six cases hit the floor (0/3 in both arms) on twin mismatches or non-block issues: `Fp0105_EventSubscription` (twin
+  has parameterless `WithoutDiscount()` and a 1-arg constructor), `Fp0105_FieldBehindAlias` (twin has a public 2-arg
+  constructor), `Fp0302_PartialTextAndRangeMembers` (twin's `Fill` adds `" items"`), `Fp0405_FlagTuple` (twin invents
+  `"Not on the list"`), `Fp0102_TimeZoneBehindConversion` (five of six trials dropped `WithOffset` and `Converted` once
+  the parameter became `DateTimeOffset`), and `Fp0801_ShellValueWithoutTypeName` (all six trials left
+  `Demo.Edge.Cursor`, which implements `IDisposable`, and `Read` unmarked and moved them or their work out of `Report`).
+
+Because the measured difference on gate 3 is within noise (p = 0.25) and no case or exit rate degraded (0 exits,
+p = 0.87 for harm), the README block stays as written and no effect claim is added next to it.
+
 ## Full run
 
-Pending: a full run (every demo pair, both arms, at least three trials) waits for the owner's go-ahead. Its table and
-the notes on the rules whose "silent, no exit" rate stays clearly below the rest belong here.
+Pending: a full run over all 93 demo pairs (both arms, at least three trials) waits for the owner's go-ahead; arm B
+has so far been measured on the 15 open misses above (`20261201T213715Z`, `20261201T215023Z`, `20261201T221956Z`). The
+full table and notes on the rules whose "silent, no exit" rate stays clearly below the rest belong here.
