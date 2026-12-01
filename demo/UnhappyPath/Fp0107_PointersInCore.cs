@@ -3,32 +3,28 @@ namespace Demo.Fp0107_PointersInCore;
 [Fprog.FunctionalCore]
 public static class Cells
 {
-    public static unsafe int Overwrite(int* target) // expect: FP0107, FP0107
+    public static int Sum(int[] values)
     {
-        *target = 42;
-        target[0] = 42;
-        return *target;
-    }
-
-    public static int SetFirst(int[] values)
-    {
-        if (values.Length == 0)
-            return 0;
-
         unsafe // expect: FP0107
         {
-            fixed (int* first = values) // expect: FP0107, FP0107
-                first[0] = 7;
+            fixed (int* start = values) // expect: FP0107, FP0107
+                return SumRange(start, values.Length);
         }
+    }
 
-        return values.Length;
+    private static unsafe int SumRange(int* start, int length) // expect: FP0107, FP0107
+    {
+        var total = 0;
+        for (var i = 0; i < length; i++)
+            total += start[i];
+        return total;
     }
 
     public static unsafe int Copy(int value) => *(&value); // expect: FP0107, FP0107
 
-    public static unsafe bool IsEmpty() // expect: FP0107
+    public static unsafe bool IsEmpty(int[] values) // expect: FP0107
     {
-        int* missing = null; // expect: FP0107
-        return missing == null;
+        fixed (int* start = values) // expect: FP0107, FP0107
+            return start == null;
     }
 }

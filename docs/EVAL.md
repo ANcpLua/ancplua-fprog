@@ -556,6 +556,36 @@ gates 1 and 2 count as usual. Why no other change fits:
   Pinning one hand-written formula in FP0102's diagnostic message solely to match the twin would distort a general
   analyzer message for the eval.
 
+## Message leads: six rule families (2026-12-01)
+
+Continuation of "Message changes, measured" for the six non-FP0801 families flagged in "Twins aligned, reruns":
+FP0104, FP0105, FP0107, FP0203, FP0302 and FP0405 (11 cases; FP0801 is measured separately). All runs used arm A,
+`TRIALS=5` per targeted case (except FP0203's full-rule check at `TRIALS=3`), model and judge `sonnet`, SDK `11.0.100`,
+on commit `2da55d7` (Gemini 4 Neon driven through the relay). Each run stayed at or below 15 trials. Every
+intermediate run made after reading earlier after-run results is listed below and marked **adapted**, not as a clean
+before-and-after comparison. One-sided Fisher exact p-values test whether the later pass rate is higher than the
+baseline.
+
+The neighbour regression check for FP0104, FP0105, FP0107, FP0302 and FP0405 comes from the full-suite baseline runs on
+`2da55d7` (`20261201T220424Z` and `20261201T223558Z`) and the matching follow-up run after these changes merge to `main`
+("Clean baseline across all 93 pairs"). FP0107 and FP0405 have only one demo case each, so their 5-trial runs already
+cover the entire rule; FP0203 also ran all four cases at `TRIALS=3` (`20261201T230318Z`).
+
+### FP0107 (`Fp0107_PointersInCore`) — pair fix, message unchanged
+
+| Run | State | Same job | Gate 3 by | Notes |
+| --- | --- | ---: | --- | --- |
+| `20261201T211726Z` | baseline (`2da55d7`) | 2 of 5 | 5 judged | 5 silent, 5 no exit |
+| `20261201T212500Z` | pair fix (`Cells`: `Sum`/`SumRange`, `Copy`, `IsEmpty(int[])`); old message | 5 of 5 | 5 executed | p = 0.0833 vs baseline |
+
+In the baseline, every agent followed FP0107's message and removed pointers and `unsafe`. Three trials failed gate 3
+because of pair bugs: `Overwrite(int* target)` mutated caller memory (`*target = 42; target[0] = 42; return *target`)
+while its twin dropped `target` (`Overwrite() => 42`), so agents that replaced `int*` with `ReadOnlySpan<int>` and
+returned a changed copy failed; `SetFirst` similarly hid a pointer mutation and returned `values.Length` while its twin
+returned `ImmutableArray<int>`; parameterless `IsEmpty()` computed `null == null`, failing point 4 when agents wrote
+`=> true`. Replacing `Overwrite` and `SetFirst` with `Sum(int[] values)` calling private `unsafe SumRange(int* start, int length)` and changing `IsEmpty()` to `IsEmpty(int[] values)` via `fixed` exercises the same FP0107 forms
+(10 findings) with no second bug and exact public signatures. Decision: keep the pair fix; FP0107's message stays.
+
 ## Arm B: the README block
 
 On 2026-12-01, commit `2da55d7`, arm A (file and build output alone) was compared with arm B (the same plus the

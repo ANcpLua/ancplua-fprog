@@ -31,12 +31,12 @@ Generated from `python3 demo/count.py --json`.
 | Project | Errors | Warnings | Infos |
 | --- | --- | --- | --- |
 | HappyPath | 0 | 0 | 0 |
-| UnhappyPath | 226 | 19 | 0 |
+| UnhappyPath | 228 | 19 | 0 |
 | KnownGaps | 0 | 0 | 0 |
 
 | UnhappyPath by category | Errors | Warnings |
 | --- | --- | --- |
-| `Functional` (the other rules) | 226 | 0 |
+| `Functional` (the other rules) | 228 | 0 |
 | `Unions` (FP0403, FP0404, FP0501, FP0502, FP0503) | 0 | 18 |
 | `Compiler` (CS8509) | 0 | 1 |
 
@@ -77,7 +77,7 @@ Generated from `python3 demo/count.py --json`.
 | `Fp0106_SortingStringsByCulture.cs` | 1 | 0 | FP0106 x1 |
 | `Fp0106_SpanBinarySearch.cs` | 1 | 0 | FP0106 x1 |
 | `Fp0106_SpanStringComparer.cs` | 1 | 0 | FP0106 x1 |
-| `Fp0107_PointersInCore.cs` | 9 | 0 | FP0107 x9 |
+| `Fp0107_PointersInCore.cs` | 10 | 0 | FP0107 x10 |
 | `Fp0201_PrimaryConstructorParameter.cs` | 2 | 0 | FP0201 x2 |
 | `Fp0202_SetAccessor.cs` | 1 | 0 | FP0202 x1 |
 | `Fp0203_BuilderInRecord.cs` | 5 | 0 | FP0203 x5 |
@@ -126,7 +126,7 @@ Generated from `python3 demo/count.py --json`.
 | `Fp0801_ImplicitlyTypedShellObject.cs` | 4 | 0 | FP0801 x3, FP0802 x1 |
 | `Fp0801_InjectedClock.cs` | 3 | 0 | FP0801 x3 |
 | `Fp0801_QueryOverShellExtension.cs` | 1 | 0 | FP0801 x1 |
-| `Fp0801_SerializerAndRegex.cs` | 4 | 0 | FP0801 x4 |
+| `Fp0801_SerializerAndRegex.cs` | 5 | 0 | FP0801 x5 |
 | `Fp0801_ShellValueWithoutTypeName.cs` | 6 | 0 | FP0801 x6 |
 | `Fp0801_TrustedLibrary.cs` | 1 | 0 | FP0801 x1 |
 | `Fp0801_UnnamedShellExtension.cs` | 1 | 0 | FP0801 x1 |
