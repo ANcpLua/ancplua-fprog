@@ -288,8 +288,19 @@ The alignment did not keep the agents' results out. The agent that rewrote the 2
 result of run `20261201T131117Z` by execution. It kept the `"high"` key of `Limits` in `Fp0302_FactsAtTheCall`
 because that run's agent wrote the same, and it followed that run's agent in `Fp0302_GuardThatProvesNothing`. The
 second round revisited only twins whose trial had failed, so a twin that differs from its file where an agent happened
-to agree was not looked at. The reruns use the same model, which tends to repeat its choices. Until an audit derives
-every twin from its faulty file alone, read the numbers below as an upper bound.
+to agree was not looked at. The reruns use the same model, which tends to repeat its choices.
+
+An audit on 2026-12-01 ran every faulty file, built without analyzers, against its twin with `EvalTool compare`, with
+no agent result involved (`Fp0801_ImplicitlyTypedShellObject` was read instead of run, since it holds an
+`HttpClient`). Among the 32 twins changed here, every value that differs from the faulty file sits where the fix has
+to change behavior: a failure value or the guarded computation where the file throws, a sorted order where it reads
+the culture or the hash seed, an immutable collection where it held a mutable one, the price without the stale cache.
+`Limits` keeps the `"high"` key that the twin has had since `a532be5`, before the eval; that run's agent read the
+doubled `"low"` the same way. "The values the file computes" holds only away from the bug: where the faulty value is
+the bug, the twin differs by design, in untouched twins as well. What the audit cannot check are changed signatures
+(146 member comparisons). Where a twin took the same wrapper or parameter shape as an agent, gate 3 agrees by
+execution instead of asking the judge, whose rubric accepts other shapes. So the earlier results shaped signatures
+rather than values, and the numbers below can still be high by the judge's errors on the shapes it would have seen.
 
 On 2026-12-01, with `sonnet`, `TRIALS=1 ARMS=A`: run `20261201T142508Z` on `6d291d4` reran the 41 cases without the
 same job (17 minutes, 2,676,691 tokens): 19 now pass. Run `20261201T144537Z` on `68ca590` reran four of the rest
