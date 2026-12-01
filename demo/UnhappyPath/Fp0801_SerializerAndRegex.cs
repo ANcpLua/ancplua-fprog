@@ -16,5 +16,7 @@ public static class Boundary
     public static bool Matches(string pattern, string input) => Regex.IsMatch(input, pattern); // expect: FP0801
 
     // C6: follows the current culture. For input "I" and letter "i" the result is True under en-US and False under tr-TR.
-    public static bool HasLetter(string input, string letter) => Regex.IsMatch(input, letter, RegexOptions.IgnoreCase); // expect: FP0801, FP0801
+    // Regex.Escape makes the letter literal text.
+    public static bool HasLetter(string input, string letter)
+        => Regex.IsMatch(input, Regex.Escape(letter), RegexOptions.IgnoreCase); // expect: FP0801, FP0801, FP0801
 }
