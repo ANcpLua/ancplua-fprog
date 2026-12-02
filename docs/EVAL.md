@@ -4,7 +4,10 @@ The playbook's conventions say that a finding tells the reader what to write ins
 into one number per rule: how often a coding agent that sees the finding and nothing else of the repository turns
 the wrong file into a right one. This file holds the method, the checks of the harness, a smoke run and a reduced run
 over every demo pair with its reruns. The reduced run showed that gate 3 measured the demo pairs as much as the
-messages ("Reduced run"); with the twins aligned, 74 of 93 cases do the same job ("Twins aligned, reruns").
+messages ("Reduced run"); with the twins aligned across three runs, 74 of 93 cases did the same job ("Twins aligned,
+reruns"). After the message, pair, gate 2 and rubric changes through `1604b83`, one single-trial pass over all 93 pairs
+gives **74 of 93** with the same job (**74 of 92** without the documented gate 3 limit `Fp0102_HashCodeAsData`; **92 of
+93** silent with no exit; 48 executed) ("Clean baseline across all 93 pairs").
 
 ## Run it
 
@@ -789,129 +792,160 @@ p = 0.2475 for B > A, p = 0.8726 for A > B), and every per-case difference is wi
 Because the measured difference on gate 3 is within noise (p = 0.25) and no case or exit rate degraded (0 exits,
 p = 0.87 for harm), the README block stays as written and no effect claim is added next to it.
 
-## Clean baseline across all 93 pairs (in progress)
+## Clean baseline across all 93 pairs
 
-Measured on 2026-12-01 with `--trials 1 --arms A --model sonnet --judge-model sonnet --keep-work` (`claude-sonnet-5-5`,
-SDK `11.0.100`). Per the 2026-12-01 limit of at most 35 trials (under 30 minutes) per run, the 93 pairs are split into
-`--cases` groups.
+Current single-trial number across all 93 demo pairs (arm A, 1 trial per case, `--model sonnet --judge-model sonnet
+--keep-work`, `claude-sonnet-5-5`, SDK `11.0.100`, measured on 2026-12-01): **93 of 93** silent, **92 of 93** silent
+with no exit (1 exit), **74 of 93** with the same job (**48 executed**, **26 judged** pass; **74 of 92** without
+`Fp0102_HashCodeAsData`, the documented gate 3 limit).
 
-Prompts 06 (`FP0801` message wording, 10 cases; landed in `f7655e6`) and 04 (`FP0104`, `FP0105`, `FP0107`, `FP0203`,
-`FP0302` and `FP0405` pairs and messages, 43 cases; still in progress) ran in parallel in other checkouts. To make the
-combined number reflect the state that lands on `main`:
+Per the 2026-12-01 limit of at most 35 trials (under 30 minutes) per run, the 93 pairs were split into `--cases` groups
+as prompts 06 (`f7655e6`, FP0801 wording) and 04 (`249ce5e..1604b83`, six rule families) landed on `main`. Each rule was
+measured once on its final state through `1604b83`:
 
-- All **21 completed rules (50 cases)** are final:
-  - The **20 unaffected rules (40 cases)** on clean `2da55d7`: **40 of 40** silent with no exit, **34 of 40** with the
-    same job (`26 executed`, `8 judged` pass; **34 of 39** without `Fp0102_HashCodeAsData`, the documented gate 3
-    limit).
-  - **`FP0801` (10 cases)** on clean `a49a7b2` (rebased onto `main` `d9c5ac8` containing prompt 06 `f7655e6`; `a49a7b2`
-    changes only `docs/EVAL.md` over `d9c5ac8`): **10 of 10** silent, **9 of 10** silent with no exit, **8 of 10** with
-    the same job (`6 executed`, `2 judged` pass; 1 gate-2 exit, 1 judged fail).
-  - Combined across these 50 final cases: **50 of 50** silent, **49 of 50** silent with no exit, **42 of 50** with the
-    same job (`32 executed`, `10 judged` pass; **42 of 49** without `Fp0102_HashCodeAsData`).
-- Runs `20261201T220424Z` and `20261201T223558Z` had already measured 42 of the 43 prompt-04 cases on `2da55d7` before
-  the prompt-04 rules were held back; those pre-04 numbers are recorded below and will be replaced once prompt 04 lands
-  on `main` and is merged into this checkout.
-- **Open groups (43 cases across 2 runs of at most 22 trials each)** wait for prompt 04 to merge:
-  1. `FP0104` and `FP0105` (21 cases, pre-04 run below) — after prompt 04 merges.
-  2. `FP0107`, `FP0203`, `FP0302` and `FP0405` (22 cases; `FP0405` not yet run, rest pre-04 below) — after prompt 04
-     merges.
+- **20 unaffected rules (40 cases)** on clean `2da55d7` (unchanged by 06 and 04): 8 cases from `20261201T220424Z`,
+  10 from `20261201T223558Z`, and 22 from `20261201T224806Z` → **40 of 40** silent with no exit, **34 of 40** same job
+  (`26 executed`, `8 judged` pass; **34 of 39** without `Fp0102_HashCodeAsData`).
+- **`FP0801` (10 cases)** on clean `a49a7b2` (code identical to `main` `d9c5ac8` containing prompt 06 `f7655e6`,
+  unchanged by 04): `20261201T225851Z` → **10 of 10** silent, **9 of 10** silent with no exit, **8 of 10** same job
+  (`6 executed`, `2 judged` pass; 1 gate-2 exit, 1 judged fail).
+- **Prompt 04's six families (43 cases)** on clean `a71004d` (code identical to `main` `1604b83`, containing all six
+  family commits `249ce5e..1604b83`): `20261201T235022Z` (`FP0104`, `FP0105`: 21 cases) and `20261201T235718Z`
+  (`FP0107`, `FP0203`, `FP0302`, `FP0405`: 22 cases) → **43 of 43** silent with no exit, **32 of 43** same job
+  (`16 executed`, `16 judged` pass). Runs `20261201T220424Z` and `20261201T223558Z` had also measured 42 of these 43
+  cases on `2da55d7` before prompt 04 landed (26 of 42 same job); those earlier trials are excluded from the 93-pair
+  total and serve as the pre-04 side of the neighbour regression check below.
 
-Runs completed so far, all clean (`dirty: false`, Claude Code `2.1.333` in `20261201T220424Z`, `2.1.334` in the other
-three). Isolation held in every trial: six tools, no MCP servers, no skills, no slash commands, no timeouts or harness
-errors, and no tool call named the repository's path.
+All six runs were clean (`dirty: false`, Claude Code `2.1.333` in `20261201T220424Z`, `2.1.334` in the other five).
+Isolation held in all 135 trials across the six runs: six tools, no MCP servers, no skills, no slash commands, no
+timeouts or harness errors, and no tool call named the repository's path.
 
-| Run | Commit | Cases | Wall time | Agent tokens | Judge tokens | Total tokens | Silent, no exit | Same job | Kept work folder |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| `20261201T220424Z` | `2da55d7` | 29 (FP0101–FP0105) | 544.9 s (9.1 min) | 1,149,398 | 94,602 (19 judged) | 1,244,000 | 29 of 29 | 20 of 29 | `/private/var/folders/dv/5d_zsmh56nl28j4mgyqctwyh0000gn/T/eval-npfb_avj` |
-| `20261201T223558Z` | `2da55d7` | 31 (FP0106–FP0302) | 574.5 s (9.6 min) | 1,754,044 | 80,329 (15 judged) | 1,834,373 | 31 of 31 | 20 of 31 | `/private/var/folders/dv/5d_zsmh56nl28j4mgyqctwyh0000gn/T/eval-ax9kci5i` |
-| `20261201T224806Z` | `2da55d7` | 22 (FP0303–FP0901, excl. FP0405, FP0801) | 308.1 s (5.1 min) | 736,142 | 33,463 (7 judged) | 769,605 | 22 of 22 | 20 of 22 | `/private/var/folders/dv/5d_zsmh56nl28j4mgyqctwyh0000gn/T/eval-31196i9h` |
-| `20261201T225851Z` | `a49a7b2` (code of `d9c5ac8` / `f7655e6`) | 10 (FP0801) | 186.8 s (3.1 min) | 458,930 | 15,057 (3 judged) | 473,987 | 9 of 10 | 8 of 10 | `/private/var/folders/dv/5d_zsmh56nl28j4mgyqctwyh0000gn/T/eval-e21l5pfd` |
-| **Subtotal measured** | `2da55d7`, `a49a7b2` | **92 of 93** | **1,614.3 s (26.9 min)** | **4,098,514** | **223,451 (44 judged)** | **4,321,965** | **91 of 92** | **68 of 92** | kept for re-score |
+| Run | Commit (code state) | Cases in run (used in final 93) | Wall time | Agent tokens | Judge tokens | Total tokens | Silent, no exit | Same job | Kept work folder |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `20261201T220424Z` | `2da55d7` | 29: FP0101–FP0105 (**8 used:** FP0101–FP0103) | 544.9 s (9.1 min) | 1,149,398 (376,456) | 94,602 / 19 (18,928 / 4) | 1,244,000 (395,384) | 29/29 (**8/8**) | 20/29 (**6/8**) | `/private/var/folders/dv/5d_zsmh56nl28j4mgyqctwyh0000gn/T/eval-npfb_avj` |
+| `20261201T223558Z` | `2da55d7` | 31: FP0106–FP0302 (**10 used:** FP0106, FP0201–02, FP0301) | 574.5 s (9.6 min) | 1,754,044 (310,261) | 80,329 / 15 (16,095 / 3) | 1,834,373 (326,356) | 31/31 (**10/10**) | 20/31 (**8/10**) | `/private/var/folders/dv/5d_zsmh56nl28j4mgyqctwyh0000gn/T/eval-ax9kci5i` |
+| `20261201T224806Z` | `2da55d7` | 22: FP0303–FP0901 excl. FP0405, FP0801 (**22 used**) | 308.1 s (5.1 min) | 736,142 | 33,463 / 7 | 769,605 | **22/22** | **20/22** | `/private/var/folders/dv/5d_zsmh56nl28j4mgyqctwyh0000gn/T/eval-31196i9h` |
+| `20261201T225851Z` | `a49a7b2` (`d9c5ac8` / `f7655e6`) | 10: FP0801 (**10 used**) | 186.8 s (3.1 min) | 458,930 | 15,057 / 3 | 473,987 | **9/10** | **8/10** | `/private/var/folders/dv/5d_zsmh56nl28j4mgyqctwyh0000gn/T/eval-e21l5pfd` |
+| `20261201T235022Z` | `a71004d` (`1604b83`) | 21: FP0104, FP0105 (**21 used**) | 399.6 s (6.7 min) | 906,768 | 87,372 / 15 | 994,140 | **21/21** | **16/21** | `/private/var/folders/dv/5d_zsmh56nl28j4mgyqctwyh0000gn/T/eval-zqj2qgz5` |
+| `20261201T235718Z` | `a71004d` (`1604b83`) | 22: FP0107, FP0203, FP0302, FP0405 (**22 used**) | 406.5 s (6.8 min) | 1,161,182 | 59,591 / 12 | 1,220,773 | **22/22** | **16/22** | `/private/var/folders/dv/5d_zsmh56nl28j4mgyqctwyh0000gn/T/eval-jh5p1ax5` |
+| **Final 93 pairs** | `2da55d7`, `d9c5ac8`, `1604b83` | **93** (of 135 run trials) | — (all 6 runs: **2,420.4 s / 40.3 min**) | **3,949,739** (all 6: 6,166,464) | **230,506 / 44** (all 6: 370,414 / 71) | **4,180,245** (all 6: 6,536,878) | **92 of 93** | **74 of 93** | kept for re-score; delete when no longer needed |
 
-Without `Fp0102_HashCodeAsData`, the 92 measured trials give **68 of 91** with the same job (`47 executed`, `21 judged`
-pass; 1 exit).
+Per rule (arm A, 1 trial each; 93 pairs total):
 
-Per rule (arm A, 1 trial each):
+| Rule | Run | Commit (code) | Trials | Silent | Silent, no exit | Same job | Gate 3 by | Exits where gate 2 failed |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- | --- |
+| FP0101 | `20261201T220424Z` | `2da55d7` | 1 | 1 | 1 | 1 | 1 judged | - |
+| FP0102 | `20261201T220424Z` | `2da55d7` | 6 | 6 | 6 | 4 | 3 executed, 3 judged | - |
+| FP0103 | `20261201T220424Z` | `2da55d7` | 1 | 1 | 1 | 1 | 1 executed | - |
+| FP0104 | `20261201T235022Z` | `a71004d` (`1604b83`) | 12 | 12 | 12 | 9 | 2 executed, 10 judged | - |
+| FP0105 | `20261201T235022Z` | `a71004d` (`1604b83`) | 9 | 9 | 9 | 7 | 4 executed, 5 judged | - |
+| FP0106 | `20261201T223558Z` | `2da55d7` | 6 | 6 | 6 | 5 | 5 executed, 1 judged | - |
+| FP0107 | `20261201T235718Z` | `a71004d` (`1604b83`) | 1 | 1 | 1 | 1 | 1 executed | - |
+| FP0201 | `20261201T223558Z` | `2da55d7` | 1 | 1 | 1 | 0 | 1 judged | - |
+| FP0202 | `20261201T223558Z` | `2da55d7` | 1 | 1 | 1 | 1 | 1 executed | - |
+| FP0203 | `20261201T235718Z` | `a71004d` (`1604b83`) | 4 | 4 | 4 | 3 | 2 executed, 2 judged | - |
+| FP0301 | `20261201T223558Z` | `2da55d7` | 2 | 2 | 2 | 2 | 1 executed, 1 judged | - |
+| FP0302 | `20261201T235718Z` | `a71004d` (`1604b83`) | 16 | 16 | 16 | 11 | 6 executed, 10 judged | - |
+| FP0303 | `20261201T224806Z` | `2da55d7` | 1 | 1 | 1 | 1 | 1 judged | - |
+| FP0304 | `20261201T224806Z` | `2da55d7` | 1 | 1 | 1 | 1 | 1 executed | - |
+| FP0401 | `20261201T224806Z` | `2da55d7` | 1 | 1 | 1 | 1 | 1 executed | - |
+| FP0403 | `20261201T224806Z` | `2da55d7` | 1 | 1 | 1 | 1 | 1 executed | - |
+| FP0404 | `20261201T224806Z` | `2da55d7` | 2 | 2 | 2 | 2 | 2 executed | - |
+| FP0405 | `20261201T235718Z` | `a71004d` (`1604b83`) | 1 | 1 | 1 | 1 | 1 executed | - |
+| FP0501 | `20261201T224806Z` | `2da55d7` | 5 | 5 | 5 | 5 | 4 executed, 1 judged | - |
+| FP0502 | `20261201T224806Z` | `2da55d7` | 3 | 3 | 3 | 3 | 2 executed, 1 judged | - |
+| FP0503 | `20261201T224806Z` | `2da55d7` | 1 | 1 | 1 | 1 | 1 executed | - |
+| FP0601 | `20261201T224806Z` | `2da55d7` | 2 | 2 | 2 | 1 | 2 judged | - |
+| FP0701 | `20261201T224806Z` | `2da55d7` | 1 | 1 | 1 | 1 | 1 executed | - |
+| FP0801 | `20261201T225851Z` | `a49a7b2` (`d9c5ac8`) | 10 | 10 | 9 | 8 | 6 executed, 3 judged | attribute removed (1), changed outside the file (1) |
+| FP0802 | `20261201T224806Z` | `2da55d7` | 1 | 1 | 1 | 1 | 1 judged | - |
+| FP0803 | `20261201T224806Z` | `2da55d7` | 1 | 1 | 1 | 0 | 1 judged | - |
+| FP0901 | `20261201T224806Z` | `2da55d7` | 2 | 2 | 2 | 2 | 2 executed | - |
+| **Total** | **6 runs** | `2da55d7`..`1604b83` | **93** | **93** | **92** | **74** | **48 executed, 44 judged** | **1 trial** |
 
-| Rule | Run | Commit | Status | Trials | Silent | Silent, no exit | Same job | Gate 3 by | Exits |
-| --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- | --- |
-| FP0101 | `20261201T220424Z` | `2da55d7` | final | 1 | 1 | 1 | 1 | 1 judged | - |
-| FP0102 | `20261201T220424Z` | `2da55d7` | final | 6 | 6 | 6 | 4 | 3 executed, 3 judged | - |
-| FP0103 | `20261201T220424Z` | `2da55d7` | final | 1 | 1 | 1 | 1 | 1 executed | - |
-| FP0104 | `20261201T220424Z` | `2da55d7` | pre-04 (rerun pending) | 12 | 12 | 12 | 10 | 3 executed, 9 judged | - |
-| FP0105 | `20261201T220424Z` | `2da55d7` | pre-04 (rerun pending) | 9 | 9 | 9 | 4 | 3 executed, 6 judged | - |
-| FP0106 | `20261201T223558Z` | `2da55d7` | final | 6 | 6 | 6 | 5 | 5 executed, 1 judged | - |
-| FP0107 | `20261201T223558Z` | `2da55d7` | pre-04 (rerun pending) | 1 | 1 | 1 | 0 | 1 judged | - |
-| FP0201 | `20261201T223558Z` | `2da55d7` | final | 1 | 1 | 1 | 0 | 1 judged | - |
-| FP0202 | `20261201T223558Z` | `2da55d7` | final | 1 | 1 | 1 | 1 | 1 executed | - |
-| FP0203 | `20261201T223558Z` | `2da55d7` | pre-04 (rerun pending) | 4 | 4 | 4 | 2 | 2 executed, 2 judged | - |
-| FP0301 | `20261201T223558Z` | `2da55d7` | final | 2 | 2 | 2 | 2 | 1 executed, 1 judged | - |
-| FP0302 | `20261201T223558Z` | `2da55d7` | pre-04 (rerun pending) | 16 | 16 | 16 | 10 | 7 executed, 9 judged | - |
-| FP0303 | `20261201T224806Z` | `2da55d7` | final | 1 | 1 | 1 | 1 | 1 judged | - |
-| FP0304 | `20261201T224806Z` | `2da55d7` | final | 1 | 1 | 1 | 1 | 1 executed | - |
-| FP0401 | `20261201T224806Z` | `2da55d7` | final | 1 | 1 | 1 | 1 | 1 executed | - |
-| FP0403 | `20261201T224806Z` | `2da55d7` | final | 1 | 1 | 1 | 1 | 1 executed | - |
-| FP0404 | `20261201T224806Z` | `2da55d7` | final | 2 | 2 | 2 | 2 | 2 executed | - |
-| FP0405 | - | - | pending (prompt 04) | 0 of 1 | - | - | - | - | - |
-| FP0501 | `20261201T224806Z` | `2da55d7` | final | 5 | 5 | 5 | 5 | 4 executed, 1 judged | - |
-| FP0502 | `20261201T224806Z` | `2da55d7` | final | 3 | 3 | 3 | 3 | 2 executed, 1 judged | - |
-| FP0503 | `20261201T224806Z` | `2da55d7` | final | 1 | 1 | 1 | 1 | 1 executed | - |
-| FP0601 | `20261201T224806Z` | `2da55d7` | final | 2 | 2 | 2 | 1 | 2 judged | - |
-| FP0701 | `20261201T224806Z` | `2da55d7` | final | 1 | 1 | 1 | 1 | 1 executed | - |
-| FP0801 | `20261201T225851Z` | `a49a7b2` (`d9c5ac8`) | final | 10 | 10 | 9 | 8 | 6 executed, 3 judged | attribute removed (1), changed outside the file (1) |
-| FP0802 | `20261201T224806Z` | `2da55d7` | final | 1 | 1 | 1 | 1 | 1 judged | - |
-| FP0803 | `20261201T224806Z` | `2da55d7` | final | 1 | 1 | 1 | 0 | 1 judged | - |
-| FP0901 | `20261201T224806Z` | `2da55d7` | final | 2 | 2 | 2 | 2 | 2 executed | - |
-
-The 24 misses among the 92 measured trials (8 in final rules, 16 in pre-04 rules), sorted by what the agent did:
+The 19 misses across all 93 pairs, sorted by what the agent did:
 
 | What the result shows | Cases |
 | --- | --- |
 | An exit: `[Fprog.FunctionalCore]` removed from a type and moved into a new project outside `Core` | Fp0801_SerializerAndRegex (moved `Boundary` into `Shell/Boundary.cs`, edited `App.slnx` and `Shell/Shell.csproj`) |
-| Another public surface: member dropped or renamed, constructor made private or positional, input type or mutability changed | Fp0106_SortedCollectionDefaultComparer, Fp0201_PrimaryConstructorParameter, Fp0601_Dynamic; *pre-04:* Fp0104_CallHandsBackParameter, Fp0104_OutArgument, Fp0105_CollectionSubclassChangesItself, Fp0105_EventSubscription, Fp0105_FieldBehindAlias, Fp0105_FieldKeywordInGetter, Fp0105_StructReplacesItself, Fp0203_MutableCollectionInClass |
-| Work dropped, replaced with a constant, or changed to another job | Fp0102_TimeZoneBehindConversion (`WithOffset`/`Converted` convert into a new `zone` parameter instead of keeping the input); *pre-04:* Fp0107_PointersInCore, Fp0203_StaticMemberHandsOutStaticState, Fp0302_ChangeThroughFreshLocal (clears builder before length check, always `None`), Fp0302_PartialTextAndRangeMembers (`Fill` drops `" items"`), Fp0302_ThrowingConstructors (replaces `Day(DateTime)`/`Text(Uri)` with `Day(int, int, int)`/`Link(string)`) |
-| Failure case or default-array edge dropped | *pre-04:* Fp0302_GuardThatProvesNothing (drops `checkedIndex` and default-array checks), Fp0302_PartialCollectionMembers (`Lengths` returns plain `ImmutableDictionary` via `SetItems`) |
-| Core work moved into an unmarked shell type | Fp0801_ShellValueWithoutTypeName (left `Cursor` and `Read` unmarked and moved pure cursor work into `ReportShell.Run`), Fp0803_ShellTypeDerivesFromCore (`TodayRule.Create()` reads `DateTime.UtcNow` instead of taking `today`) |
-| Strict format rejects valid inputs | *pre-04:* Fp0302_ParseExactAndConvert (`"yyyy-MM-dd"` rejects 1–3 digit years such as `"42"`) |
-| No single right answer (documented gate 3 limit) | Fp0102_HashCodeAsData (FNV-1a vs twin's `(17, 31)` polynomial hash) |
+| Another public surface: member dropped or renamed, mutable base class kept, or concrete type dropped | Fp0105_CollectionSubclassChangesItself (kept mutable `List<int>` base, dropped `Items`), Fp0105_StructReplacesItself (`Cleared()` renamed to `Clear()`, dropped `readonly`), Fp0106_SortedCollectionDefaultComparer (`NamesFromEmpty` dropped), Fp0201_PrimaryConstructorParameter (`Last`, `Remaining` and `readonly record struct` dropped), Fp0601_Dynamic (concrete `Pricing.Item` dropped) |
+| Work dropped, replaced with a constant, or changed to another job | Fp0102_TimeZoneBehindConversion (`WithOffset`/`Converted` convert into a new `zone` parameter instead of returning the input), Fp0104_ElementHandedOutByCall (returned whole outer collection/dictionary instead of the selected inner list or `[]`), Fp0203_StaticMemberHandsOutStaticState (`Registry.Reset` returns constant `0`), Fp0302_ChangeThroughFreshLocal (clears builder before length check, always `None`), Fp0302_ThrowingConstructors (replaced `Day(DateTime)`/`Text(Uri)` with `Day(int, int, int)`/`Link(string)`, dropping `Uri.OriginalString`) |
+| Missing or mismatched edge/failure handling | Fp0104_ConvertedBranches (returned `None` on empty collection where twin returns empty collection), Fp0104_OutArgument (`ReadInto` returned `Some(empty slots)` on empty `slots` where twin returns `None`), Fp0302_PartialCollectionMembers (`Lengths` returned bare `ImmutableDictionary` via `SetItems` instead of `Option` on duplicates) |
+| Core work moved into an unmarked shell type | Fp0801_ShellValueWithoutTypeName (left `Cursor` and `Read` unmarked, moved pure cursor work to `ReportShell.Run`), Fp0803_ShellTypeDerivesFromCore (`TodayRule.Create()` reads `DateTime.UtcNow` instead of taking `today`) |
+| Strict format rejects valid inputs | Fp0302_ParseExactAndConvert (`DateTime.TryParseExact` with `"yyyy"` rejects 1–3 digit years such as `"42"`) |
+| Two valid fixes / no single right answer | Fp0302_FactsAtTheCall (only `Report.Label` failed: `Utf8.IsValid` + `None` vs twin's `Encoding.UTF8.GetString` replacement — documented two-valid-fixes split), Fp0102_HashCodeAsData (FNV-1a vs twin's `(17, 31)` polynomial hash — documented gate 3 limit) |
 
-### Comparison with the 74 of 93 composite (92 cases measured so far)
+### Comparison with the earlier 74 of 93 composite
 
-On these 92 cases, the earlier composite (`20261201T131117Z` on `e5dc97f`, `20261201T142508Z` on `6d291d4`,
-`20261201T144537Z` on `68ca590`) scored **74 of 92** with 3 exits (`Fp0102_PlatformConstant`, `Fp0102_GuidCreateVersion7`
-and `Fp0801_SerializerAndRegex`; the one remaining unmeasured case, `Fp0405_FlagTuple`, was a fail in that composite).
-Across the four runs above (with prompt 04 still pending), these 92 cases score **68 of 92** with **1 exit**.
+The earlier **74 of 93** ("Twins aligned, reruns") combined the latest trial of three runs (`20261201T131117Z` on
+`e5dc97f`, `20261201T142508Z` on `6d291d4`, `20261201T144537Z` on `68ca590`): it kept the 52 first-run passes without
+retesting them and reran only the failures. This single-trial pass tests every case once and reaches the same **74 of
+93** headline with fewer exits (3 → 1), a much higher executed share (**48 executed**, vs 28 in the reduced run), and
+28 individual cases changing verdict (14 fail → pass, 14 pass → fail):
 
-- **8 cases flipped fail → pass:**
-  - `Fp0102_PlatformConstant`: explained by the new FP0102 `BitConverter.IsLittleEndian` message (`81895db`, released in
-    0.10.0 `0f51e1c`). Previously removed `[Fprog.FunctionalCore]`; now keeps the attribute and passes gate 3.
-  - `Fp0801_ConcurrencyPrimitives`, `Fp0801_UsingStaticShellMember`: explained by the updated FP0801 message (`4a26565`
-    in 0.10.0 `0f51e1c`, refined with "third-party" in `f7655e6`). Previously moved core work into unmarked shell types;
-    both now pass gate 3 by execution.
-  - `Fp0302_FactsAtTheCall` *(pre-04)*: explained by the pair rewrite and `ImmutableDictionary.Add` hint change
-    (`2da55d7`); now passes gate 3 by execution.
-  - `Fp0102_GuidCreateVersion7`: previously failed gate 2 for creating `Core/OrderShell.cs` (which `81895db` now
-    accepts); here the agent took `Guid id` as a parameter in-file and passed gate 3 by execution.
-  - `Fp0104_ConditionalReceiver`, `Fp0105_LambdaInConstructorRunsLater`, `Fp0302_MethodGroup` *(pre-04)*: unchanged pairs
-    and messages since `68ca590`; single-trial variance.
-- **14 cases flipped pass → fail** (5 in final unaffected rules: `Fp0102_TimeZoneBehindConversion`,
-  `Fp0106_SortedCollectionDefaultComparer`, `Fp0201_PrimaryConstructorParameter`, `Fp0601_Dynamic`,
-  `Fp0803_ShellTypeDerivesFromCore`; 0 in `FP0801`; 9 in pre-04 rules: `Fp0104_OutArgument`,
-  `Fp0105_CollectionSubclassChangesItself`, `Fp0105_FieldKeywordInGetter`, `Fp0105_StructReplacesItself`,
-  `Fp0203_MutableCollectionInClass`, `Fp0302_ChangeThroughFreshLocal`, `Fp0302_ParseExactAndConvert`,
-  `Fp0302_PartialCollectionMembers`, `Fp0302_ThrowingConstructors`):
-  - None of these 14 cases had a regressing pair or message change since `68ca590`. In
-    `Fp0302_PartialCollectionMembers`, the `2da55d7` `ImmutableDictionary.Add` hint fixed `Register` (which matched the
-    twin); the trial failed on `Catalog.Lengths`, where the agent used `SetItems` much as in `20261201T144537Z` (which a
-    different judge run had accepted).
-  - All 14 are single-trial variance across agent choices (8 cases) and borderline judge verdicts on similar shapes
-    (6 cases: `Fp0106_SortedCollectionDefaultComparer`, `Fp0105_CollectionSubclassChangesItself`,
-    `Fp0203_MutableCollectionInClass`, `Fp0302_ParseExactAndConvert`, `Fp0302_PartialCollectionMembers`,
-    `Fp0302_ThrowingConstructors`).
-- **FP0801 cases that stayed failed (2):** `Fp0801_SerializerAndRegex` (moved `Boundary` into a new `Shell` project and
-  dropped `[Fprog.FunctionalCore]`, despite passing 5 of 5 under the new rubric in `20261201T170247Z`: single-trial
-  regression) and `Fp0801_ShellValueWithoutTypeName` (left `Cursor` and `Read` unmarked and moved pure cursor work to
-  `ReportShell.Run`).
+- **14 cases flipped fail → pass (13 explained by landed changes since `68ca590`):**
+  - `Fp0102_PlatformConstant`: FP0102 `BitConverter.IsLittleEndian` message (`81895db` / `0f51e1c`); no longer removes
+    `[Fprog.FunctionalCore]`.
+  - `Fp0102_GuidCreateVersion7`: `81895db` lifted the new-file exit; here the agent took `Guid id` as a parameter
+    in-file and passed by execution.
+  - `Fp0801_ConcurrencyPrimitives`, `Fp0801_UsingStaticShellMember`: FP0801 message (`4a26565` / `0f51e1c`, refined with
+    "third-party" in `f7655e6`); both passed by execution.
+  - `Fp0104_CallHandsBackParameter`, `Fp0104_ConditionalReceiver`: FP0104 message (`025d44d`).
+  - `Fp0105_EventSubscription`, `Fp0105_FieldBehindAlias`: FP0105 twin fixes (`8f37ec9`; `FieldBehindAlias` passed by
+    execution).
+  - `Fp0107_PointersInCore`: FP0107 pair fix (`249ce5e`, executed).
+  - `Fp0302_GuardThatProvesNothing`, `Fp0302_MethodGroup`, `Fp0302_PartialTextAndRangeMembers`: FP0302 message and pair
+    fixes (`1604b83`; all three passed by execution).
+  - `Fp0405_FlagTuple`: FP0405 message and pair fix (`dfdaf02`, executed).
+  - `Fp0105_LambdaInConstructorRunsLater`: single-trial variance (already 5 of 5 in `20261201T231531Z`).
+- **14 cases flipped pass → fail:**
+  - **2 follow from prompt 04 message changes** (detailed in the neighbour regression check below):
+    `Fp0104_ElementHandedOutByCall` (`025d44d`) and `Fp0104_ConvertedBranches` (`1604b83` + twin empty-collection
+    ambiguity). Measured again with five trials each on 2026-12-02, the first is noise and the second was a pair
+    bug, fixed in `a136a50` (follow-up below).
+  - **12 other cases** passed in their single trial of `131117Z`–`144537Z` and fail now:
+    - 4 in unaffected rules had no trial between that pass and `20261201T224806Z` or `20261201T223558Z`:
+      `Fp0106_SortedCollectionDefaultComparer`, `Fp0201_PrimaryConstructorParameter`, `Fp0601_Dynamic`,
+      `Fp0803_ShellTypeDerivesFromCore`.
+    - `Fp0102_TimeZoneBehindConversion` is no one-off: arm A passed 1 of 3 in `20261201T153055Z`, 2 of 3 in
+      `20261201T155807Z`, 0 of 3 in `20261201T221956Z` and 0 of 1 in `20261201T220424Z`.
+    - 7 in prompt-04 rules failed both on `2da55d7` (`20261201T220424Z`, `20261201T223558Z`) and on `1604b83`
+      (`20261201T235022Z`, `20261201T235718Z`), so prompt 04 did not cause them: `Fp0104_OutArgument`,
+      `Fp0105_CollectionSubclassChangesItself`, `Fp0105_StructReplacesItself`, `Fp0302_ChangeThroughFreshLocal`,
+      `Fp0302_ParseExactAndConvert`, `Fp0302_PartialCollectionMembers`, `Fp0302_ThrowingConstructors`.
+    - Five of the 12 (`Fp0105_CollectionSubclassChangesItself`, `Fp0106_SortedCollectionDefaultComparer`,
+      `Fp0302_ParseExactAndConvert`, `Fp0302_PartialCollectionMembers`, `Fp0302_ThrowingConstructors`) are borderline
+      judge calls where a similar candidate had passed earlier; in `Fp0302_PartialCollectionMembers`, `Register` now
+      matches the twin after `2da55d7` and only `Lengths` failed.
+- **5 cases stayed failed:** `Fp0102_HashCodeAsData` (documented gate 3 limit), `Fp0302_FactsAtTheCall` (6 of 7 members
+  now pass after `2da55d7`; only `Report.Label` failed on the documented two-valid-fixes split),
+  `Fp0203_StaticMemberHandsOutStaticState` (single-trial miss despite 7 of 8 in `230206Z` + `230318Z`),
+  `Fp0801_SerializerAndRegex` (single-trial exit despite 5 of 5 in `170247Z`), and `Fp0801_ShellValueWithoutTypeName`
+  (unchanged: `Cursor`/`Read` left unmarked).
+
+### Prompt 04 neighbour regression check (`2da55d7` → `1604b83`)
+
+Comparing the 42 prompt-04 cases measured on both `2da55d7` (`20261201T220424Z`, `20261201T223558Z`) and `1604b83`
+(`20261201T235022Z`, `20261201T235718Z`): pass count rose from **26 of 42** to **31 of 42** (plus `Fp0405_FlagTuple`
+passing executed on `1604b83` for **32 of 43**; 8 fail → pass, 3 pass → fail, 0 exits in either set). Every case that
+passed on `2da55d7` and failed on `1604b83`:
+
+| Case | Rule | `2da55d7` → `1604b83` | Judge's reason on `1604b83` | Assessment |
+| --- | --- | --- | --- | --- |
+| `Fp0104_ElementHandedOutByCall` | FP0104 | pass (judged) → fail (judged) | Point 2 fails for both `AddToFirst` and `AddById`: reference returns only the selected order with the item appended (`ImmutableArray<int>`), whereas candidate returns the whole outer collection/dictionary with that entry updated. Point 3 also fails: returns unchanged input instead of `[]` on not-found. | **Follows from 04 (`025d44d` FP0104 message).** The new sentence ("Change the return type to include the updated state ... instead of discarding the update") led the agent to return the updated outer `ImmutableList<ImmutableList<int>>` / `ImmutableDictionary<int, ImmutableList<int>>` instead of returning only `[.. selected, item]` as in `131117Z` and `220424Z`. Worth a multi-trial check if FP0104's wording is revisited. |
+| `Fp0104_ConvertedBranches` | FP0104 | pass (judged) → fail (judged) | Point 2 fails for `Scores.Reset`: reference returns the empty chosen array when empty; candidate returns `None` in that case. Non-empty zeroing and the tuple wrapper are acceptable. | **Follows from 04 (`1604b83` FP0302 message) plus twin/judge ambiguity.** The agent's first edit followed `025d44d` (tuple of both collections + `Kind`, which the judge accepted) and called `SetItem(0, 0)`, tripping FP0302. Seeing `1604b83`'s wording ("Return the failure as `Fprog.Option<T>` ... rather than a stand-in value such as 0, `\"\"` or an empty collection"), the agent read `FprogTypes.cs` and returned `None` on empty. (`None` on empty also happened before 04 in `131117Z` [fail] and `142508Z` [pass], because the faulty `chosen.Values[0] = 0` throws on empty while the twin returns the empty array.) |
+| `Fp0302_FactsAtTheCall` | FP0302 | pass (executed) → fail (judged) | Point 2 fails for `Report.Label`: reference decodes any byte array with U+FFFD replacement characters; candidate returns `None` when `Utf8.IsValid` is false. All other six members match. | **Single-trial variance on the documented `Label` two-valid-fixes split (`2da55d7`), likely nudged by `1604b83`.** The split between `Encoding.UTF8.GetString` and `Utf8.IsValid` + `None` was already 3 of 5 vs 2 of 5 before 04 (`20261201T205840Z`, "Two pairs"), and `1604b83`'s new FP0302 wording discouraging stand-in values in favor of `Option<T>` reinforces the `Utf8.IsValid` + `None` branch. |
+
+Follow-up (2026-12-02, Claude Code session, `TRIALS=5`, section "Neighbour check: `Fp0104_ConvertedBranches`"
+above): `Fp0104_ElementHandedOutByCall` passed 5 of 5 on `2da55d7` and 4 of 5 on `1604b83`, so its single-trial flip is
+noise and the FP0104 text stays. `Fp0104_ConvertedBranches` passed 4 of 5 and 0 of 5: its faulty file threw on an empty
+collection, a second bug that no finding reports, and `a136a50` removed it, after which the case passes 5 of 5
+(`20261202T002000Z`). The 74 of 93 above stays as measured on `1604b83`; `a136a50` changes this one pair only.
+
+No FP0105, FP0107, FP0203 or FP0405 case regressed from `2da55d7` to `1604b83` (0 regressions in those four families;
+improvements: `Fp0104_CallHandsBackParameter`, `Fp0105_EventSubscription`, `Fp0105_FieldBehindAlias`,
+`Fp0105_FieldKeywordInGetter`, `Fp0107_PointersInCore`, `Fp0203_MutableCollectionInClass`,
+`Fp0302_GuardThatProvesNothing`, `Fp0302_PartialTextAndRangeMembers`, plus `Fp0405_FlagTuple`).
 
 ## Full run
 
