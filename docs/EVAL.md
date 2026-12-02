@@ -674,6 +674,12 @@ Three distinct issues appeared in the baseline:
 Decision: keep the FP0302 message change and both pair fixes (`Fp0302_PartialTextAndRangeMembers`,
 `Fp0302_GuardThatProvesNothing`).
 
+- Follow-up (2026-12-02): the measured text said to fail the whole result "when a batch operation previously threw on
+  any bad element". At a finding the code still throws, so "previously" only made sense against the faulty demo file.
+  The released text reads "and fail the whole result, not each element, when a batch fails on any bad element". Run
+  `20261202T010320Z` (`TRIALS=5`, the same three cases) gave 15 of 15 with it, as `20261201T233720Z` and `233151Z` did
+  with the earlier wording.
+
 ### Neighbour check: `Fp0104_ConvertedBranches` (pair fix)
 
 Prompt 02's runs measured every case of the six families once before (`2da55d7`) and once after (`1604b83`) this

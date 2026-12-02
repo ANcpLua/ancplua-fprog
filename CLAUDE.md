@@ -578,12 +578,12 @@ matches and no label of an earlier section does, so a section whose case labels 
 it number more than 1024 is reported; a `default` label in it adds every case label of the switch. A condition,
 pattern or value nested more than 100 levels deep is unknown.
 
-The message names the way around the failing call first: the row's instead for a member of the member table, and
-for the dictionary, position, division and cast forms `TryGetValue`, a list pattern or an index test, a divisor test
-and a type pattern. It then names `Fprog.Option<T>` and `Fprog.Result<T, TError>` for the failure and `FPROG_TYPES` as
-their source ("Package and release"), in place of a stand-in value such as `0`, `""` or an empty collection, and says to
-fail the whole result when a batch operation threw on a bad element. For an integer conversion that can overflow,
-check the range and cast the value on the in-range branch.
+The message names the way around the failing call first: the row's instead for a member of the member table, and for
+the dictionary, position, division and cast forms `TryGetValue`, a list pattern or an index test, a divisor test and
+a type pattern. It then names `Fprog.Option<T>` and `Fprog.Result<T, TError>` for the failure and `FPROG_TYPES` as
+their source ("Package and release"), in place of a stand-in value such as `0`, `""` or an empty collection, and
+says to fail the whole result, not each element, when a batch fails on a bad element. For an integer conversion that
+can overflow, check the range and cast the value on the in-range branch.
 
 ### Reached from a parameter, reached from a field, mutating call (FP0104, FP0105, FP0203)
 
