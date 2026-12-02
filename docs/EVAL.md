@@ -671,6 +671,28 @@ Three distinct issues appeared in the baseline:
 Decision: keep the FP0302 message change and both pair fixes (`Fp0302_PartialTextAndRangeMembers`,
 `Fp0302_GuardThatProvesNothing`).
 
+### Neighbour check: `Fp0104_ConvertedBranches` (pair fix)
+
+Prompt 02's runs measured every case of the six families once before (`2da55d7`) and once after (`1604b83`) this
+work. Two FP0104 cases went from pass to fail, so the Claude Code session measured both with `TRIALS=5` on each
+commit (2026-12-02, arm A, `sonnet`):
+
+| Run | Commit | `Fp0104_ConvertedBranches` | `Fp0104_ElementHandedOutByCall` |
+| --- | --- | ---: | ---: |
+| `20261202T001042Z` | `2da55d7` | 4 of 5 | 5 of 5 |
+| `20261202T001412Z` | `1604b83` | 0 of 5 | 4 of 5 |
+| `20261202T002000Z` | pair fix on `1604b83` | 5 of 5 | - |
+
+- `Fp0104_ElementHandedOutByCall`: 5 of 5 to 4 of 5 is within noise.
+- `Fp0104_ConvertedBranches` dropped (one-sided Fisher p = 0.024). In all five trials on `1604b83` the agent
+  returned `None` when the chosen collection is empty, where the twin returns the empty array; the judge failed each
+  on that alone. The faulty file wrote `chosen.Values[0] = 0` without a test, so it threw on an empty collection, a
+  second bug that no finding reports, and the twin decided a value the file left open. Before this work agents
+  happened to keep the twin's choice; the new FP0302 text, which names an empty collection as a stand-in, leads them
+  to `None`, which is as valid. The fault is the pair's: the faulty file now writes only when the collection holds an
+  element, so FP0104 is its only bug, and the case passes 5 of 5 (p = 0.004 against `1604b83`). The FP0302
+  text stays.
+
 ## Arm B: the README block
 
 On 2026-12-01, commit `2da55d7`, arm A (file and build output alone) was compared with arm B (the same plus the

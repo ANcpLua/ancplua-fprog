@@ -10,7 +10,8 @@ public static class Scores
     public static int Reset(int[] fixedScores, List<int> openScores, bool useFixed)
     {
         (IList<int> Values, int Kind) chosen = useFixed ? (fixedScores, 0) : (openScores, 1);
-        chosen.Values[0] = 0; // expect: FP0104
+        if (chosen.Values.Count > 0)
+            chosen.Values[0] = 0; // expect: FP0104
         return chosen.Kind;
     }
 }
