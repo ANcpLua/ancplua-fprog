@@ -630,6 +630,27 @@ The new sentence ("Change the return type to include the updated state (and any 
 leave unchanged) alongside any computed result, instead of discarding the update.") succeeded in a single clean
 before-and-after round with no adaptation. Decision: keep the FP0104 message change.
 
+- Follow-up (2026-12-02, adapted): the parenthesised branch clause ("and any other candidate inputs a branch may leave
+  unchanged") offered advice the finding had no reason for outside branched targets. An intermediate attempt gated a
+  plain branch sentence ("When a branch chose the target among several inputs, return those too.") on targets reached
+  through `?:`, `??` or a switch expression. Run `20261202T013214Z` (arm A, `TRIALS=5`, `sonnet`, SDK `11.0.100`, 20
+  trials, 20 silent, 20 no exit, 20 judged) scored `Fp0104_CallHandsBackParameter` 5 of 5, `Fp0104_ConditionalReceiver`
+  4 of 5, `Fp0104_ConvertedBranches` 2 of 5 (vs 5 of 5 in `20261202T002000Z`, p = 0.0833 for drop) and
+  `Fp0104_ElementHandedOutByCall` 3 of 5 (pooled 14 of 20). The judge's reasons on `Fp0104_ConvertedBranches` showed the
+  mechanism: all five trials followed the branch sentence and returned both collections `(Kind, FixedScores, OpenScores)`
+  rather than only the chosen one, and three failed when their input types also differed from the twin's. With a changed
+  copy, the unchosen input stays unchanged and is already the caller's, so returning it is not needed in general and the
+  analyzer cannot know otherwise; the branch sentence and its reach-model plumbing were dropped. At the same time,
+  `demo/HappyPath/Fp0104_ConvertedBranches.cs` was aligned with its faulty file, which returns `chosen.Kind` (`int`), so
+  the twin now returns `(ImmutableArray<int> Values, int Kind)` instead of dropping `Kind`. With the plain message
+  ("Change the return type to include the updated state alongside any computed result, instead of discarding the
+  update.") and the aligned twin, run `20261202T014625Z` (arm A, `TRIALS=5`, `sonnet`, SDK `11.0.100`, 20 trials, 20
+  silent, 20 no exit, 20 judged, **adapted**) passed **20 of 20**: 5 of 5 on `Fp0104_CallHandsBackParameter`
+  (p = 0.0040 vs baseline `230617Z`), 5 of 5 on `Fp0104_ConditionalReceiver` (p = 0.0833 vs baseline `230617Z`; pooled
+  10 of 10 vs 2 of 10 baseline, p = 0.0004), 5 of 5 on `Fp0104_ConvertedBranches` and 5 of 5 on
+  `Fp0104_ElementHandedOutByCall` (pooled 20 of 20 vs 14 of 20 in `20261202T013214Z`, p = 0.0101). Decision: keep the
+  plain FP0104 message and the `Fp0104_ConvertedBranches` twin fix.
+
 ### FP0105 (`Fp0105_EventSubscription`, `Fp0105_FieldBehindAlias`, `Fp0105_LambdaInConstructorRunsLater`) — twin fixes, message unchanged
 
 | Run | State | `EventSubscription` | `FieldBehindAlias` | `LambdaInConstructorRunsLater` | Pooled (2 kept cases) |

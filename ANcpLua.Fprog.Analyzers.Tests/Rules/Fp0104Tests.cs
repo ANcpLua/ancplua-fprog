@@ -1,6 +1,8 @@
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace ancplua_fprog.Tests.Rules;
@@ -3259,8 +3261,54 @@ public sealed class Fp0104Tests(TestContext testContext)
                            """);
     }
 
-    private Task VerifyAsync(string source)
+    [TestMethod]
+    public Task FP0104_MessageForPlainParameterWrite_Reports()
     {
-        return FpAnalyzerTestHost.VerifyRuleAsync("FP0104", source + Types, testContext.CancellationToken);
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public static class Ops
+                           {
+                               public static int Write(Box box, List<int> scores)
+                               {
+                                   {|#0:box.Count|} = 1;
+                                   scores.{|#1:Clear|}();
+                                   return box.Count;
+                               }
+                           }
+                           """,
+            PlainMessage(0, "box"),
+            PlainMessage(1, "scores"));
+    }
+
+    [TestMethod]
+    public Task FP0104_MessageForConditionalTarget_Reports()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Ops
+                           {
+                               public static int Write(bool toFirst, Box first, Box second)
+                               {
+                                   {|#0:(toFirst ? first : second).Count|} += 1;
+                                   return first.Count + second.Count;
+                               }
+                           }
+                           """,
+            PlainMessage(0, "first"));
+    }
+
+    private static DiagnosticResult PlainMessage(int location, string parameter)
+    {
+        return new DiagnosticResult("FP0104", DiagnosticSeverity.Error)
+            .WithLocation(location)
+            .WithMessage(
+                $"Leave the data reached from parameter '{parameter}' unchanged and return a changed copy instead: a 'with' expression for a record, a new immutable collection for elements. Change the return type to include the updated state alongside any computed result, instead of discarding the update.");
+    }
+
+    private Task VerifyAsync(string source, params DiagnosticResult[] expected)
+    {
+        return FpAnalyzerTestHost.VerifyRuleAsync("FP0104", source + Types, testContext.CancellationToken, expected);
     }
 }
