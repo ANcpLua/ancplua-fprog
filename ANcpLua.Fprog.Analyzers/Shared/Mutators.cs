@@ -188,6 +188,20 @@ internal static class Mutators
     }
 
     /// <summary>
+    ///     True when a call of <paramref name="method" /> changes the storage of a struct receiver itself: MoveNext and
+    ///     Reset of a System enumerator, and an instance writer of a System collection struct. A span, memory,
+    ///     <c>ArraySegment&lt;T&gt;</c> or alternate lookup writes storage it refers to, not its own, and does not count.
+    ///     FP0201 and FP0701 read such a call as a write of the receiver.
+    /// </summary>
+    public static bool WritesStructReceiver(IMethodSymbol method)
+    {
+        method = method.ReducedFrom ?? method;
+        return method.ContainingType is { IsValueType: true } type && !IsView(type) && !IsSystemType(type, "ArraySegment", 1)
+               && !IsAlternateLookup(type)
+               && (IsEnumeratorStep(method) || IsInstanceWriter(method));
+    }
+
+    /// <summary>
     ///     The collection that a new wrapper shares its storage with: the collection of a <c>Collection&lt;T&gt;</c> or of
     ///     a read-only view in <c>System.Collections.ObjectModel</c>, and the array of an <c>ArraySegment&lt;T&gt;</c>, a
     ///     span or a memory. Null for any other creation, whose object starts fresh.

@@ -9,6 +9,11 @@ rule catalog in [CLAUDE.md](CLAUDE.md).
   `char.ToUpper('i')` gives `'İ'` (measured 2026-12-03 with SDK 11.0.100). FP0106 leaves `char` to the culture-free
   types, so nothing reported them before. The message names `char.ToUpperInvariant` and `char.ToLowerInvariant`. FP0102
   is an error in the core, so a core that calls them fails to build after the update.
+* FP0701 and FP0201 count a call that changes a struct receiver as a write of that variable: `MoveNext` or `Reset` of a
+  System enumerator and an instance writer of a System collection struct. A lambda that calls `cursor.MoveNext()` on a
+  captured `List<int>.Enumerator` now reports FP0701, and a member that calls it on a primary-constructor parameter
+  reports FP0201. `ToString`, `Equals` and `GetHashCode` stay silent. Both rules are errors in the core, so such a core
+  fails to build after the update.
 * The FP0302 message for `Add` of `ImmutableDictionary` and `ImmutableSortedDictionary` says to test the key with
   `TryGetValue` and return `None` when it holds a different value, since `Add` throws only then, or to use
   `SetItem(key, value)` when the new value may replace the old one. It used to lead with `SetItem`, which overwrites

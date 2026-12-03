@@ -1362,6 +1362,42 @@ public sealed class Fp0701Tests(TestContext testContext)
                              """);
     }
 
+    [TestMethod]
+    public Task FP0701_EnumeratorStepOnCapturedStruct_Reports()
+    {
+        // MoveNext of a struct enumerator changes the captured local itself (Mutators.WritesStructReceiver).
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public static class Steps
+                           {
+                               public static Func<bool> Step(List<int> values)
+                               {
+                                   var cursor = values.GetEnumerator();
+                                   return () => {|FP0701:cursor|}.MoveNext();
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0701_NonMutatingCallsOnCapturedStructs_NoReport()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public static class Reads
+                           {
+                               public static Func<string> Show((int, int) pair, KeyValuePair<string, int> entry) =>
+                                   () => pair.ToString() + entry.ToString() + pair.GetHashCode() + pair.Equals((1, 2));
+                           }
+                           """);
+    }
+
     private Task VerifyAsync(string source)
     {
         return FpAnalyzerTestHost.VerifyRuleAsync("FP0701", source, testContext.CancellationToken);

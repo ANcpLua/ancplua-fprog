@@ -166,6 +166,9 @@ public sealed class Fp0201MutableFieldAnalyzer : DiagnosticAnalyzer
                         case IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out } argument:
                             AddWrittenTarget(argument.Value, aliases, written);
                             break;
+                        case IInvocationOperation invocation when Mutators.WritesStructReceiver(invocation.TargetMethod):
+                            AddWrittenTarget(invocation.Instance, aliases, written);
+                            break;
                     }
 
                 foreach (var child in operation.ChildOperations)

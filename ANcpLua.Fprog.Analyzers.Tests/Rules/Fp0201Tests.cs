@@ -1179,6 +1179,35 @@ public sealed class Fp0201Tests(TestContext testContext)
                            """);
     }
 
+    [TestMethod]
+    public Task FP0201_EnumeratorStepOnPrimaryConstructorParameter_Reports()
+    {
+        // MoveNext of a struct enumerator changes the parameter's own storage (Mutators.WritesStructReceiver).
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Cursor(List<int>.Enumerator {|FP0201:cursor|})
+                           {
+                               public bool Next() => cursor.MoveNext();
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0201_NonMutatingCallsOnPrimaryConstructorStruct_NoReport()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public sealed class Pair((int, int) pair)
+                           {
+                               public string Show() => pair.ToString();
+
+                               public bool Same((int, int) other) => pair.Equals(other) && pair.GetHashCode() == other.GetHashCode();
+                           }
+                           """);
+    }
+
     private Task VerifyAsync(string source)
     {
         return FpAnalyzerTestHost.VerifyRuleAsync("FP0201", source, testContext.CancellationToken);

@@ -128,6 +128,9 @@ public sealed class Fp0701MutableCaptureAnalyzer : DiagnosticAnalyzer
                 case IInvocationOperation { TargetMethod.ContainingType.ExtensionParameter.RefKind: RefKind.Ref } invocation:
                     AddWrittenTarget(invocation.Instance, written);
                     break;
+                case IInvocationOperation invocation when Mutators.WritesStructReceiver(invocation.TargetMethod):
+                    AddWrittenTarget(invocation.Instance, written);
+                    break;
                 case IPropertyReferenceOperation { Property.ContainingType.ExtensionParameter.RefKind: RefKind.Ref } property:
                     AddWrittenTarget(property.Instance, written);
                     break;
