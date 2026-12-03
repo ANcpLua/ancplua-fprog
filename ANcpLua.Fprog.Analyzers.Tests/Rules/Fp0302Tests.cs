@@ -6083,6 +6083,321 @@ public sealed class Fp0302Tests(TestContext testContext)
                            """);
     }
 
+    [TestMethod]
+    public Task FP0302_OrdinalSequenceSearchWithConstantNeedle_NoReport()
+    {
+        // An ordinal sequence search for a constant non-empty text of length L has the known fact
+        // r == -1 || (r >= 0 && r <= n - L), so a test that rules out -1 bounds r + L by n and r + L - 1 below n.
+        return VerifyAsync("""
+                           using System;
+
+                           [Fprog.FunctionalCore]
+                           public static class Sequences
+                           {
+                               public static string AfterIndexOfOrdinal(string address)
+                               {
+                                   var at = address.IndexOf("://", StringComparison.Ordinal);
+                                   return at >= 0 ? address.Substring(at + 3) : address;
+                               }
+
+                               public static string AfterIndexOfOrdinalIgnoreCase(string address)
+                               {
+                                   var at = address.IndexOf("://", StringComparison.OrdinalIgnoreCase);
+                                   return at >= 0 ? address.Substring(at + 3) : address;
+                               }
+
+                               public static string AfterLastIndexOfOrdinal(string address)
+                               {
+                                   var at = address.LastIndexOf("://", StringComparison.Ordinal);
+                                   return at >= 0 ? address.Substring(at + 3) : address;
+                               }
+
+                               public static string AfterLastIndexOfOrdinalIgnoreCase(string text)
+                               {
+                                   var at = text.LastIndexOf("END", StringComparison.OrdinalIgnoreCase);
+                                   return at >= 0 ? text.Substring(at + 3) : text;
+                               }
+
+                               public static char IndexedEndOfNeedle(string address)
+                               {
+                                   var at = address.IndexOf("://", StringComparison.Ordinal);
+                                   return at >= 0 ? address[at + 2] : ' ';
+                               }
+
+                               public static char IndexedFromLastIndexOf(string address)
+                               {
+                                   var at = address.LastIndexOf("://", StringComparison.OrdinalIgnoreCase);
+                                   return at >= 0 ? address[at + 2] : ' ';
+                               }
+
+                               public static char IndexedMinimumLength(string address)
+                                   => address.IndexOf("://", StringComparison.Ordinal) >= 0 ? address[2] : ' ';
+
+                               public static ReadOnlySpan<char> SpanIndexOf(ReadOnlySpan<char> address)
+                               {
+                                   var at = address.IndexOf("://");
+                                   return at >= 0 ? address.Slice(at + 3) : address;
+                               }
+
+                               public static ReadOnlySpan<char> SpanIndexOfAsSpan(ReadOnlySpan<char> address)
+                               {
+                                   var at = address.IndexOf("://".AsSpan());
+                                   return at >= 0 ? address.Slice(at + 3) : address;
+                               }
+
+                               public static ReadOnlySpan<char> SpanIndexOfStatic(ReadOnlySpan<char> address)
+                               {
+                                   var at = MemoryExtensions.IndexOf(address, "://");
+                                   return at >= 0 ? address.Slice(at + 3) : address;
+                               }
+
+                               public static ReadOnlySpan<char> SpanLastIndexOf(ReadOnlySpan<char> address)
+                               {
+                                   var at = address.LastIndexOf("://");
+                                   return at >= 0 ? address.Slice(at + 3) : address;
+                               }
+
+                               public static char SpanLastIndexOfIndexer(ReadOnlySpan<char> address)
+                               {
+                                   var at = address.LastIndexOf("://".AsSpan());
+                                   return at >= 0 ? address[at + 2] : ' ';
+                               }
+
+                               public static ReadOnlySpan<char> SpanIndexOfOrdinal(ReadOnlySpan<char> address)
+                               {
+                                   var at = address.IndexOf("://", StringComparison.Ordinal);
+                                   return at >= 0 ? address.Slice(at + 3) : address;
+                               }
+
+                               public static ReadOnlySpan<char> SpanIndexOfOrdinalIgnoreCase(ReadOnlySpan<char> address)
+                               {
+                                   var at = address.IndexOf("://", StringComparison.OrdinalIgnoreCase);
+                                   return at >= 0 ? address.Slice(at + 3) : address;
+                               }
+
+                               public static char SpanIndexOfOrdinalIgnoreCaseIndexer(ReadOnlySpan<char> address)
+                               {
+                                   var at = address.IndexOf("://".AsSpan(), StringComparison.OrdinalIgnoreCase);
+                                   return at >= 0 ? address[at + 2] : ' ';
+                               }
+
+                               public static Span<char> MutableSpanIndexOf(Span<char> address)
+                               {
+                                   var at = address.IndexOf("://");
+                                   return at >= 0 ? address.Slice(at + 3) : address;
+                               }
+
+                               public static Span<char> MutableSpanLastIndexOf(Span<char> address)
+                               {
+                                   var at = address.LastIndexOf("://");
+                                   return at >= 0 ? address.Slice(at + 3) : address;
+                               }
+
+                               public static string ConstNeedle(string address)
+                               {
+                                   const string marker = "://";
+                                   var at = address.IndexOf(marker, StringComparison.Ordinal);
+                                   return at >= 0 ? address.Substring(at + 3) : address;
+                               }
+
+                               public static string LengthOneNeedle(string text)
+                                   => text.Substring(text.IndexOf(":", StringComparison.Ordinal) + 1);
+
+                               public static string HoistedEndTestedAgainstLength(string address)
+                               {
+                                   var end = address.IndexOf("://", StringComparison.Ordinal) + 3;
+                                   return end >= 3 ? address.Substring(end) : address;
+                               }
+
+                               public static string IndexOfWithStart(string address)
+                               {
+                                   var at = address.IndexOf("://", 0, StringComparison.Ordinal);
+                                   return at >= 0 ? address.Substring(at + 3) : address;
+                               }
+
+                               public static string NamedArguments(string address)
+                               {
+                                   var at = address.IndexOf(comparisonType: StringComparison.Ordinal, value: "://");
+                                   return at >= 0 ? address.Substring(at + 3) : address;
+                               }
+
+                               public static string RangeSlice(string address)
+                               {
+                                   var at = address.IndexOf("://", StringComparison.Ordinal);
+                                   return at >= 0 ? address[(at + 3)..] : address;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_OrdinalSequenceSearchOutsideBoundOrMissOpen_Reports()
+    {
+        // Offsets past L, culture searches, empty or non-constant needles, SearchValues<string>, and paths where the
+        // miss (-1) stays open must all report.
+        return VerifyAsync("""
+                           using System;
+                           using System.Buffers;
+
+                           [Fprog.FunctionalCore]
+                           public static class Sequences
+                           {
+                               public static string PastNeedleSubstring(string address)
+                               {
+                                   var at = address.IndexOf("://", StringComparison.Ordinal);
+                                   return at >= 0 ? address.{|FP0302:Substring|}(at + 4) : address;
+                               }
+
+                               public static char PastNeedleIndexer(string address)
+                               {
+                                   var at = address.IndexOf("://", StringComparison.Ordinal);
+                                   return at >= 0 ? {|FP0302:address[at + 3]|} : ' ';
+                               }
+
+                               public static ReadOnlySpan<char> PastNeedleSpanSlice(ReadOnlySpan<char> address)
+                               {
+                                   var at = address.IndexOf("://");
+                                   return at >= 0 ? address.{|FP0302:Slice|}(at + 4) : address;
+                               }
+
+                               public static ReadOnlySpan<char> PastNeedleSpanLastIndexOf(ReadOnlySpan<char> address)
+                               {
+                                   var at = address.LastIndexOf("://");
+                                   return at >= 0 ? address.{|FP0302:Slice|}(at + 4) : address;
+                               }
+
+                               public static string DefaultCultureIndexOf(string address)
+                               {
+                                   var at = address.IndexOf("://");
+                                   return at >= 0 ? address.{|FP0302:Substring|}(at + 3) : address;
+                               }
+
+                               public static string DefaultCultureLastIndexOf(string address)
+                               {
+                                   var at = address.LastIndexOf("://");
+                                   return at >= 0 ? address.{|FP0302:Substring|}(at + 3) : address;
+                               }
+
+                               public static string InvariantCultureIndexOf(string address)
+                               {
+                                   var at = address.IndexOf("://", StringComparison.InvariantCulture);
+                                   return at >= 0 ? address.{|FP0302:Substring|}(at + 3) : address;
+                               }
+
+                               public static string InvariantCultureIgnoreCaseIndexOf(string address)
+                               {
+                                   var at = address.IndexOf("://", StringComparison.InvariantCultureIgnoreCase);
+                                   return at >= 0 ? address.{|FP0302:Substring|}(at + 3) : address;
+                               }
+
+                               public static string CurrentCultureLastIndexOf(string address)
+                               {
+                                   var at = address.LastIndexOf("://", StringComparison.CurrentCulture);
+                                   return at >= 0 ? address.{|FP0302:Substring|}(at + 3) : address;
+                               }
+
+                               public static ReadOnlySpan<char> SpanInvariantCulture(ReadOnlySpan<char> address)
+                               {
+                                   var at = address.IndexOf("://", StringComparison.InvariantCulture);
+                                   return at >= 0 ? address.{|FP0302:Slice|}(at + 3) : address;
+                               }
+
+                               public static string VariableComparison(string address, StringComparison comparison)
+                               {
+                                   var at = address.{|FP0302:IndexOf|}("://", comparison);
+                                   return at >= 0 ? address.{|FP0302:Substring|}(at + 3) : address;
+                               }
+
+                               public static string EmptyStringNeedle(string address)
+                               {
+                                   var at = address.IndexOf("", StringComparison.Ordinal);
+                                   return at >= 0 ? address.{|FP0302:Substring|}(at + 1) : address;
+                               }
+
+                               public static ReadOnlySpan<char> EmptySpanNeedle(ReadOnlySpan<char> address)
+                               {
+                                   var at = address.IndexOf("");
+                                   return at >= 0 ? address.{|FP0302:Slice|}(at + 1) : address;
+                               }
+
+                               public static ReadOnlySpan<char> EmptySpanAsSpanNeedle(ReadOnlySpan<char> address)
+                               {
+                                   var at = address.IndexOf("".AsSpan(), StringComparison.Ordinal);
+                                   return at >= 0 ? address.{|FP0302:Slice|}(at + 1) : address;
+                               }
+
+                               public static string VariableStringNeedle(string address, string needle)
+                               {
+                                   var at = address.IndexOf(needle, StringComparison.Ordinal);
+                                   return at >= 0 ? address.{|FP0302:Substring|}(at + 1) : address;
+                               }
+
+                               public static ReadOnlySpan<char> VariableSpanNeedle(ReadOnlySpan<char> address, ReadOnlySpan<char> needle)
+                               {
+                                   var at = address.IndexOf(needle);
+                                   return at >= 0 ? address.{|FP0302:Slice|}(at + 1) : address;
+                               }
+
+                               public static ReadOnlySpan<char> VariableAsSpanNeedle(ReadOnlySpan<char> address, string needle)
+                               {
+                                   var at = address.IndexOf(needle.AsSpan(), StringComparison.Ordinal);
+                                   return at >= 0 ? address.{|FP0302:Slice|}(at + 1) : address;
+                               }
+
+                               public static ReadOnlySpan<char> SearchValuesStringNeedle(ReadOnlySpan<char> address, SearchValues<string> needles)
+                               {
+                                   var at = address.IndexOfAny(needles);
+                                   return at >= 0 ? address.{|FP0302:Slice|}(at + 1) : address;
+                               }
+
+                               public static ReadOnlySpan<char> SlicedConstantNeedle(ReadOnlySpan<char> address)
+                               {
+                                   var at = address.IndexOf("://".{|FP0302:AsSpan|}(1));
+                                   return at >= 0 ? address.{|FP0302:Slice|}(at + 2) : address;
+                               }
+
+                               public static string UntestedPositionString(string address)
+                                   => address.{|FP0302:Substring|}(address.IndexOf("://", StringComparison.Ordinal) + 3);
+
+                               public static ReadOnlySpan<char> UntestedPositionSpan(ReadOnlySpan<char> address)
+                                   => address.{|FP0302:Slice|}(address.IndexOf("://") + 3);
+
+                               public static string MissBranchNeedsLengthMinusOne(string address)
+                               {
+                                   var at = address.IndexOf("://", StringComparison.Ordinal);
+                                   return at < 0 ? address.{|FP0302:Substring|}(2) : address;
+                               }
+
+                               public static char MissBranchIndexer(string address)
+                               {
+                                   var at = address.IndexOf("://", StringComparison.Ordinal);
+                                   return at == -1 ? {|FP0302:address[1]|} : address[at + 2];
+                               }
+
+                               public static string HoistedPlusNeedleTestedNonNegativeString(string address)
+                               {
+                                   var end = address.IndexOf("://", StringComparison.Ordinal) + 3;
+                                   return end >= 0 ? address.{|FP0302:Substring|}(end) : address;
+                               }
+
+                               public static ReadOnlySpan<char> HoistedPlusNeedleTestedNonNegativeSpan(ReadOnlySpan<char> address)
+                               {
+                                   var end = address.IndexOf("://") + 3;
+                                   return end >= 0 ? address.{|FP0302:Slice|}(end) : address;
+                               }
+
+                               public static int ForLoopFromLastIndexOfPlusOffset(string address)
+                               {
+                                   var sum = 0;
+                                   for (var i = address.LastIndexOf("://", StringComparison.Ordinal) + 2; i >= 0; i--)
+                                       sum += {|FP0302:address[i]|};
+
+                                   return sum;
+                               }
+                           }
+                           """);
+    }
+
     private Task VerifyAsync(string source)
     {
         return FpAnalyzerTestHost.VerifyRuleAsync("FP0302", source, testContext.CancellationToken);

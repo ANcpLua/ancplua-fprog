@@ -432,19 +432,37 @@ path condition. `ANcpLua.Fprog.Analyzers/Shared/PartialUseGuards*.cs` decides it
   `…AnyExcept`, `…AnyInRange` and `…AnyExceptInRange` forms of a `string`, of `MemoryExtensions` over a span, and of
   `Array` over an array whose type shows one dimension with lower bound 0 (`T[]`). It is a variable with the known
   fact `r >= -1`, since a miss gives -1. When the call searches the collection of the use, read through parentheses
-  and conversions without an operator method, and the size is stable from the call to the use, `r` is also at most
-  `n - 1` for a search for one element and at most `n` for any other. A search for one element looks for a `char` or
-  `Rune` of a string, by ordinal comparison or a constant `Ordinal` or `OrdinalIgnoreCase`, for one of a set of chars,
-  or for a span or array element, one of a set of elements or one in a range. The others look for a sequence, compare
-  by culture, or take a `SearchValues<string>`, and an empty needle, or one the culture ignores, matches at `n`.
+  and conversions without an operator method, and the size is stable from the call to the use, `r` also has an upper
+  bound:
+  - for a search for one element, `r <= n - 1`: a `char` or `Rune` of a string (ordinal by default, or with constant
+    `Ordinal` or `OrdinalIgnoreCase`), one of a set of chars, or a span or array element, one of a set of elements or
+    one in a range;
+  - for an ordinal sequence search (`IndexOf` or `LastIndexOf`) whose needle is a constant, non-empty text of length
+    `L` (also when converted or turned into a span by `AsSpan()`), `r == -1 || (r >= 0 && r <= n - L)` (which for
+    `L = 1` reduces to `r <= n - 1` since `n >= 0` and `r >= -1`): a string overload with constant `Ordinal` or
+    `OrdinalIgnoreCase`, or a `MemoryExtensions` span overload that compares ordinally (the two-parameter overloads or
+    the three-parameter overload with constant `Ordinal` or `OrdinalIgnoreCase`). The disjunction keeps the miss open
+    when `n < L - 1`, so an unchecked `address.Substring(address.IndexOf("://", StringComparison.Ordinal) + 3)` still
+    reports because `""` throws;
+  - for any other search, `r <= n`: a culture comparison, a string sequence overload without `StringComparison` (which
+    compares by culture), an empty or non-constant needle, or a `SearchValues<string>`, since an empty needle, or one
+    the culture ignores, matches at `n` or above `n - L`.
   Measured on 2026-12-01 with SDK 11.0.100 (ICU, macOS) over 20,007 strings of up to 8 characters with ignorable,
   expanding, combining and surrogate characters, under the invariant, de-DE, tr-TR and en-US cultures: no element
   search above `n - 1` in 480,168 to 1,120,392 calls per overload family, none above `n` in up to 16,325,712 calls
   of the others, and none below -1; `"abc".LastIndexOf("", StringComparison.Ordinal)` and
   `"abc".LastIndexOf("\u00AD", StringComparison.InvariantCulture)` give 3, `"".IndexOf('\u00AD',
   StringComparison.InvariantCulture)` gives 0, and `Array.IndexOf` of an array with lower bound -5 answers a miss
-  with -6. So `path.Substring(path.LastIndexOf('/') + 1)` is guarded, and `path.Substring(path.LastIndexOf('/'))`
-  reports, since a path without `/` gives -1.
+  with -6. Measured on 2026-12-03 with SDK 11.0.100 (ICU, macOS) in
+  `PartialUseGuardsTests.OrdinalSequenceSearchBoundHoldsOverGeneratedTextAndNeedles` over 2,000 generated texts and
+  120 non-empty needles covering both cases, special case-mapping characters, surrogates and the soft hyphen:
+  2,400,000 calls across `string` (`Ordinal`, `OrdinalIgnoreCase`), `ReadOnlySpan<char>` and `Span<char>` `IndexOf`
+  and `LastIndexOf` produced 112,376 matches, none above `n - L` and none below -1, while
+  `"ab".IndexOf("a\u00ADb", …)` gave 0 (`> n - L = -1`) under the invariant, de-DE, en-US and tr-TR cultures. So
+  `path.Substring(path.LastIndexOf('/') + 1)` and `at >= 0 ? address.Substring(at + 3) : address` after
+  `var at = address.IndexOf("://", StringComparison.Ordinal);` are guarded, while
+  `path.Substring(path.LastIndexOf('/'))` and `address.Substring(address.IndexOf("://", StringComparison.Ordinal) + 3)`
+  report because a miss gives -1.
 - **Bad state**: a value of the subjects for which the operation fails. Division and remainder: `d = 0`. `c[i]`:
   `i < 0` or `i >= n`. `c[^k]`: `k < 1` or `k > n`. `c[a..b]`: `a < 0`, `b > n` or `a > b`, where `^k` stands for
   `n - k`, an omitted start for `0` and an omitted end for `n`. `x.Value`: `x` is null. A member of the member
@@ -920,10 +938,11 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   it or by such a local, or a `for` variable that starts there: a pattern variable, a field, a local written again,
   a search of another expression such as `text.AsSpan().IndexOf(':')` against `text`, a write to the collection
   between the search and the use, also inside the arguments of either, and `IndexOf` of a list or an immutable
-  collection leave `r` without an upper bound. A search for a sequence can match at `n`, so after
-  `var at = text.IndexOf("://", StringComparison.Ordinal);` the use `text.Substring(at + 3)` under `at >= 0` reports
-  although a found `"://"` ends within the text; test `at + 3 <= text.Length` as well. Rewrite such a test in the
-  fragment, or use a total alternative. The rule reads `+`
+  collection leave `r` without an upper bound. A sequence search that compares by culture, takes a non-constant needle
+  or takes a `SearchValues<string>` still gets only `r <= n`, so after
+  `var at = text.IndexOf("://", StringComparison.InvariantCulture);` the use `text.Substring(at + 3)` under `at >= 0`
+  reports (a culture can ignore characters in the needle and match above `n - 3`); test `at + 3 <= text.Length` as
+  well, or use an ordinal comparison. Rewrite such a test in the fragment, or use a total alternative. The rule reads `+`
   and `-` as mathematical integers, so a test that holds because its arithmetic overflows, such as
   `k + 1 <= c.Length` for `k = int.MaxValue` or `d - int.MinValue < 0` for `d = 0`, is at the numeric limit below.
 - FP0303 (b) relies on nullable annotations.

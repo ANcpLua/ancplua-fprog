@@ -174,6 +174,147 @@ public sealed class PartialUseGuardsTests(TestContext testContext)
         Assert.IsFalse(verdicts[^1], "default");
     }
 
+    /// <summary>
+    ///     Measures the sequence-search upper bound on real string and span calls over generated text and non-empty
+    ///     needles (both cases, characters with special case mapping, surrogates, soft hyphen): every ordinal match
+    ///     lies at or below <c>n - L</c>, while culture searches match above <c>n - L</c> for a soft hyphen.
+    /// </summary>
+    [TestMethod]
+    public void OrdinalSequenceSearchBoundHoldsOverGeneratedTextAndNeedles()
+    {
+        string[] pieces =
+        [
+            "a", "A", "b", "B", "k", "K", "s", "S",
+            "i", "I", "\u0130", "\u0131",
+            "\u00DF", "\u1E9E",
+            "\u212A",
+            "\u03C3", "\u03C2", "\u03A3",
+            "\u01C4", "\u01C5", "\u01C6",
+            "\uFB00",
+            "e", "\u0301", "\u00E9",
+            "\U00010400", "\U00010428",
+            "\uD801", "\uDC00",
+            "\u00AD"
+        ];
+
+        var random = new Random(20261203);
+        var texts = new HashSet<string>(
+        [
+            "", "ab", "a\u00ADb", "ss", "SS", "\u00DF", "\u00DF\u00DF", "ff", "\uFB00",
+            "\U00010400\U00010428", "\uD801\uDC00", "iI\u0130\u0131", "k\u212A",
+            "\u03C3\u03C2\u03A3", "e\u0301\u00E9", "://", "a://b"
+        ], StringComparer.Ordinal);
+        foreach (var piece in pieces)
+            texts.Add(piece);
+
+        var textBuilder = new StringBuilder();
+        while (texts.Count < 2000)
+        {
+            textBuilder.Clear();
+            var count = random.Next(1, 8);
+            for (var index = 0; index < count; index++)
+                textBuilder.Append(pieces[random.Next(pieces.Length)]);
+
+            texts.Add(textBuilder.ToString());
+        }
+
+        var needles = new HashSet<string>(
+        [
+            "ab", "aB", "a\u00ADb", "ss", "SS", "\u00DFs", "\u00DF\u00DF", "ff", "\uFB00a",
+            "i\u0130", "I\u0131", "k\u212A", "\u03C3\u03C2", "\u03A3\u03C2", "e\u0301",
+            "\U00010400a", "\U00010428A", "\uD801\uDC00", "\u00AD\u00AD", "://"
+        ], StringComparer.Ordinal);
+        foreach (var piece in pieces)
+            needles.Add(piece);
+
+        while (needles.Count < 120)
+        {
+            textBuilder.Clear();
+            var count = random.Next(2, 5);
+            for (var index = 0; index < count; index++)
+                textBuilder.Append(pieces[random.Next(pieces.Length)]);
+
+            needles.Add(textBuilder.ToString());
+        }
+
+        var needleList = needles.ToList();
+        var calls = 0;
+        var matches = 0;
+
+        foreach (var text in texts)
+        {
+            var textSpan = text.AsSpan();
+            var buffer = text.ToCharArray();
+            foreach (var needle in needleList)
+            {
+                var needleSpan = needle.AsSpan();
+                var max = text.Length - needle.Length;
+
+                Check(text.IndexOf(needle, StringComparison.Ordinal), max, "string.IndexOf(Ordinal)", text, needle);
+                Check(text.IndexOf(needle, StringComparison.OrdinalIgnoreCase), max, "string.IndexOf(OrdinalIgnoreCase)", text, needle);
+                Check(text.LastIndexOf(needle, StringComparison.Ordinal), max, "string.LastIndexOf(Ordinal)", text, needle);
+                Check(text.LastIndexOf(needle, StringComparison.OrdinalIgnoreCase), max, "string.LastIndexOf(OrdinalIgnoreCase)", text, needle);
+                Check(textSpan.IndexOf(needleSpan), max, "ReadOnlySpan.IndexOf", text, needle);
+                Check(textSpan.LastIndexOf(needleSpan), max, "ReadOnlySpan.LastIndexOf", text, needle);
+                Check(textSpan.IndexOf(needleSpan, StringComparison.Ordinal), max, "ReadOnlySpan.IndexOf(Ordinal)", text, needle);
+                Check(textSpan.IndexOf(needleSpan, StringComparison.OrdinalIgnoreCase), max, "ReadOnlySpan.IndexOf(OrdinalIgnoreCase)", text, needle);
+                Check(buffer.AsSpan().IndexOf(needleSpan), max, "Span.IndexOf", text, needle);
+                Check(buffer.AsSpan().LastIndexOf(needleSpan), max, "Span.LastIndexOf", text, needle);
+            }
+        }
+
+        Assert.AreEqual(2_400_000, calls);
+        Assert.IsGreaterThan(50_000, matches);
+        testContext.WriteLine($"OrdinalSequenceSearchBound: calls={calls}, matches={matches}");
+
+        // Counterexamples: culture searches ignore the soft hyphen and match above n - L (-1 for "ab" and "a\u00ADb").
+        const string haystack = "ab";
+        const string softHyphenNeedle = "a\u00ADb";
+        var softHyphenBound = haystack.Length - softHyphenNeedle.Length;
+        Assert.AreEqual(-1, softHyphenBound);
+
+        Assert.IsGreaterThan(softHyphenBound, haystack.IndexOf(softHyphenNeedle, StringComparison.InvariantCulture));
+        Assert.IsGreaterThan(softHyphenBound, haystack.IndexOf(softHyphenNeedle, StringComparison.InvariantCultureIgnoreCase));
+        Assert.IsGreaterThan(softHyphenBound, haystack.LastIndexOf(softHyphenNeedle, StringComparison.InvariantCulture));
+        Assert.IsGreaterThan(softHyphenBound, haystack.AsSpan().IndexOf(softHyphenNeedle.AsSpan(), StringComparison.InvariantCulture));
+
+        var savedCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            string[] cultures = ["de-DE", "en-US", "tr-TR"];
+            foreach (var name in cultures)
+            {
+                var culture = CultureInfo.GetCultureInfo(name);
+                CultureInfo.CurrentCulture = culture;
+                Assert.IsGreaterThan(softHyphenBound, haystack.IndexOf(softHyphenNeedle, StringComparison.CurrentCulture), name);
+                Assert.IsGreaterThan(softHyphenBound, haystack.IndexOf(softHyphenNeedle, StringComparison.CurrentCultureIgnoreCase), name);
+                Assert.IsGreaterThan(softHyphenBound, haystack.LastIndexOf(softHyphenNeedle, StringComparison.CurrentCulture), name);
+                Assert.IsGreaterThan(softHyphenBound, haystack.AsSpan().IndexOf(softHyphenNeedle.AsSpan(), StringComparison.CurrentCulture), name);
+                Assert.IsGreaterThan(softHyphenBound, culture.CompareInfo.IndexOf(haystack, softHyphenNeedle, CompareOptions.None), name);
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = savedCulture;
+        }
+
+        // An empty needle matches at n even under ordinal comparison.
+        Assert.AreEqual(haystack.Length, haystack.LastIndexOf("", StringComparison.Ordinal));
+        Assert.AreEqual(haystack.Length, haystack.AsSpan().LastIndexOf(ReadOnlySpan<char>.Empty));
+
+        void Check(int position, int max, string form, string text, string needle)
+        {
+            calls++;
+            Assert.IsGreaterThanOrEqualTo(-1, position, $"{form} below -1");
+            if (position < 0)
+                return;
+
+            matches++;
+            Assert.IsLessThanOrEqualTo(max, position,
+                $"{form} matched at {position} > {max} (text len {text.Length}, needle len {needle.Length})");
+        }
+    }
+
     private static string Source(IEnumerable<Case> cases)
     {
         var source = new StringBuilder();

@@ -5,6 +5,8 @@ rule catalog in [CLAUDE.md](CLAUDE.md).
 
 ## 0.11.0 (unreleased)
 
+* FP0302 now bounds a found ordinal `IndexOf` or `LastIndexOf` of a `string` or span with a constant non-empty text
+  needle of length `L` by `n - L`, so FP0302 reports less for uses such as `at >= 0 ? text.Substring(at + 3) : text`.
 * FP0102 reports `char.ToUpper(char)` and `char.ToLower(char)`, which read the current culture: under tr-TR
   `char.ToUpper('i')` gives `'İ'` (measured 2026-12-03 with SDK 11.0.100). FP0106 leaves `char` to the culture-free
   types, so nothing reported them before. The message names `char.ToUpperInvariant` and `char.ToLowerInvariant`. FP0102
