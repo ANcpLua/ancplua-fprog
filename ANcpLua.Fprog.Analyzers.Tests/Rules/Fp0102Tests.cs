@@ -35,6 +35,8 @@ public sealed class Fp0102Tests(TestContext testContext)
     [DataRow("StringComparer.{|FP0102:CurrentCultureIgnoreCase|}")]
     [DataRow("StringComparison.{|FP0102:CurrentCulture|}")]
     [DataRow("StringComparison.{|FP0102:CurrentCultureIgnoreCase|}")]
+    [DataRow("char.{|FP0102:ToUpper|}(letter)")]
+    [DataRow("char.{|FP0102:ToLower|}(letter)")]
     public Task FP0102_HiddenPlatformMember_Reports(string expression)
     {
         return VerifyAsync($$"""
@@ -44,7 +46,7 @@ public sealed class Fp0102Tests(TestContext testContext)
                              [Fprog.FunctionalCore]
                              public static class Sample
                              {
-                                 public static object Test(DateTime date, DateTimeOffset offset, string zone) => {{expression}};
+                                 public static object Test(DateTime date, DateTimeOffset offset, string zone, char letter) => {{expression}};
                              }
                              """);
     }
@@ -310,6 +312,12 @@ public sealed class Fp0102Tests(TestContext testContext)
                                public static int Hash(int number, Guid id, DateTime day) => number.GetHashCode() ^ id.GetHashCode() ^ day.GetHashCode();
 
                                public static string Text(int number) => number.ToString(CultureInfo.InvariantCulture);
+
+                               public static char Upper(char letter) => char.ToUpperInvariant(letter);
+
+                               public static char Lower(char letter) => char.ToLowerInvariant(letter);
+
+                               public static char Cultured(char letter) => char.ToUpper(letter, CultureInfo.InvariantCulture);
                            }
                            """);
     }

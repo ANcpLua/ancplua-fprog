@@ -379,6 +379,10 @@ for a dictionary, `OrderBy(pair => pair.Key, StringComparer.Ordinal)`, or hold a
 ### FP0106: current culture
 
 Culture-free types: `char`, `bool`, `Guid`, `Rune`, `Version`, `Uri`, every enum, and `string` for `ToString`.
+A member of these types that reads the current culture anyway has a `hidden(culture)` row in the member table and
+goes to FP0102: `char.ToUpper(char)` and `char.ToLower(char)`. `CultureFreeOverloadTests` lists every member of these
+types with an overload that adds a `CultureInfo` or `IFormatProvider` and holds each to a row or to a reason why the
+provider changes nothing.
 
 | Form | At |
 | --- | --- |

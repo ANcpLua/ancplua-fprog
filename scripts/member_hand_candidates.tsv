@@ -10,7 +10,8 @@
 #                    (count differs from capacity).
 #   hidden-measured  the result differed between processes run with another TZ or LANG, or with nothing changed,
 #                    for argument values that carry no hidden input themselves. A difference by culture alone is
-#                    left to FP0106 when the type has the same overload plus an IFormatProvider or CultureInfo.
+#                    left to FP0106 when the type has the same overload plus an IFormatProvider or CultureInfo and
+#                    is not one of FP0106's culture-free types, whose members FP0106 skips (char.ToUpper, 2026-12-03).
 #   hidden-database  looks up the machine's time-zone, culture or encoding data by name, or lists it (case C5).
 #   hidden-platform  depends on the platform: byte order (case C7), pointer size, hardware vector width.
 #   hidden-global    reads or writes process-wide mutable state: the string intern pool, registered encodings,
@@ -65,6 +66,8 @@ M:System.Byte.Clamp(System.Byte,System.Byte,System.Byte)	math-twin
 M:System.Byte.CreateChecked``1(``0)	math-twin
 M:System.Byte.DivRem(System.Byte,System.Byte)	math-twin
 M:System.Byte.Sign(System.Byte)	math-twin
+M:System.Char.ToLower(System.Char)	hidden-measured
+M:System.Char.ToUpper(System.Char)	hidden-measured
 M:System.Collections.BitArray.#ctor(System.ReadOnlySpan{System.Boolean})	undocumented
 M:System.Collections.BitArray.#ctor(System.ReadOnlySpan{System.Byte})	undocumented
 M:System.Collections.BitArray.#ctor(System.ReadOnlySpan{System.Int32})	undocumented

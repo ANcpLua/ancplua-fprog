@@ -332,6 +332,8 @@ M:System.Char.IsSymbol(System.String,System.Int32)	partial	0 <= index && index <
 M:System.Char.IsUpper(System.String,System.Int32)	partial	0 <= index && index <= n - 1	check 0 <= index && index < s.Length first
 M:System.Char.IsWhiteSpace(System.String,System.Int32)	partial	0 <= index && index <= n - 1	check 0 <= index && index < s.Length first
 M:System.Char.Parse(System.String)	partial	n == 1	char.TryParse(s, out var c)
+M:System.Char.ToLower(System.Char)	hidden(culture)		char.ToLowerInvariant(c), or ToLower(c, culture) with a culture passed in
+M:System.Char.ToUpper(System.Char)	hidden(culture)		char.ToUpperInvariant(c), or ToUpper(c, culture) with a culture passed in
 M:System.Collections.ArrayList.#ctor(System.Collections.ICollection)	partial		ImmutableArray.CreateRange(c.Cast<object>()), which accepts a multidimensional array
 M:System.Collections.ArrayList.#ctor(System.Int32)	partial	capacity >= 0	check capacity >= 0 first
 M:System.Collections.ArrayList.Add(System.Object)	partial,effect		ImmutableList<object>.Add, which returns a new list
