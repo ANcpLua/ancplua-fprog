@@ -77,8 +77,9 @@ TRIALS ?= 3
 ARMS ?= A,B
 MODEL ?= sonnet
 JUDGE_MODEL ?= $(MODEL)
+MAX_COST_USD ?= 0
 
 .PHONY: eval
 eval: ## Measure the messages: headless agents fix each demo case from its findings (spends tokens)
 	python3 -B scripts/eval.py run --rules '$(RULES)' --cases '$(CASES)' --trials '$(TRIALS)' --arms '$(ARMS)' \
-	  --model '$(MODEL)' --judge-model '$(JUDGE_MODEL)'
+	  --model '$(MODEL)' --judge-model '$(JUDGE_MODEL)' --max-cost-usd '$(MAX_COST_USD)'

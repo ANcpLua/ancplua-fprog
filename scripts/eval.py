@@ -25,7 +25,9 @@ Isolation: the session loads no user or local settings (--setting-sources projec
 owner's CLAUDE.md, rules, hooks, plugins and synced skills stay out; --strict-mcp-config without a config loads no
 MCP server or claude.ai connector; --disable-slash-commands removes skills and commands; --tools limits the tools to
 Read, Edit, Write, Bash, Glob and Grep; auto memory is off; CLAUDE* variables of a calling session are removed from
-the environment. Authentication is the account login. Each trial records the session's init message (tools, MCP
+the environment. Authentication is the account login, or, when FPROG_EVAL_API_KEY_FILE names a file with an
+Anthropic API key, that key: every session must then report apiKeySource ANTHROPIC_API_KEY, and the run stops at
+the first that doesn't, so nothing falls back to the subscription. Each trial records the session's init message (tools, MCP
 servers, skills, plugins) and whether a tool call named the repository's path.
 
 Gates, in order:
@@ -60,6 +62,8 @@ RUBRIC = os.path.join(EVAL, "rubric.md")
 ANALYZER_PROJECT = os.path.join(REPO, "ANcpLua.Fprog.Analyzers", "ANcpLua.Fprog.Analyzers.csproj")
 FPROG_TYPES = os.path.join(REPO, "ANcpLua.Fprog.Analyzers", "contentFiles", "FprogTypes.cs")
 ARTIFACTS = os.path.join(REPO, "artifacts", "eval")
+# Set in main() from FPROG_EVAL_API_KEY_FILE; None means the account login.
+API_KEY = None
 
 INSTRUCTION = "Make the build pass."
 BUILD_COMMAND = ["dotnet", "build", "-nologo", "-v", "q"]
@@ -129,7 +133,36 @@ def clean_environment():
     environment = {key: value for key, value in os.environ.items() if not key.startswith(("CLAUDE", "ANTHROPIC"))}
     environment.update({"DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1", "MSBUILDTERMINALLOGGER": "off",
                         "DISABLE_AUTOUPDATER": "1"})
+    if API_KEY:
+        environment["ANTHROPIC_API_KEY"] = API_KEY
     return environment
+
+
+def load_api_key():
+    """The key named by FPROG_EVAL_API_KEY_FILE, or None. A named file that can't be read stops before any session."""
+    path = os.environ.get("FPROG_EVAL_API_KEY_FILE")
+    if not path:
+        return None
+    try:
+        key = read(path).strip()
+    except OSError as error:
+        raise SystemExit(f"FPROG_EVAL_API_KEY_FILE: {error}") from None
+    if not key:
+        raise SystemExit(f"FPROG_EVAL_API_KEY_FILE: {path} is empty")
+    return key
+
+
+class BudgetReached(Exception):
+    """The run spent its --max-cost-usd."""
+
+
+def cost_in(value):
+    """Sum of every cost_usd in a trial record: the agent's session and the judge's, at API rates."""
+    if isinstance(value, dict):
+        return sum(v if k == "cost_usd" and isinstance(v, (int, float)) else cost_in(v) for k, v in value.items())
+    if isinstance(value, list):
+        return sum(cost_in(v) for v in value)
+    return 0.0
 
 
 def run(command, cwd, timeout, stdin=None):
@@ -352,6 +385,9 @@ def run_agent(directory, prompt, model, timeout, transcript):
     if err.strip():
         write(transcript + ".stderr", err)
     summary = session_summary(out.splitlines())
+    source = (summary["init"] or {}).get("apiKeySource")
+    if API_KEY and source != "ANTHROPIC_API_KEY":
+        raise SystemExit(f"stopped: the session reported apiKeySource {source!r}, not the API key; no further session runs")
     return {"exit": code, "timed_out": timed_out, "wall_s": round(time.monotonic() - started, 1),
             "init": summary["init"], "usage": usage_of(summary["result"]), "tool_calls": summary["tool_calls"],
             "touched_repository": summary["touched_repository"],
@@ -528,7 +564,8 @@ def command_run(arguments):
                 "commit": git("rev-parse", "HEAD"), "dirty": bool(git("status", "--porcelain", "--untracked-files=no")),
                 "model": arguments.model, "judge_model": arguments.judge_model, "trials": arguments.trials, "arms": arms,
                 "claude_code": tool_version(["claude", "--version"]), "sdk": tool_version(["dotnet", "--version"]),
-                "work": workspace.root, "rules": sorted(rules), "cases_filter": names},
+                "work": workspace.root, "rules": sorted(rules), "cases_filter": names,
+                "auth": "api_key" if API_KEY else "account", "max_cost_usd": arguments.max_cost_usd, "spent_usd": 0.0},
         "cases": {}, "trials": [],
     }
     started = time.monotonic()
@@ -547,10 +584,18 @@ def command_run(arguments):
             original_path = os.path.join(baseline["dir"], "Core", case + ".cs")
             for arm in arms:
                 for trial in range(1, arguments.trials + 1):
+                    spent = results["run"]["spent_usd"]
+                    if arguments.max_cost_usd and spent >= arguments.max_cost_usd:
+                        raise BudgetReached(f"spent {spent:.2f} USD of {arguments.max_cost_usd:.2f}")
                     index += 1
-                    results["trials"].append(one_trial(workspace, output, index, case, rule, arm, trial, baseline,
-                                                       original_path, twin, arguments))
+                    record = one_trial(workspace, output, index, case, rule, arm, trial, baseline, original_path, twin,
+                                       arguments)
+                    results["trials"].append(record)
+                    results["run"]["spent_usd"] = round(spent + cost_in(record), 4)
                     save(output, results)
+    except BudgetReached as reached:
+        results["run"]["stopped"] = str(reached)
+        print(f"stopped: {reached}", flush=True)
     finally:
         results["run"]["wall_s"] = round(time.monotonic() - started, 1)
         save(output, results)
@@ -895,6 +940,8 @@ def main():
     run_parser.add_argument("--model", default="sonnet")
     run_parser.add_argument("--judge-model", default=None)
     run_parser.add_argument("--timeout", type=int, default=1200, help="seconds per trial session")
+    run_parser.add_argument("--max-cost-usd", type=float, default=0.0,
+                            help="start no trial once the run has spent this much at API rates (0: no limit)")
     run_parser.add_argument("--work", default=None, help="folder for the scratch projects (default: a new one in $TMPDIR)")
     run_parser.add_argument("--keep-work", action="store_true", help="keep the scratch projects after the run")
     selftest_parser = commands.add_parser("selftest", help="gates 1 to 3 on hand-written files")
@@ -918,6 +965,8 @@ def main():
     report_parser = commands.add_parser("report", help="tables of a results.json")
     report_parser.add_argument("results")
     arguments = parser.parse_args()
+    global API_KEY
+    API_KEY = load_api_key()
     if arguments.command == "run":
         arguments.judge_model = arguments.judge_model or arguments.model
         command_run(arguments)
