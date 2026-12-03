@@ -31,8 +31,8 @@ spends tokens, and the result varies between runs.
 
 ### On an API key
 
-A run uses the account login unless `FPROG_EVAL_API_KEY_FILE` names a file that holds an Anthropic API key. On the owner's Mac `make eval` sets it to the Vitals key `fprog-workers`
-(`~/.config/vitals/anthropic-analyzers-api-key`, expires 2026-12-10) when that file exists. Then every
+A run uses the account login unless `FPROG_EVAL_API_KEY_FILE` names a file that holds an Anthropic API key. On the owner's Mac `make eval` sets it to the Vitals key `anthropic-agents-token`, the Anthropic sub grant
+(`~/.config/vitals/anthropic-agents-token`, Console key fprog-workers, expires 2026-12-10) when that file exists. Then every
 session gets that key, each must report `apiKeySource` `ANTHROPIC_API_KEY` in its init message, and the run stops at
 the first session that reports another source, so no trial falls back to the subscription. A file that can't be read
 or is empty stops before the first session. `MAX_COST_USD` (`--max-cost-usd`) starts no trial once the run has spent
