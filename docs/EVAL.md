@@ -31,7 +31,8 @@ spends tokens, and the result varies between runs.
 
 ### On an API key
 
-A run uses the account login unless `FPROG_EVAL_API_KEY_FILE` names a file that holds an Anthropic API key. Then every
+A run uses the account login unless `FPROG_EVAL_API_KEY_FILE` names a file that holds an Anthropic API key. On the owner's Mac `make eval` sets it to the Vitals key `fprog-workers`
+(`~/.config/vitals/anthropic-analyzers-api-key`, expires 2026-12-10) when that file exists. Then every
 session gets that key, each must report `apiKeySource` `ANTHROPIC_API_KEY` in its init message, and the run stops at
 the first session that reports another source, so no trial falls back to the subscription. A file that can't be read
 or is empty stops before the first session. `MAX_COST_USD` (`--max-cost-usd`) starts no trial once the run has spent
@@ -39,8 +40,7 @@ that much at API rates, agent and judge together; `results.json` records `auth`,
 the model by its ID, since an alias can resolve differently on another day:
 
 ```sh
-FPROG_EVAL_API_KEY_FILE="$(vitals keys path anthropic-agents-token)" \
-  make eval MODEL=claude-sonnet-5-5 TRIALS=5 MAX_COST_USD=90
+make eval MODEL=claude-sonnet-5-5 TRIALS=5 MAX_COST_USD=90
 ```
 
 Measured 2026-12-03 with `probe`: the session reported `apiKeySource` `ANTHROPIC_API_KEY`, model `claude-sonnet-5-5`,

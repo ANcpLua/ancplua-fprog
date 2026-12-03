@@ -78,6 +78,10 @@ ARMS ?= A,B
 MODEL ?= sonnet
 JUDGE_MODEL ?= $(MODEL)
 MAX_COST_USD ?= 0
+# On the owner's Mac every eval session runs on the Vitals key fprog-workers (analyzers workspace), never on the
+# subscription; where that file doesn't exist (cloud sessions, other machines) the account login stays (docs/EVAL.md).
+FPROG_EVAL_API_KEY_FILE ?= $(wildcard $(HOME)/.config/vitals/anthropic-analyzers-api-key)
+export FPROG_EVAL_API_KEY_FILE
 
 .PHONY: eval
 eval: ## Measure the messages: headless agents fix each demo case from its findings (spends tokens)
