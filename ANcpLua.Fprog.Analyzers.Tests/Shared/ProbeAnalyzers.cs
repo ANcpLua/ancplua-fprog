@@ -76,7 +76,7 @@ internal static class ProbeAnalyzers
         }
 
         /// Opts into generated code and reports what the driver and the options say about it:
-        /// GENNODE at the name of a class or method when SyntaxNodeAnalysisContext.IsGeneratedCode is true,
+        /// GENNODE at the name of a class, a method or an attribute when SyntaxNodeAnalysisContext.IsGeneratedCode is true,
         /// GENMODEL at the first token when SemanticModelAnalysisContext.IsGeneratedCode is true,
         /// GENTREE at the first token when SyntaxTreeAnalysisContext.IsGeneratedCode is true,
         /// MARKEDGEN or NOTGEN at the first token when the compilation's SyntaxTreeOptionsProvider.IsGenerated says so,
@@ -104,14 +104,15 @@ internal static class ProbeAnalyzers
                     if (!node.IsGeneratedCode || Host(node.Node.SyntaxTree))
                         return;
 
-                    var name = node.Node switch
+                    var location = node.Node switch
                     {
-                        ClassDeclarationSyntax type => type.Identifier,
-                        MethodDeclarationSyntax method => method.Identifier,
-                        _ => default
+                        ClassDeclarationSyntax type => type.Identifier.GetLocation(),
+                        MethodDeclarationSyntax method => method.Identifier.GetLocation(),
+                        AttributeSyntax attribute => attribute.Name.GetLocation(),
+                        _ => node.Node.GetLocation()
                     };
-                    node.ReportDiagnostic(Diagnostic.Create(Node, name.GetLocation()));
-                }, SyntaxKind.ClassDeclaration, SyntaxKind.MethodDeclaration);
+                    node.ReportDiagnostic(Diagnostic.Create(Node, location));
+                }, SyntaxKind.ClassDeclaration, SyntaxKind.MethodDeclaration, SyntaxKind.Attribute);
                 context.RegisterSemanticModelAction(model =>
                 {
                     var tree = model.SemanticModel.SyntaxTree;

@@ -160,6 +160,53 @@ public sealed class CompilerSwitchTests(TestContext testContext)
     }
 
     [TestMethod]
+    public Task GeneratedCodeAttributeThroughAlias_SwitchesRuleOff()
+    {
+        return VerifyAsync("FP0302", "using Made = System.CodeDom.Compiler.GeneratedCodeAttribute;\n\n"
+                                     + Shares("[Made(\"tool\", \"1.0\")]", "", "", false));
+    }
+
+    [TestMethod]
+    [DataRow("[System.CodeDom.Compiler.GeneratedCode(\"tool\", \"1.0\")]", "")]
+    [DataRow("", "[System.CodeDom.Compiler.GeneratedCode(\"tool\", \"1.0\")]")]
+    public Task GeneratedCodeAttributeOnUnionOrItsMember_SwitchesRuleOff(string onUnion, string onMember)
+    {
+        return VerifyAsync("FP0302", $$"""
+                                       [Fprog.FunctionalCore]
+                                       public sealed record Cat(int Lives);
+
+                                       [Fprog.FunctionalCore]
+                                       public sealed record Dog(int Legs);
+
+                                       {{onUnion}}
+                                       [Fprog.FunctionalCore]
+                                       public union Pet(Cat, Dog)
+                                       {
+                                           {{onMember}}
+                                           public static int Each(int total, int people) => total / people;
+                                       }
+                                       """);
+    }
+
+    [TestMethod]
+    public Task UnionWithoutGeneratedCodeAttribute_LeavesRuleOn()
+    {
+        return VerifyAsync("FP0302", """
+                                     [Fprog.FunctionalCore]
+                                     public sealed record Cat(int Lives);
+
+                                     [Fprog.FunctionalCore]
+                                     public sealed record Dog(int Legs);
+
+                                     [Fprog.FunctionalCore]
+                                     public union Pet(Cat, Dog)
+                                     {
+                                         public static int Each(int total, int people) => total {|FP0302:/|} people;
+                                     }
+                                     """);
+    }
+
+    [TestMethod]
     [DataRow("[GeneratedCode(\"tool\", \"1.0\")]", "", "")]
     [DataRow("", "", "")]
     public Task GeneratedCodeAttribute_LeavesRuleOn(string onType, string onMember, string onEnclosingType)
@@ -171,6 +218,28 @@ public sealed class CompilerSwitchTests(TestContext testContext)
                                      }
 
                                      """ + "namespace Probe\n{\n    using Tool;\n\n" + Shares(onType, onMember, onEnclosingType, true) + "\n}\n");
+    }
+
+    [TestMethod]
+    [DataRow("    [GeneratedCode]\n    public static int P => Total() / People();")]
+    [DataRow("    public static int P { [GeneratedCode] get => Total() / People(); }")]
+    [DataRow("    [GeneratedCode]\n    static Shares() { var share = Total() / People(); }")]
+    [DataRow("    [GeneratedCode]\n    public static readonly int Share = Total() / People();")]
+    [DataRow("    [GeneratedCode]\n    public static event System.Func<int> Changed { add { var share = Total() / People(); } remove { } }")]
+    [DataRow("    [GeneratedCode]\n    public static class Inner { public static int Each(int people) => Total() / people; }")]
+    public Task GeneratedCodeAttributeOnMemberOrAccessor_SwitchesRuleOff(string member)
+    {
+        return VerifyAsync("FP0302", Members(member));
+    }
+
+    [TestMethod]
+    [DataRow("    public static int Each([GeneratedCode] int people) => Total() {|FP0302:/|} people;")]
+    [DataRow("    [return: GeneratedCode]\n    public static int Each(int people) => Total() {|FP0302:/|} people;")]
+    [DataRow("    public static int Each(int people) { [GeneratedCode] int Share() => Total() {|FP0302:/|} people; return Share(); }")]
+    [DataRow("    public static System.Func<int, int> Each() => [GeneratedCode] (int people) => Total() {|FP0302:/|} people;")]
+    public Task GeneratedCodeAttributeOnParameterReturnLocalFunctionOrLambda_LeavesRuleOn(string member)
+    {
+        return VerifyAsync("FP0302", Members(member));
     }
 
     [TestMethod]
@@ -303,20 +372,25 @@ public sealed class CompilerSwitchTests(TestContext testContext)
     public Task IsGeneratedCode_GeneratedCodeAttributeMarksItsSymbolsOnly()
     {
         return VerifyProbeAsync(ProbeAnalyzers.GeneratedFlags, "Shares.cs", """
+            [assembly: System.Reflection.AssemblyMetadata("probe", "1")]
+
             public static class Plain
             {
-                [System.CodeDom.Compiler.GeneratedCode("tool", "1.0")]
+                [{|GENNODE:System.CodeDom.Compiler.GeneratedCode|}("tool", "1.0")]
+                [{|GENNODE:System.Diagnostics.CodeAnalysis.SuppressMessage|}("Functional", "FP0302")]
                 public static int {|GENNODE:Each|}(int total, int people) => total / people;
 
+                [System.Diagnostics.CodeAnalysis.SuppressMessage("Functional", "FP0302")]
                 public static int Twice(int value) => value * 2;
             }
 
-            [System.CodeDom.Compiler.GeneratedCode("tool", "1.0")]
+            [{|GENNODE:System.CodeDom.Compiler.GeneratedCode|}("tool", "1.0")]
             public static class {|GENNODE:Outer|}
             {
-                [Fprog.FunctionalCore]
+                [{|GENNODE:Fprog.FunctionalCore|}]
                 public static class {|GENNODE:Shares|}
                 {
+                    [{|GENNODE:System.Diagnostics.CodeAnalysis.SuppressMessage|}("Functional", "FP0302")]
                     public static int {|GENNODE:Each|}(int total, int people) => total / people;
                 }
             }
@@ -329,8 +403,13 @@ public sealed class CompilerSwitchTests(TestContext testContext)
     public Task IsGeneratedCode_HeaderAndFileNameMarkTheTree(string name, string header, string? config)
     {
         return VerifyProbeAsync(ProbeAnalyzers.GeneratedFlags, name, header + """
-            {|GENMODEL:{|GENTREE:public|}|} static class {|GENNODE:Shares|}
+            {|GENMODEL:{|GENTREE:using|}|} System;
+
+            [assembly: {|GENNODE:System.Reflection.AssemblyMetadata|}("probe", "1")]
+
+            public static class {|GENNODE:Shares|}
             {
+                [{|GENNODE:System.Diagnostics.CodeAnalysis.SuppressMessage|}("Functional", "FP0302")]
                 public static int {|GENNODE:Each|}(int total, int people) => total / people;
             }
             """, config);
@@ -357,7 +436,7 @@ public sealed class CompilerSwitchTests(TestContext testContext)
                 public static int Twice(int value) => value * 2;
             }
 
-            [System.CodeDom.Compiler.GeneratedCode("tool", "1.0")]
+            [{|GENNODE:System.CodeDom.Compiler.GeneratedCode|}("tool", "1.0")]
             public static class {|GENNODE:Shares|}
             {
                 public static int {|GENNODE:Each|}(int total, int people) => total / people;
@@ -395,6 +474,15 @@ public sealed class CompilerSwitchTests(TestContext testContext)
                      }
                  }
                  """;
+    }
+
+    /// <summary>A core type with <paramref name="member" />, where <c>[GeneratedCode]</c> stands for the attribute.</summary>
+    private static string Members(string member)
+    {
+        return "[Fprog.FunctionalCore]\npublic static class Shares\n{\n    public static int Total() => 12;\n\n"
+               + "    public static int People() => 3;\n\n"
+               + member.Replace("GeneratedCode]", "System.CodeDom.Compiler.GeneratedCode(\"tool\", \"1.0\")]",
+                   StringComparison.Ordinal) + "\n}\n";
     }
 
     private Task VerifyProbeAsync(ImmutableArray<DiagnosticAnalyzer> probe,
