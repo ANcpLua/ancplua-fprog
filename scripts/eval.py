@@ -53,6 +53,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unittest.mock
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEMO = os.path.join(REPO, "demo")
@@ -162,6 +163,23 @@ def agent_block():
 
 def is_gemini_model(model):
     return bool(model) and model.startswith("gemini-")
+
+
+def validate_judge_model(model):
+    """Gate 3's judge uses claude -p, so a Gemini judge model stops before any session or workspace build."""
+    if is_gemini_model(model):
+        raise SystemExit(
+            f"judge_model {model!r} is not supported; pass a Claude judge model (for example --judge-model opus)"
+        )
+
+
+def validate_gemini_model(model):
+    """Refuse any Gemini model without a price entry before the first session so --max-cost-usd cannot count 0.0."""
+    if is_gemini_model(model) and model not in GEMINI_PRICES:
+        known = ", ".join(sorted(GEMINI_PRICES))
+        raise SystemExit(
+            f"no pricing entry in GEMINI_PRICES for {model!r} (known: {known}); add its rates before running"
+        )
 
 
 def clean_environment(gemini_home=None):
@@ -438,7 +456,7 @@ def bun_executable():
                                   capture_output=True, text=True, timeout=15)
         if resolved.returncode == 0 and resolved.stdout.strip():
             return resolved.stdout.strip()
-    except OSError:
+    except (OSError, subprocess.TimeoutExpired):
         pass
     found = shutil.which("bun")
     if not found:
@@ -540,11 +558,13 @@ def gemini_usage_of(result, turns=0):
     """Tokens and API-rate cost of a Gemini CLI stream-json result (including thinking tokens folded into total_tokens)."""
     if not result:
         return {"tokens": 0, "input": 0, "cache_creation": 0, "cache_read": 0, "output": 0, "thoughts": 0,
-                "cost_usd": 0.0, "turns": turns, "duration_s": 0.0, "models": [], "is_error": True, "subtype": "missing"}
+                "cost_usd": 0.0, "cost_known": False, "turns": turns, "duration_s": 0.0, "models": [],
+                "is_error": True, "subtype": "missing"}
     stats = result.get("stats") or {}
     models = stats.get("models") or {}
     totals = collections.Counter()
     cost_usd = 0.0
+    all_priced = True
     for model_name, metrics in models.items():
         if "tokens" in metrics and isinstance(metrics["tokens"], dict):
             tok = metrics["tokens"]
@@ -566,7 +586,9 @@ def gemini_usage_of(result, turns=0):
         totals["thoughts"] += thoughts
         totals["total"] += total
         rate = GEMINI_PRICES.get(model_name)
-        if rate is not None:
+        if rate is None:
+            all_priced = False
+        else:
             in_rate, cache_rate, out_rate = rate
             cost_usd += (uncached * in_rate + cached * cache_rate + (candidates + thoughts) * out_rate) / 1e6
     if not models:
@@ -583,12 +605,27 @@ def gemini_usage_of(result, turns=0):
     status = result.get("status")
     return {"tokens": totals["total"], "input": totals["input"], "cache_creation": 0,
             "cache_read": totals["cache_read"], "output": totals["output"], "thoughts": totals["thoughts"],
-            "cost_usd": round(cost_usd, 6), "turns": turns,
+            "cost_usd": round(cost_usd, 6), "cost_known": bool(models) and all_priced, "turns": turns,
             "duration_s": round((stats.get("duration_ms") or 0) / 1000, 1),
             "models": sorted(models), "is_error": status != "success", "subtype": status}
 
 
+def check_gemini_usage(usage, expected_model):
+    """Stop the run if Gemini CLI used another model or omitted billable per-model usage."""
+    unexpected = [used for used in usage["models"] if used != expected_model]
+    if unexpected:
+        raise SystemExit(
+            f"stopped: Gemini CLI called unexpected model(s) {unexpected!r} instead of {expected_model!r}; no further session runs"
+        )
+    if not usage.get("cost_known"):
+        raise SystemExit(
+            f"stopped: Gemini CLI reported no billable per-model usage for {expected_model!r} "
+            f"(subtype={usage.get('subtype')!r}, tokens={usage.get('tokens', 0)}); cannot account cost, no further session runs"
+        )
+
+
 def run_gemini_agent(directory, prompt, model, effort, timeout, transcript, gemini_home_root, tools=GEMINI_TRIAL_TOOLS):
+    validate_gemini_model(model)
     home_dir = write_gemini_home(gemini_home_root, model, effort, tools)
     started = time.monotonic()
     code, out, err, timed_out = run(gemini_command(model, "stream-json"), directory, timeout,
@@ -598,11 +635,7 @@ def run_gemini_agent(directory, prompt, model, effort, timeout, transcript, gemi
         write(transcript + ".stderr", err)
     summary = gemini_session_summary(out.splitlines())
     usage = gemini_usage_of(summary["result"], turns=summary["turns"])
-    unexpected = [used for used in usage["models"] if used != model]
-    if unexpected:
-        raise SystemExit(
-            f"stopped: Gemini CLI called unexpected model(s) {unexpected!r} instead of {model!r}; no further session runs"
-        )
+    check_gemini_usage(usage, model)
     init = summary["init"] or {}
     init["effort"] = gemini_thinking_level(effort).lower()
     init["tools"] = list(tools)
@@ -633,8 +666,7 @@ def run_agent(directory, prompt, model, timeout, transcript, effort=None, gemini
 
 def judge(workspace, model, reference, candidate, evidence):
     """The second model run of gate 3: the fixed rubric, the two files and the executed differences, if any."""
-    if is_gemini_model(model):
-        raise SystemExit(f"judge_model {model!r} is not supported; pass a Claude judge model (for example --judge-model opus)")
+    validate_judge_model(model)
     prompt = read(RUBRIC) + f"\nREFERENCE:\n\n```csharp\n{reference}```\n\nCANDIDATE:\n\n```csharp\n{candidate}```\n"
     if evidence:
         prompt += "\nEXECUTED:\n\n" + "\n".join(evidence) + "\n"
@@ -789,6 +821,8 @@ def evaluate(workspace, directory, file_name, original_path, before, twin, judge
 
 
 def command_run(arguments):
+    validate_gemini_model(arguments.model)
+    validate_judge_model(arguments.judge_model)
     rules = {rule.strip().upper() for rule in arguments.rules.split(",") if rule.strip()}
     names = [name.strip() for name in arguments.cases.split(",") if name.strip()]
     arms = [arm.strip().upper() for arm in arguments.arms.split(",") if arm.strip()]
@@ -842,6 +876,9 @@ def command_run(arguments):
     except BudgetReached as reached:
         results["run"]["stopped"] = str(reached)
         print(f"stopped: {reached}", flush=True)
+    except SystemExit as stopped:
+        results["run"]["stopped"] = str(stopped)
+        raise
     finally:
         results["run"]["wall_s"] = round(time.monotonic() - started, 1)
         save(output, results)
@@ -891,8 +928,9 @@ def command_rescore(arguments):
     kept = os.path.realpath(arguments.work_copy)
     run_id = results["run"]["id"] + "-rescored"
     output = os.path.join(ARTIFACTS, run_id)
-    workspace = Workspace(tempfile.mkdtemp(prefix="eval-", dir=os.path.realpath(tempfile.gettempdir())))
     judge_model = arguments.judge_model or results["run"].get("judge_model") or results["run"]["model"]
+    validate_judge_model(judge_model)
+    workspace = Workspace(tempfile.mkdtemp(prefix="eval-", dir=os.path.realpath(tempfile.gettempdir())))
     rescored = {"run": {**results["run"], "id": run_id, "rescored_from": results["run"]["id"],
                         "rescored_commit": git("rev-parse", "HEAD"), "judge_model": judge_model,
                         "date": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")},
@@ -949,6 +987,7 @@ def command_rejudge(arguments):
     run_id = results["run"]["id"] + "-rejudged" + (f"-{arguments.label}" if arguments.label else "")
     output = os.path.join(ARTIFACTS, run_id)
     judge_model = arguments.judge_model or results["run"].get("judge_model") or results["run"]["model"]
+    validate_judge_model(judge_model)
     workspace = Workspace(tempfile.mkdtemp(prefix="eval-", dir=os.path.realpath(tempfile.gettempdir())))
     rejudged = {"run": {**results["run"], "id": run_id, "rejudged_from": results["run"]["id"], "rubric": RUBRIC,
                         "rejudged_commit": git("rev-parse", "HEAD"), "judge_model": judge_model,
@@ -1141,8 +1180,166 @@ public static class Sharing
 """
 
 
+def selftest_harness_guards():
+    """Offline checks for paid-run stop guards and startup error handling (no model calls)."""
+    results = []
+
+    def record(name, passed, detail=""):
+        results.append({"check": name, "expected": True, "got": passed, "as_expected": passed, "detail": detail})
+        print(f"{name}: {passed}{f' ({detail})' if detail else ''} -> {'as expected' if passed else 'NOT as expected'}",
+              flush=True)
+
+    with tempfile.TemporaryDirectory(prefix="eval-selftest-guards-") as temp:
+        key_file = os.path.join(temp, "gemini.key")
+        write(key_file, "test-key-not-used\n")
+        fake_artifacts = os.path.join(temp, "artifacts")
+        fake_work = os.path.join(temp, "work")
+
+        def run_main_expect_exit(argv, env_extra, expected_text):
+            saved_api, saved_gemini = API_KEY, GEMINI_API_KEY
+            env = {k: v for k, v in os.environ.items()
+                   if k not in ("FPROG_EVAL_API_KEY_FILE", "FPROG_EVAL_GEMINI_API_KEY_FILE")}
+            env.update(env_extra)
+            try:
+                with (unittest.mock.patch.object(sys, "argv", ["eval.py", *argv]),
+                      unittest.mock.patch.dict(os.environ, env, clear=True),
+                      unittest.mock.patch.object(sys.modules[__name__], "ARTIFACTS", fake_artifacts),
+                      unittest.mock.patch.object(Workspace, "prepare", side_effect=AssertionError("workspace built before guard")),
+                      unittest.mock.patch.object(sys.modules[__name__], "run_agent", side_effect=AssertionError("session started before guard"))):
+                    try:
+                        main()
+                    except SystemExit as stopped:
+                        text = str(stopped)
+                        return expected_text in text, text
+                    except AssertionError as error:
+                        return False, str(error)
+                return False, "main() returned without SystemExit"
+            finally:
+                globals()["API_KEY"] = saved_api
+                globals()["GEMINI_API_KEY"] = saved_gemini
+
+        # 1. Gemini --judge-model refused before workspace build or first session (run and rescore).
+        ok_a, detail_a = run_main_expect_exit(
+            ["run", "--cases", SELFTEST_CASE, "--trials", "1", "--arms", "A",
+             "--model", "sonnet", "--judge-model", "gemini-4-neon", "--work", fake_work],
+            {}, "judge_model",
+        )
+        ok_b, detail_b = run_main_expect_exit(
+            ["run", "--cases", SELFTEST_CASE, "--trials", "1", "--arms", "A",
+             "--model", "gemini-4-neon", "--judge-model", "gemini-4-neon", "--work", fake_work],
+            {"FPROG_EVAL_GEMINI_API_KEY_FILE": key_file}, "judge_model",
+        )
+        fake_results = os.path.join(temp, "results.json")
+        write(fake_results, json.dumps({"run": {"id": "r1", "model": "sonnet"}, "cases": {}, "trials": []}))
+        ok_c, detail_c = run_main_expect_exit(
+            ["rescore", fake_results, temp, "--judge-model", "gemini-4-neon"],
+            {}, "judge_model",
+        )
+        record("gemini judge model refused before first session", ok_a and ok_b and ok_c,
+               detail_a if not ok_a else (detail_b if not ok_b else detail_c))
+
+        # 2. Gemini session without per-model usage (if not models / missing result) stops the run instead of billing 0.0.
+        transcript_no_models = "\n".join([
+            json.dumps({"type": "init", "model": "gemini-4-neon", "session_id": "s1"}),
+            json.dumps({"type": "result", "status": "success",
+                        "stats": {"input_tokens": 1000, "output_tokens": 500, "total_tokens": 1500, "duration_ms": 500}}),
+        ]) + "\n"
+        transcript_missing_result = json.dumps({"type": "init", "model": "gemini-4-neon", "session_id": "s2"}) + "\n"
+        transcript_ok = "\n".join([
+            json.dumps({"type": "init", "model": "gemini-4-neon", "session_id": "s3"}),
+            json.dumps({"type": "result", "status": "success",
+                        "stats": {"duration_ms": 500, "models": {
+                            "gemini-4-neon": {"tokens": {"prompt": 1000, "cached": 200, "candidates": 300, "thoughts": 100, "total": 1400}}
+                        }}}),
+        ]) + "\n"
+
+        def run_gemini_with(stdout):
+            with (unittest.mock.patch.object(sys.modules[__name__], "run", return_value=(0, stdout, "", False)),
+                  unittest.mock.patch.object(sys.modules[__name__], "gemini_command", return_value=["bun"])):
+                return run_gemini_agent(
+                    temp, "prompt", "gemini-4-neon", "low", 60,
+                    os.path.join(temp, "transcript.jsonl"), os.path.join(temp, "ghome"),
+                )
+
+        ok_no_models = False
+        detail_no_models = "returned cost 0.0 without stopping"
+        try:
+            got = run_gemini_with(transcript_no_models)
+            detail_no_models = f"returned cost_usd={got['usage']['cost_usd']} without SystemExit"
+        except SystemExit as stopped:
+            ok_no_models = True
+            detail_no_models = str(stopped)
+
+        ok_missing = False
+        detail_missing = "returned without stopping"
+        try:
+            got = run_gemini_with(transcript_missing_result)
+            detail_missing = f"returned cost_usd={got['usage']['cost_usd']} without SystemExit"
+        except SystemExit as stopped:
+            ok_missing = True
+            detail_missing = str(stopped)
+
+        try:
+            priced = run_gemini_with(transcript_ok)
+            ok_priced = priced["usage"]["cost_usd"] > 0
+            detail_priced = f"cost_usd={priced['usage']['cost_usd']}"
+        except SystemExit as stopped:
+            ok_priced = False
+            detail_priced = str(stopped)
+
+        record("gemini missing per-model cost stops run", ok_no_models and ok_missing and ok_priced,
+               detail_no_models if not ok_no_models else (detail_missing if not ok_missing else detail_priced))
+
+        # 3. Unpriced gemini-* model stops before workspace build or first session.
+        ok_run, detail_run = run_main_expect_exit(
+            ["run", "--cases", SELFTEST_CASE, "--trials", "1", "--arms", "A",
+             "--model", "gemini-99-unpriced", "--judge-model", "opus", "--work", fake_work],
+            {"FPROG_EVAL_GEMINI_API_KEY_FILE": key_file}, "GEMINI_PRICES",
+        )
+        ok_probe, detail_probe = run_main_expect_exit(
+            ["probe", "--model", "gemini-99-unpriced", "--work", fake_work],
+            {"FPROG_EVAL_GEMINI_API_KEY_FILE": key_file}, "GEMINI_PRICES",
+        )
+        record("gemini unpriced model refused before first session", ok_run and ok_probe,
+               detail_run if not ok_run else detail_probe)
+
+        # 4. bun_executable handles subprocess.TimeoutExpired from mise by falling back to shutil.which.
+        timeout_error = subprocess.TimeoutExpired(["mise", "which", "bun"], 15)
+        ok_fallback = False
+        detail_fallback = ""
+        try:
+            with (unittest.mock.patch.object(subprocess, "run", side_effect=timeout_error),
+                  unittest.mock.patch.object(shutil, "which", return_value="/fake/bin/bun")):
+                got_bun = bun_executable()
+                ok_fallback = got_bun == "/fake/bin/bun"
+                detail_fallback = f"returned {got_bun!r}"
+        except Exception as error:
+            detail_fallback = f"raised {type(error).__name__}: {error}"
+
+        ok_missing_bun = False
+        detail_missing_bun = ""
+        try:
+            with (unittest.mock.patch.object(subprocess, "run", side_effect=timeout_error),
+                  unittest.mock.patch.object(shutil, "which", return_value=None)):
+                bun_executable()
+                detail_missing_bun = "returned without SystemExit"
+        except SystemExit as stopped:
+            ok_missing_bun = "bun is required" in str(stopped)
+            detail_missing_bun = str(stopped)
+        except Exception as error:
+            detail_missing_bun = f"raised {type(error).__name__}: {error}"
+
+        record("bun_executable handles TimeoutExpired", ok_fallback and ok_missing_bun,
+               detail_fallback if not ok_fallback else detail_missing_bun)
+
+    return results
+
+
 def command_selftest(arguments):
-    """Steps 1 and 2 of the work order: gates 1 to 3 on hand-written results, without a trial agent."""
+    """Steps 1 and 2 of the work order: harness guards and gates 1 to 3 on hand-written results, without a trial agent."""
+    harness_report = selftest_harness_guards()
+    if not all(item["as_expected"] for item in harness_report):
+        raise SystemExit("selftest: a harness guard check did not come out as expected")
     workspace = Workspace(arguments.work or tempfile.mkdtemp(prefix="eval-selftest-", dir=os.path.realpath(tempfile.gettempdir())))
     workspace.prepare()
     case = SELFTEST_CASE
@@ -1183,7 +1380,8 @@ def command_selftest(arguments):
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     write(os.path.join(ARTIFACTS, f"selftest-{stamp}.json"), json.dumps(
         {"commit": git("rev-parse", "HEAD"), "model": arguments.model, "twin_silent": twin["silent"],
-         "baseline": {key: baseline[key] for key in ("found", "expected", "matches_demo")}, "checks": report}, indent=1) + "\n")
+         "baseline": {key: baseline[key] for key in ("found", "expected", "matches_demo")},
+         "harness_checks": harness_report, "checks": report}, indent=1) + "\n")
     if not all(item["as_expected"] for item in report):
         raise SystemExit("selftest: a check did not come out as expected")
     print("selftest: every check as expected")
@@ -1199,6 +1397,7 @@ PROBE_QUESTION = """Before any work, report your context. Run no tools; answer f
 
 def command_probe(arguments):
     """One session with the options of a trial, in an arm B project, lists what reaches it."""
+    validate_gemini_model(arguments.model)
     workspace = Workspace(arguments.work or tempfile.mkdtemp(prefix="eval-probe-", dir=os.path.realpath(tempfile.gettempdir())))
     workspace.write_template()
     case = SELFTEST_CASE
@@ -1253,6 +1452,14 @@ def main():
     report_parser = commands.add_parser("report", help="tables of a results.json")
     report_parser.add_argument("results")
     arguments = parser.parse_args()
+    if arguments.command == "run":
+        arguments.judge_model = arguments.judge_model or ("opus" if is_gemini_model(arguments.model) else arguments.model)
+        validate_gemini_model(arguments.model)
+        validate_judge_model(arguments.judge_model)
+    elif arguments.command == "probe":
+        validate_gemini_model(arguments.model)
+    elif arguments.command == "selftest":
+        validate_judge_model(arguments.model)
     global API_KEY, GEMINI_API_KEY
     API_KEY = load_api_key()
     needs_gemini = (
@@ -1260,7 +1467,6 @@ def main():
     )
     GEMINI_API_KEY = load_key_file("FPROG_EVAL_GEMINI_API_KEY_FILE", required=needs_gemini)
     if arguments.command == "run":
-        arguments.judge_model = arguments.judge_model or ("opus" if is_gemini_model(arguments.model) else arguments.model)
         command_run(arguments)
     elif arguments.command == "selftest":
         command_selftest(arguments)

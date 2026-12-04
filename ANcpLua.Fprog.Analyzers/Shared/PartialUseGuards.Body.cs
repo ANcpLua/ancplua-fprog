@@ -396,10 +396,42 @@ internal static partial class PartialUseGuards
         {
             return operation is ISimpleAssignmentOperation
                                 or ICoalesceAssignmentOperation
-                                or ICompoundAssignmentOperation { OperatorMethod: null }
+                                or ICompoundAssignmentOperation
+                                   {
+                                       OperatorMethod: null,
+                                       InConversion.IsUserDefined: false,
+                                       OutConversion.IsUserDefined: false
+                                   }
                                 or IIncrementOrDecrementOperation { OperatorMethod: null }
-                   || operation is IDeconstructionAssignmentOperation { Value: var value }
-                      && StripTupleConversion(value) is ITupleOperation;
+                   || operation is IDeconstructionAssignmentOperation { Target: var target, Value: var value }
+                      && TupleTarget(target) is { } targetTuple
+                      && IsPlainTupleDeconstruction(targetTuple, value);
+        }
+
+        // A tuple literal on the right is taken apart element by element. Any other value of a tuple-shaped target
+        // goes through its Deconstruct method, which is user code.
+        private static bool IsPlainTupleDeconstruction(ITupleOperation targetTuple, IOperation value)
+        {
+            if (StripTupleConversion(value) is not ITupleOperation valueTuple
+                || targetTuple.Elements.Length != valueTuple.Elements.Length)
+                return false;
+
+            for (var i = 0; i < targetTuple.Elements.Length; i++)
+                if (TupleTarget(targetTuple.Elements[i]) is { } nestedTarget
+                    && !IsPlainTupleDeconstruction(nestedTarget, valueTuple.Elements[i]))
+                    return false;
+
+            return true;
+        }
+
+        // The tuple a target takes apart: (a, b), or var (a, b), which declares the elements.
+        private static ITupleOperation? TupleTarget(IOperation target)
+        {
+            var current = StripTupleConversion(target);
+            if (current is IDeclarationExpressionOperation declaration)
+                current = StripTupleConversion(declaration.Expression);
+
+            return current as ITupleOperation;
         }
 
         private static IOperation? StripTupleConversion(IOperation? operation)
@@ -417,7 +449,8 @@ internal static partial class PartialUseGuards
                 IArrayElementReferenceOperation => true,
                 IPropertyReferenceOperation { Property: var property } => IsDirectPositionalIndexer(property),
                 IImplicitIndexerReferenceOperation { Instance.Type: IArrayTypeSymbol } => true,
-                IImplicitIndexerReferenceOperation { IndexerSymbol: IPropertySymbol property } => IsDirectPositionalIndexer(property),
+                IImplicitIndexerReferenceOperation { IndexerSymbol: IPropertySymbol property, LengthSymbol: IPropertySymbol length }
+                    => IsDirectPositionalIndexer(property) && IsDirectSizeLength(length),
                 _ => false
             };
         }
@@ -427,6 +460,12 @@ internal static partial class PartialUseGuards
             return property is { IsIndexer: true, IsVirtual: false, IsOverride: false, IsAbstract: false, Parameters.Length: 1 }
                    && property.Parameters[0].Type.SpecialType == SpecialType.System_Int32
                    && (HasDirectSize(property.ContainingType) || Mutators.IsSystemType(property.ContainingType, "Span", 1));
+        }
+
+        private static bool IsDirectSizeLength(IPropertySymbol length)
+        {
+            return length is { Name: "Count" or "Length", IsVirtual: false, IsOverride: false, IsAbstract: false, Parameters.IsEmpty: true }
+                   && (HasDirectSize(length.ContainingType) || Mutators.IsSystemType(length.ContainingType, "Span", 1));
         }
 
         private bool OwnOrFreshStorage(IOperation target, ISymbol? subjectRoot)

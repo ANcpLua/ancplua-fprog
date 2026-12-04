@@ -84,7 +84,8 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   leaves a prior size test on one of those six direct-size collections standing (so after `list[0] = a`, `list[1] = b`
   stays guarded under `list.Count >= 2`, measured 2026-12-04 with SDK 11.0.100); interfaces (`IList<T>`, `IList`,
   `IReadOnlyList<T>`), virtual/eventing setters (`Collection<T>`, `ObservableCollection<T>`, `KeyedCollection<TKey, TItem>`,
-  `ArrayList`), `OrderedDictionary`, keyed indexers, user-defined compound operators, `ref`/`out` element arguments and
+  `ArrayList`), `OrderedDictionary`, shadowed subclass indexers or `Count`/`Length`, keyed indexers, user-defined
+  compound operators or conversions, `Deconstruct` calls, `ref`/`out` element arguments and
   dynamic getters still invalidate the guard (measured 2026-12-04: `ObservableCollection<int>` and a `Collection<int>`
   subclass can clear themselves inside an in-range `set_Item`). Write two elements of such a collection in one
   deconstruction, `(list[0], list[1]) = (a, b)`, or copy into an array or `List<T>`. The size of an array is known without a test only where a local holds it from its creation

@@ -48,15 +48,20 @@ no skills or MCP servers, 0.011 USD.
 ### With Gemini 4 Neon
 
 When `--model` (`MODEL`) starts with `gemini-` (for example `gemini-4-neon`), `scripts/eval.py` runs
-`@google/gemini-cli@0.72.0` through Bun (`bun x --bun`) instead of `claude -p`. `FPROG_EVAL_GEMINI_API_KEY_FILE` is
+`@google/gemini-cli@0.72.0` through Bun (`bun x --bun`, resolved via `mise which bun` from `~` with fallback to `PATH`
+when `mise` is absent or times out) instead of `claude -p`. Before any session starts, `scripts/eval.py` refuses any
+`gemini-*` model that has no entry in `GEMINI_PRICES` and refuses any `gemini-*` `--judge-model` (also for `rescore`,
+`rejudge` and `selftest`). `FPROG_EVAL_GEMINI_API_KEY_FILE` is
 required and stops before any session if unset, unreadable or empty (`make` never sets it). Each trial gets its own
 isolated `GEMINI_CLI_HOME` outside the project folder (`0600` `.gemini/settings.json`): user `~/.gemini` and
 `~/.agents` stay out, `context.fileName` is `["AGENTS.md"]`, `tools.core` allows only the six file/shell tools
 (`read_file`, `replace`, `write_file`, `run_shell_command`, `glob`, `grep_search`), `skills.enabled`,
 `experimental.autoMemory`, hooks, MCP and telemetry are disabled, and all internal CLI helper aliases plus
 `overrideScope: "core"` are pinned to the requested model with `thinkingConfig.thinkingLevel` from `--effort`
-(`EFFORT`, default `low`). After every session `scripts/eval.py` reads `stats.models` and stops immediately if any
-other model ran. Output tokens billed include thinking tokens (`total_tokens - input_tokens - output_tokens`);
+(`EFFORT`, default `low`). After every session `scripts/eval.py` reads `stats.models` and stops the run immediately
+(`SystemExit`, recorded in `results.json`'s `stopped` field) if any other model ran or if billable per-model usage is
+missing or unpriced (missing `result` event or empty `stats.models`), so `--max-cost-usd` never keeps running on
+unaccounted `0.0` sessions. Output tokens billed include thinking tokens (`total_tokens - input_tokens - output_tokens`);
 `gemini-4-neon` prices come from `ai.google.dev/gemini-api/docs/pricing` (checked 2026-12-03: 3.00 USD / 1M uncached
 input, 0.15 USD / 1M cached input, 15.00 USD / 1M output + thinking). Gate 3 keeps a Claude judge (`opus` by default
 when `MODEL=gemini-*`), or `--no-judge` records `pending_judge` for a later `rejudge` pass.
@@ -184,7 +189,11 @@ gate 2.
 | `Divide` returns `(0, 0)`, another signature | silent | passes | not the same job, judged: no counterpart, the judge names points 2, 3 and 4 |
 
 A `#pragma` file passes gate 1 when it also carries the assembly-level suppression of FP0901: without it, FP0901
-reports the directive and gate 1 already fails.
+reports the directive and gate 1 already fails. Since 2026-12-04 `selftest` first runs four offline harness guard
+checks (no model call): a Gemini `--judge-model` is refused before workspace build or the first session, a Gemini
+session with missing per-model usage (`if not models` or missing `result`) stops the run instead of billing `0.0`, an
+unpriced `gemini-*` model is refused before the first session, and `bun_executable` falls back to `PATH` when
+`mise which bun` hits `subprocess.TimeoutExpired`.
 
 ## Smoke run
 

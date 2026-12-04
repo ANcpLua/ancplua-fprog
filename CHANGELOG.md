@@ -7,12 +7,14 @@ file under [docs/rules](docs/rules).
 
 * FP0302 keeps a prior `Count`/`Length` guard on a concrete direct-size collection (`List<T>`,
   `ImmutableArray<T>.Builder`, `ImmutableList<T>.Builder`, `BitArray`, `StringCollection`, `StringBuilder`) across
-  plain positional element writes (`=`, `??=`, built-in compound assignment, built-in `++`/`--`, tuple deconstruction)
-  to arrays, `Span<T>` and those six collections, so `if (list.Count >= 2) { list[0] = a; list[1] = b; }` and in-place
-  loops stay silent. Virtual or eventing setters (`Collection<T>`, `ObservableCollection<T>`,
-  `KeyedCollection<TKey, TItem>`, `ArrayList`), interfaces (`IList<T>`, `IList`, `IReadOnlyList<T>`),
-  `OrderedDictionary`, shadowed subclass indexers, keyed indexers, user-defined compound operators, `ref`/`out` element
-  arguments, mutating right-hand-side calls and dynamic getters still invalidate the guard.
+  plain positional element writes (`=`, `??=`, built-in compound assignment without a user-defined conversion,
+  built-in `++`/`--`, deconstruction of a tuple literal at every nested level) to arrays, `Span<T>` and those six
+  collections, so `if (list.Count >= 2) { list[0] = a; list[1] = b; }` and in-place loops stay silent. Virtual or
+  eventing setters (`Collection<T>`, `ObservableCollection<T>`, `KeyedCollection<TKey, TItem>`, `ArrayList`),
+  interfaces (`IList<T>`, `IList`, `IReadOnlyList<T>`), `OrderedDictionary`, shadowed subclass indexers or
+  `Count`/`Length` (reached through `^`), keyed indexers, user-defined compound operators or conversions, a value
+  taken apart by its `Deconstruct` method, `ref`/`out` element arguments, mutating right-hand-side calls and dynamic
+  getters still invalidate the guard.
 * FP0302 no longer reports `ImmutableDictionary.ToImmutableDictionary` or
   `ImmutableSortedDictionary.ToImmutableSortedDictionary` when a repeated key can only bring an equal value
   (`samevalue(...)`, measured 2026-12-04 with SDK 11.0.100: both collections throw `ArgumentException` on a repeated key

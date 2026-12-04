@@ -2329,6 +2329,17 @@ public sealed class Fp0302Tests(TestContext testContext)
                                    return slots;
                                }
 
+                               public static List<int> NestedTupleDeconstructionThenWrite(List<int> slots, int a, int b, int c, int d)
+                               {
+                                   if (slots.Count >= 4)
+                                   {
+                                       (slots[0], (slots[1], slots[2])) = (a, (b, c));
+                                       slots[3] = d;
+                                   }
+
+                                   return slots;
+                               }
+
                                public static List<int> LoopOverList(List<int> slots)
                                {
                                    for (var i = 0; i < slots.Count; i++)
@@ -2589,6 +2600,181 @@ public sealed class Fp0302Tests(TestContext testContext)
                                }
 
                                private static void Bump(ref int value) => value++;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_NestedDeconstructionWithDeconstructInvalidatesSizeGuard_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           public sealed class Pair(List<int> slots)
+                           {
+                               public void Deconstruct(out int first, out int second)
+                               {
+                                   slots.Clear();
+                                   first = 1;
+                                   second = 2;
+                               }
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public static class NestedDeconstruction
+                           {
+                               public static int Write(List<int> slots)
+                               {
+                                   if (slots.Count >= 3)
+                                   {
+                                       (slots[0], (slots[1], slots[2])) = (0, new Pair(slots));
+                                       return {|FP0302:slots[0]|};
+                                   }
+
+                                   return 0;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_NestedDeclarationWithDeconstructInvalidatesSizeGuard_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           public sealed class Pair(List<int> slots)
+                           {
+                               public void Deconstruct(out int first, out int second)
+                               {
+                                   slots.Clear();
+                                   first = 1;
+                                   second = 2;
+                               }
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public static class NestedDeclaration
+                           {
+                               public static int Inferred(List<int> slots)
+                               {
+                                   if (slots.Count >= 1)
+                                   {
+                                       (slots[0], var (first, second)) = (0, new Pair(slots));
+                                       return {|FP0302:slots[0]|} + first + second;
+                                   }
+
+                                   return 0;
+                               }
+
+                               public static int Typed(List<int> slots)
+                               {
+                                   if (slots.Count >= 1)
+                                   {
+                                       (slots[0], (int first, int second)) = (0, new Pair(slots));
+                                       return {|FP0302:slots[0]|} + first + second;
+                                   }
+
+                                   return 0;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_NestedDeclarationFromTupleLiteralKeepsSizeGuard_NoReport()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public static class NestedDeclarationLiteral
+                           {
+                               public static int Write(List<int> slots, int a, int b, int c)
+                               {
+                                   if (slots.Count >= 2)
+                                   {
+                                       (slots[0], var (first, second)) = (a, (b, c));
+                                       return slots[1] + first + second;
+                                   }
+
+                                   return 0;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_CompoundAssignmentWithUserDefinedConversionInvalidatesSizeGuard_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           public readonly struct Box(int value)
+                           {
+                               public int Value { get; } = value;
+                               public static implicit operator int(Box box) => box.Value;
+                               public static implicit operator Box(int value) => new(value);
+                               public static implicit operator Box(string value) => new(value.Length);
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public static class CompoundConversion
+                           {
+                               public static void BothConversions(List<Box> slots)
+                               {
+                                   if (slots.Count >= 2)
+                                   {
+                                       slots[0] += 1;
+                                       {|FP0302:slots[1]|} = new Box(2);
+                                   }
+                               }
+
+                               public static void OutConversionOnly(List<Box> slots)
+                               {
+                                   if (slots.Count >= 2)
+                                   {
+                                       slots[0] += "x";
+                                       {|FP0302:slots[1]|} = new Box(2);
+                                   }
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ImplicitIndexerWithShadowedCountInvalidatesSizeGuard_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           public sealed class ShrinkingCountList : List<int>
+                           {
+                               public new int Count
+                               {
+                                   get
+                                   {
+                                       if (base.Count > 1)
+                                           RemoveAt(base.Count - 1);
+                                       return base.Count;
+                                   }
+                               }
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public static class ShadowedCount
+                           {
+                               public static int Write(ShrinkingCountList slots)
+                               {
+                                   List<int> baseView = slots;
+                                   if (baseView.Count >= 2)
+                                   {
+                                       {|FP0302:slots[^1]|} = 1;
+                                       return {|FP0302:baseView[1]|};
+                                   }
+
+                                   return 0;
+                               }
                            }
                            """);
     }
