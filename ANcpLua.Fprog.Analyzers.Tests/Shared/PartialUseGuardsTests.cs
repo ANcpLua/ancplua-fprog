@@ -1,5 +1,10 @@
 using System;
+using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
@@ -312,6 +317,240 @@ public sealed class PartialUseGuardsTests(TestContext testContext)
             matches++;
             Assert.IsLessThanOrEqualTo(max, position,
                 $"{form} matched at {position} > {max} (text len {text.Length}, needle len {needle.Length})");
+        }
+    }
+
+    /// <summary>
+    ///     Measures what docs/rules/FP0302.md states under "Positional writes": a write through an array, a span or
+    ///     the positional setter of a System collection throws for an index out of range, the element as a
+    ///     <c>ref</c> or <c>out</c> argument before the call runs, and leaves the size as it was in range. A list that
+    ///     is read-only behind its static type throws in range as well (docs/BOUNDARIES.md).
+    /// </summary>
+    [TestMethod]
+    public void PositionalWriteThrowsOutOfRangeAndKeepsTheSize()
+    {
+        var calls = 0;
+        var array = new int[1];
+        Positional<IndexOutOfRangeException>(index => array[index] = 1, () => array.Length);
+        Positional<IndexOutOfRangeException>(index => array[index] += 1, () => array.Length);
+        Positional<IndexOutOfRangeException>(index => array[index]++, () => array.Length);
+        Positional<IndexOutOfRangeException>(index => array[index]--, () => array.Length);
+        Positional<IndexOutOfRangeException>(index => array[^(index + 1)] = 1, () => array.Length);
+        Positional<IndexOutOfRangeException>(index => (array[index], _) = (1, 2), () => array.Length);
+        Positional<IndexOutOfRangeException>(index => Set(out array[index]), () => array.Length);
+        Positional<IndexOutOfRangeException>(index => Bump(ref array[index]), () => array.Length);
+        Assert.AreEqual(2, calls, "The called method runs for the element in range alone.");
+        int[] none = [];
+        Assert.ThrowsExactly<IndexOutOfRangeException>(() => _ = int.TryParse("7", CultureInfo.InvariantCulture, out none[0]));
+
+        var matrix = new int[1, 1];
+        Positional<IndexOutOfRangeException>(index => matrix[index, 0] = 1, () => matrix.Length);
+        Assert.AreEqual(1, matrix[0, 0]);
+        Positional<IndexOutOfRangeException>(index =>
+        {
+            Span<int> span = [0];
+            span[index] = 1;
+        }, () => 1);
+
+        var arrayBuilder = ImmutableArray.CreateBuilder<int>();
+        arrayBuilder.Add(0);
+        Positional<IndexOutOfRangeException>(index => arrayBuilder[index] = 1, () => arrayBuilder.Count);
+
+        var list = new List<int> { 0 };
+        Positional<ArgumentOutOfRangeException>(index => list[index] = 1, () => list.Count);
+        IList<int> overList = new List<int> { 0 };
+        Positional<ArgumentOutOfRangeException>(index => overList[index] = 1, () => overList.Count);
+        IList<int> overArray = new int[1];
+        Positional<ArgumentOutOfRangeException>(index => overArray[index] = 1, () => overArray.Count);
+        IList untyped = new ArrayList { 0 };
+        Positional<ArgumentOutOfRangeException>(index => untyped[index] = 1, () => untyped.Count);
+        var arrayList = new ArrayList { 0 };
+        Positional<ArgumentOutOfRangeException>(index => arrayList[index] = 1, () => arrayList.Count);
+        var bits = new BitArray(1);
+        Positional<ArgumentOutOfRangeException>(index => bits[index] = true, () => bits.Length);
+        var listBuilder = ImmutableList.CreateBuilder<int>();
+        listBuilder.Add(0);
+        Positional<ArgumentOutOfRangeException>(index => listBuilder[index] = 1, () => listBuilder.Count);
+        var collection = new Collection<int> { 0 };
+        Positional<ArgumentOutOfRangeException>(index => collection[index] = 1, () => collection.Count);
+        var observable = new ObservableCollection<int> { 0 };
+        Positional<ArgumentOutOfRangeException>(index => observable[index] = 1, () => observable.Count);
+        var keyed = new ByFirstLetter { "a" };
+        Positional<ArgumentOutOfRangeException>(index => keyed[index] = "b", () => keyed.Count);
+        var strings = new StringCollection { "a" };
+        Positional<ArgumentOutOfRangeException>(index => strings[index] = "b", () => strings.Count);
+        var ordered = new OrderedDictionary { { "key", 0 } };
+        Positional<ArgumentOutOfRangeException>(index => ordered[index] = 1, () => ordered.Count);
+        IOrderedDictionary orderedInterface = new OrderedDictionary { { "key", 0 } };
+        Positional<ArgumentOutOfRangeException>(index => orderedInterface[index] = 1, () => orderedInterface.Count);
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => _ = new List<int> { [0] = 5 });
+
+        // In range, and still no write: the list behind the static type is read-only, or the key is taken.
+        IList<int> readOnly = new ReadOnlyCollection<int>([0]);
+        Assert.ThrowsExactly<NotSupportedException>(() => readOnly[0] = 1);
+        Assert.AreEqual(0, readOnly[0]);
+        ImmutableArray<int> oneElement = [0];
+        IList<int> immutableArray = oneElement;
+        Assert.ThrowsExactly<NotSupportedException>(() => immutableArray[0] = 1);
+        Assert.AreEqual(0, immutableArray[0]);
+        ImmutableList<int> oneNode = [0];
+        IList<int> immutableList = oneNode;
+        Assert.ThrowsExactly<NotSupportedException>(() => immutableList[0] = 1);
+        Assert.AreEqual(0, immutableList[0]);
+        var keys = new SortedList<int, string> { [1] = "a" }.Keys;
+        Assert.ThrowsExactly<NotSupportedException>(() => keys[0] = 2);
+        Assert.AreEqual(1, keys[0]);
+        var wrapper = new Collection<int>(new ReadOnlyCollection<int>([0]));
+        Assert.ThrowsExactly<NotSupportedException>(() => wrapper[0] = 1);
+        Assert.AreEqual(0, wrapper[0]);
+        var readOnlyArrayList = ArrayList.ReadOnly(new ArrayList { 0 });
+        Assert.ThrowsExactly<NotSupportedException>(() => readOnlyArrayList[0] = 1);
+        Assert.AreEqual(0, readOnlyArrayList[0]);
+        var twoKeys = new ByFirstLetter { "a", "b" };
+        Assert.ThrowsExactly<ArgumentException>(() => twoKeys[0] = "b");
+        Assert.AreEqual("a", twoKeys[0]);
+
+        void Set(out int slot)
+        {
+            calls++;
+            slot = 1;
+        }
+
+        void Bump(ref int slot)
+        {
+            calls++;
+            slot++;
+        }
+    }
+
+    /// <summary>
+    ///     A write with a key adds or replaces, also when the key is an <c>int</c>, and <c>BitVector32</c> takes every
+    ///     mask: neither is a positional write (docs/rules/FP0302.md, "Positional writes").
+    /// </summary>
+    [TestMethod]
+    public void KeyedWriteAddsAndBitVectorTakesEveryMask()
+    {
+        var dictionary = new Dictionary<int, string>();
+        Adds(() => dictionary[5] = "five", () => dictionary.Count);
+        IDictionary<int, string> sortedList = new SortedList<int, string>();
+        Adds(() => sortedList[5] = "five", () => sortedList.Count);
+        var sorted = new SortedDictionary<int, string>();
+        Adds(() => sorted[5] = "five", () => sorted.Count);
+        var ordered = new OrderedDictionary<int, string>();
+        Adds(() => ordered[5] = "five", () => ordered.Count);
+        var builder = ImmutableDictionary.CreateBuilder<int, string>();
+        Adds(() => builder[5] = "five", () => builder.Count);
+        var sortedBuilder = ImmutableSortedDictionary.CreateBuilder<int, string>();
+        Adds(() => sortedBuilder[5] = "five", () => sortedBuilder.Count);
+        var concurrent = new ConcurrentDictionary<int, string>();
+        Adds(() => concurrent[5] = "five", () => concurrent.Count);
+
+        var byLength = new Dictionary<string, int>(new ByLength());
+        var lookup = byLength.GetAlternateLookup<int>();
+        Adds(() => lookup[3] = 1, () => byLength.Count);
+        Assert.ThrowsExactly<KeyNotFoundException>(() => _ = lookup[9]);
+
+        var flags = new BitVector32(0);
+        int[] masks = [0, 5, -1, int.MaxValue, int.MinValue];
+        foreach (var mask in masks)
+        {
+            flags[mask] = true;
+            Assert.IsTrue(flags[mask]);
+        }
+    }
+
+    /// <summary>
+    ///     An array has the size its creation states, a negative size fails at the creation, and a spread copies its
+    ///     source, so a later write to the source shows in no result (docs/rules/FP0302.md, known fact and fresh local).
+    /// </summary>
+    [TestMethod]
+    public void CreatedArrayHasItsStatedSizeAndASpreadCopies()
+    {
+        int[] sizes = [0, 1, 3];
+        foreach (var size in sizes)
+            Assert.HasCount(size, new int[size]);
+
+        var negative = sizes.Length - 4;
+        Assert.ThrowsExactly<OverflowException>(() => _ = new int[negative]);
+        int[] listed = [1, 2, 2];
+        Assert.HasCount(3, listed);
+        var two = listed[1];
+        ImmutableSortedSet<int> set = [1, two, 2];
+        Assert.HasCount(2, set);
+
+        int[] source = [1, 2];
+        int[] array = [.. source];
+        List<int> list = [.. source];
+        ImmutableArray<int> immutable = [.. source];
+        IEnumerable<int> sequence = [.. source];
+        IReadOnlyList<int> readOnly = [.. source];
+        IList<int> writable = [.. source];
+        Span<int> span = [.. source];
+        ReadOnlySpan<int> readOnlySpan = [.. source];
+        source[0] = 9;
+        Assert.AreEqual(1, array[0]);
+        Assert.AreEqual(1, list[0]);
+        Assert.AreEqual(1, immutable[0]);
+        Assert.AreEqual(1, sequence.First());
+        Assert.AreEqual(1, readOnly[0]);
+        Assert.AreEqual(1, writable[0]);
+        Assert.AreEqual(1, span[0]);
+        Assert.AreEqual(1, readOnlySpan[0]);
+    }
+
+    // A write with a key that the collection does not hold adds it.
+    private static void Adds(Action write, Func<int> count)
+    {
+        Assert.AreEqual(0, count());
+        write();
+        Assert.AreEqual(1, count());
+    }
+
+    // Out of range on both sides throws; in range the write goes through and the size stays.
+    private static void Positional<TException>(Action<int> write, Func<int> size) where TException : Exception
+    {
+        var before = size();
+        Assert.AreEqual(1, before);
+        Assert.ThrowsExactly<TException>(() => write(before));
+        Assert.ThrowsExactly<TException>(() => write(-1));
+        write(0);
+        Assert.AreEqual(before, size());
+    }
+
+    private sealed class ByFirstLetter : KeyedCollection<char, string>
+    {
+        protected override char GetKeyForItem(string item)
+        {
+            return item[0];
+        }
+    }
+
+    // Lets a text be found by its length, so the dictionary has an alternate lookup with an int key.
+    private sealed class ByLength : IEqualityComparer<string>, IAlternateEqualityComparer<int, string>
+    {
+        public bool Equals(string? x, string? y)
+        {
+            return x?.Length == y?.Length;
+        }
+
+        public int GetHashCode(string obj)
+        {
+            return obj.Length;
+        }
+
+        public bool Equals(int alternate, string other)
+        {
+            return alternate == other.Length;
+        }
+
+        public int GetHashCode(int alternate)
+        {
+            return alternate;
+        }
+
+        public string Create(int alternate)
+        {
+            return new string('x', alternate);
         }
     }
 

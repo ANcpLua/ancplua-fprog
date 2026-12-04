@@ -11,7 +11,7 @@ namespace ancplua_fprog.Rules;
 
 /// <summary>
 ///     Reports uses of partial members and operations in the functional core: members whose row in the member table
-///     is <c>partial</c>, dictionary and positional reads, division and remainder, and downcasts.
+///     is <c>partial</c>, dictionary reads, positional reads and writes, division and remainder, and downcasts.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
@@ -21,6 +21,9 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
     private const string KeyInstead = "TryGetValue(key, out var value)";
 
     private const string PositionInstead = "a list pattern, or check the index against Length or Count first";
+
+    // A list pattern cannot stand in for a write, so the index test leads and the pattern is named as its guard.
+    private const string PositionWriteInstead = "check the index against Length or Count first, or guard the write with a list pattern";
 
     private const string DivisionInstead = "check that the divisor is not 0 first";
 
@@ -98,12 +101,14 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
                && SystemTypes.HasIntegerDivision(left.Type) && SystemTypes.HasIntegerDivision(divisor.Type);
     }
 
+    // A position is declared as one: the indexer of Dictionary<TKey, TValue>.AlternateLookup<int> takes a key that
+    // happens to be an int, and its rows in the member table decide it.
     private static bool IsKeyOrPositionIndexer(IPropertySymbol property)
     {
         var definition = property.OriginalDefinition;
         return definition is { IsIndexer: true, Parameters.Length: 1 }
                && (IsDictionaryIndexer(definition.ContainingType, definition.Parameters[0].Type)
-                   || IsPositionalType(definition.ContainingType) && IsPositionIndex(property.Parameters[0].Type));
+                   || IsPositionalType(definition.ContainingType) && IsPositionIndex(definition.Parameters[0].Type));
     }
 
     private static void AnalyzeIndexer(OperationAnalysisContext context, IPropertyReferenceOperation reference)
@@ -123,9 +128,11 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
 
     private static void AnalyzePosition(OperationAnalysisContext context, IOperation? collection, ImmutableArray<IOperation> indices)
     {
+        // A write checks the index as a read does: before the assignment, and before the call that takes the element
+        // as a ref or out argument (measured 2026-12-04 with SDK 11.0.100, docs/rules/FP0302.md).
         var use = context.Operation;
-        if (!WriteOnlyTarget(use) && !PartialUseGuards.GuardsPosition(use, collection, indices))
-            Report(context, MemberSyntax.ElementAccessLocation(use.Syntax), "this[]", PositionInstead);
+        if (!PartialUseGuards.GuardsPosition(use, collection, indices))
+            Report(context, MemberSyntax.ElementAccessLocation(use.Syntax), "this[]", IsWritten(use) ? PositionWriteInstead : PositionInstead);
     }
 
     private static bool IsDictionaryIndexer(INamedTypeSymbol type, ITypeSymbol keyType)
@@ -166,11 +173,13 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
                && SymbolEqualityComparer.Default.Equals(keyType, type.TypeArguments[0]);
     }
 
+    // BitVector32 takes a bit mask in its int indexer, which no value is out of range for (measured 2026-12-04).
     private static bool IsPositionalType(ITypeSymbol? type)
     {
         return type is IArrayTypeSymbol || type?.SpecialType == SpecialType.System_String
-               || (type is INamedTypeSymbol named && (IsInSystemCollections(named)
-                   || IsSystemType(named, "Span`1") || IsSystemType(named, "ReadOnlySpan`1")));
+               || (type is INamedTypeSymbol named
+                   && (IsInSystemCollections(named) && !SystemTypes.IsNamed(named, "System.Collections.Specialized", "BitVector32")
+                       || IsSystemType(named, "Span`1") || IsSystemType(named, "ReadOnlySpan`1")));
     }
 
     private static bool IsPositionIndex(ITypeSymbol type)
@@ -230,6 +239,18 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
     private static bool IsPartialCast(Compilation compilation, ITypeSymbol source, ITypeSymbol destination)
     {
         return compilation.ClassifyConversion(source, destination) is { IsExplicit: true, IsReference: true } or { IsUnboxing: true };
+    }
+
+    // The target of an assignment, a compound assignment, ??=, ++ or --, a ref or out argument, or a deconstruction.
+    private static bool IsWritten(IOperation reference)
+    {
+        return reference.Parent switch
+        {
+            IAssignmentOperation assignment => assignment.Target == reference,
+            IIncrementOrDecrementOperation => true,
+            IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out } => true,
+            _ => WriteOnlyTarget(reference)
+        };
     }
 
     private static bool WriteOnlyTarget(IOperation reference)

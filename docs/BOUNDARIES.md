@@ -71,6 +71,22 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   well, or use an ordinal comparison. Rewrite such a test in the fragment, or use a total alternative. The rule reads `+`
   and `-` as mathematical integers, so a test that holds because its arithmetic overflows, such as
   `k + 1 <= c.Length` for `k = int.MaxValue` or `d - int.MinValue < 0` for `d = 0`, is at the numeric limit below.
+- FP0302 guards a positional write as it guards the read, by the index and the size of the collection
+  ([Positional writes](rules/FP0302.md#positional-writes)). A list that is read-only behind its static type is no
+  matter of the index: an in-range write threw `NotSupportedException` through `IList<T>` over a
+  `ReadOnlyCollection<T>`, an `ImmutableArray<T>`, an `ImmutableList<T>` and the `Keys` of a
+  `SortedList<TKey, TValue>`, through `Collection<T>` over a `ReadOnlyCollection<T>` and through `ArrayList.ReadOnly`,
+  and an in-range write of an item with the key of another item to a `KeyedCollection<TKey, TItem>` threw
+  `ArgumentException` (measured 2026-12-04 with SDK 11.0.100). The member table's rows for the setters of `IList<T>`,
+  `IList`, `Collection<T>` and `ArrayList` carry no precondition for that reason, and the positional form decides
+  before them, so a guarded write through one of these types passes. A positional write is a change like every other
+  write to storage: after `list[0] = a`, a test on `list.Count` made before it guards no later use of the list, so
+  `list[1] = b` reports; write both in one deconstruction, `(list[0], list[1]) = (a, b)`, or write to an array,
+  whose size is fixed. The size of an array is known without a test only where a local holds it from its creation
+  (`new T[size]`, an array initializer, a collection expression without a spread). A `stackalloc` span, an array in a
+  field and an array from a call need a test of their own size: after `var slots = values.ToArray();`, test
+  `slots.Length`, since a test on `values` says nothing about `slots`. A write into a multidimensional array or into
+  an element of an element reports with or without a test, as the read does.
 - FP0303 (b) relies on nullable annotations.
 - FP0405 reads the result types that a member writes, the values its caller receives. A flag tuple that a field,
   a parameter or a local holds, or that `var` or a lambda without a written return type infers, is left to the

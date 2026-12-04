@@ -22,7 +22,9 @@ applied to every core type, closed C0, C8, E1 to E3 and G1 on 2026-12-01: `Fp020
 `Fp0203_MutableCollectionInClass.cs` became pairs, and `Fp0105_StaticMemberHandsOutStaticState.cs` became the pair
 `Fp0203_StaticMemberHandsOutStaticState.cs`. FP0901 closed G2 on 2026-12-04: `Fp0901_GeneratedCodeAttribute.cs`
 became a pair, and FP0901 now reports the marks of generated code over a declaration that carries
-`[Fprog.FunctionalCore]` (docs/rules/FP0901.md).
+`[Fprog.FunctionalCore]` (docs/rules/FP0901.md). FP0302 closed P1 and P2 on 2026-12-04, the day the audit of the pair
+`Fp0104_OutArgument` found them (docs/EVAL.md, "Ten pairs"): `Fp0302_PositionalElementWrite.cs` became a pair, and
+FP0302 now reports a positional element write as it reports the read (docs/rules/FP0302.md).
 
 ## Effects without an owner (FP0104, FP0105)
 
@@ -45,21 +47,6 @@ commit 64efc5e). 45 of the 219 write through a pointer or into a Shell type, whi
   `UriParser.Register`, `ClearCachedData`).
 - **Closes it:** FP0104 and FP0105 read the `effect` class of the member table and the parameter each effect writes,
   in place of the name list in `Mutators.cs`, and a rule reports a change of process-wide state inside the core.
-
-## Positional element writes (FP0302)
-
-Found on 2026-12-04 by the audit of the pair `Fp0104_OutArgument` (docs/EVAL.md, "Ten pairs"), whose `ReadInto`
-threw for an empty array at `out slots[0]` while only FP0104 reported the line.
-
-### `Fp0302_PositionalElementWrite.cs` (P1, P2)
-
-- **Happens:** P1 assigns `slots[0]` and P2 passes it as an `out` argument; for an empty array both throw
-  `IndexOutOfRangeException`, since the index is checked before the write and before the call.
-- **Silent because:** FP0302's positional form covers an element read ("FP0302: partial members"), and the array is a
-  fresh local, so FP0104 and FP0105 have no caller or field state to report.
-- **Closes it:** FP0302 treats an element access with an `int` or `Index` index as positional also where it is the
-  target of an assignment, a compound assignment, `++`, `--`, or a `ref` or `out` argument, with the same guards. A
-  `Range` access of an array or span returns a new one and is no assignment target (CS0131).
 
 ## The parser behind `Uri.TryCreate` (FP0102)
 

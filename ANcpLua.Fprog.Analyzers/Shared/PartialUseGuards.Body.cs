@@ -477,8 +477,9 @@ internal static partial class PartialUseGuards
 
         /// <summary>
         ///     A local whose object nothing else holds: every assignment creates an object that takes no collection
-        ///     from elsewhere, and every other use is the collection of a <c>foreach</c>, the value its own function
-        ///     returns, or the receiver of a member whose result is discarded or cannot share the object's storage.
+        ///     from elsewhere, and every other use is the collection of a <c>foreach</c> or of a spread, the value its
+        ///     own function returns, or the receiver of a member or an array element access whose result is discarded
+        ///     or cannot share the object's storage.
         /// </summary>
         private bool IsFresh(ILocalSymbol local)
         {
@@ -585,8 +586,8 @@ internal static partial class PartialUseGuards
                    && SymbolEqualityComparer.Default.Equals(FunctionOf(parent), DeclaringFunction(local));
         }
 
-        // The receiver of a call, property or indexer whose value is discarded or cannot share the receiver's storage,
-        // or the collection of a foreach.
+        // The receiver of a call, property, indexer or array element access whose value is discarded or cannot share
+        // the receiver's storage, or the collection of a foreach or of a spread, which copies the elements.
         private static bool IsReceiverUse(IOperation reference, ITypeSymbol type)
         {
             var child = reference;
@@ -606,13 +607,15 @@ internal static partial class PartialUseGuards
                     } => invocation,
                 IPropertyReferenceOperation property when property.Instance == child => property,
                 IImplicitIndexerReferenceOperation indexer when indexer.Instance == child => indexer,
+                IArrayElementReferenceOperation element when element.ArrayReference == child => element,
                 IForEachLoopOperation loop when loop.Collection == child => loop,
+                ISpreadOperation spread when spread.Operand == child => spread,
                 _ => null
             };
             return result switch
             {
                 null => false,
-                IForEachLoopOperation => true,
+                IForEachLoopOperation or ISpreadOperation => true,
                 _ => result.Parent is IExpressionStatementOperation || CannotShare(result.Type, type)
             };
         }

@@ -17,7 +17,7 @@ namespace ancplua_fprog.Shared;
 /// </summary>
 internal static partial class PartialUseGuards
 {
-    /// <summary>A positional read <c>c[i]</c>, <c>c[^k]</c> or <c>c[a..b]</c>.</summary>
+    /// <summary>A positional read <c>c[i]</c>, <c>c[^k]</c> or <c>c[a..b]</c>, or a write to <c>c[i]</c> or <c>c[^k]</c>.</summary>
     public static bool GuardsPosition(IOperation use, IOperation? collection, ImmutableArray<IOperation> indices)
     {
         if (collection is null || indices.Length != 1)
@@ -65,6 +65,10 @@ internal static partial class PartialUseGuards
         private readonly Path? _collectionPath;
         private readonly bool _fixedSize;
         private readonly bool _hasSize;
+        // What the creation of the collection states about its size: the size operand of new T[size], or the
+        // number of elements it lists.
+        private readonly IOperation? _createdSize;
+        private readonly int? _createdCount;
         private IOperation? _nullSubject;
         private Path? _nullPath;
         private Dictionary<ILocalSymbol, Linear?>? _hoisted;
@@ -102,6 +106,20 @@ internal static partial class PartialUseGuards
             }
 
             _fixedSize = IsFixedSize(collection.Type);
+            (_createdSize, _createdCount) = Creation();
+            if (_createdSize is null)
+                return;
+
+            // The size operand joins the variables of the search, as an index does.
+            _registering = true;
+            try
+            {
+                Numeric(_createdSize);
+            }
+            finally
+            {
+                _registering = false;
+            }
         }
 
         // ---- Subjects ----------------------------------------------------------------------------------------
@@ -159,6 +177,39 @@ internal static partial class PartialUseGuards
                 return Numeric(conversion.Operand);
 
             return SystemTypes.IsBuiltInIntegral(index.Type) ? Numeric(index) : null;
+        }
+
+        /// <summary>
+        ///     What the creation of an array states about its size, when the collection is a local that holds the
+        ///     array from its only assignment, its initializer, and nothing aliases the local: the size operand of
+        ///     <c>new T[size]</c>, or the number of elements that an array initializer or a collection expression
+        ///     without a spread lists. An array keeps its size, so the local has that size wherever it is read.
+        /// </summary>
+        private (IOperation? Size, int? Count) Creation()
+        {
+            if (_collection is not ILocalReferenceOperation { Local: { IsRef: false } local }
+                || !_body.Declarators.TryGetValue(local, out var declarator)
+                || _body.Of(local).Count != 0 || _body.Aliased.Contains(local))
+                return default;
+
+            return Unwrap(DeclaredValue(declarator)) switch
+            {
+                IArrayCreationOperation { DimensionSizes.Length: 1, Initializer: { } initializer } => (null, initializer.ElementValues.Length),
+                IArrayCreationOperation { DimensionSizes.Length: 1 } creation => (creation.DimensionSizes[0], null),
+                ICollectionExpressionOperation { Type: IArrayTypeSymbol { IsSZArray: true } } expression
+                    when !expression.Elements.Any(static element => element is ISpreadOperation) => (null, expression.Elements.Length),
+                _ => default
+            };
+        }
+
+        // The size the creation states, read as a condition reads a value: a size operand that the member writes
+        // between the creation and the use says nothing.
+        private Linear? CreatedSize()
+        {
+            if (_createdCount is { } count)
+                return Linear.Constant(count);
+
+            return _createdSize is null ? null : Numeric(_createdSize);
         }
 
         /// <summary>The bad state of a division: the divisor is zero. Null if the divisor is not understood.</summary>
@@ -221,6 +272,9 @@ internal static partial class PartialUseGuards
             var facts = new List<Formula>();
             if (_hasSize)
                 facts.Add(Compare(Linear.Of(SizeVariable), BinaryOperatorKind.GreaterThanOrEqual, Linear.Zero));
+
+            if (CreatedSize() is { } created)
+                facts.Add(Compare(Linear.Of(SizeVariable), BinaryOperatorKind.Equals, created));
 
             for (var index = 1; index < _variables.Count; index++)
             {

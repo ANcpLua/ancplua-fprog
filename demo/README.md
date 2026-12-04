@@ -31,12 +31,12 @@ Generated from `python3 demo/count.py --json`.
 | Project | Errors | Warnings | Infos |
 | --- | --- | --- | --- |
 | HappyPath | 0 | 0 | 0 |
-| UnhappyPath | 230 | 19 | 0 |
+| UnhappyPath | 232 | 19 | 0 |
 | KnownGaps | 0 | 0 | 0 |
 
 | UnhappyPath by category | Errors | Warnings |
 | --- | --- | --- |
-| `Functional` (the other rules) | 230 | 0 |
+| `Functional` (the other rules) | 232 | 0 |
 | `Unions` (FP0403, FP0404, FP0501, FP0502, FP0503) | 0 | 18 |
 | `Compiler` (CS8509) | 0 | 1 |
 
@@ -100,6 +100,7 @@ Generated from `python3 demo/count.py --json`.
 | `Fp0302_PartialCollectionMembers.cs` | 3 | 0 | FP0302 x3 |
 | `Fp0302_PartialMathMembers.cs` | 2 | 0 | FP0302 x2 |
 | `Fp0302_PartialTextAndRangeMembers.cs` | 3 | 0 | FP0302 x3 |
+| `Fp0302_PositionalElementWrite.cs` | 2 | 0 | FP0302 x2 |
 | `Fp0302_ScalarConvertOverloads.cs` | 2 | 0 | FP0302 x2 |
 | `Fp0302_ThrowingConstructors.cs` | 3 | 0 | FP0102 x1, FP0302 x2 |
 | `Fp0303_NullableReturnType.cs` | 4 | 0 | FP0303 x4 |

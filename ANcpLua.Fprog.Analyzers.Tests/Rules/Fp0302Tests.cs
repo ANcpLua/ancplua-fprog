@@ -1584,8 +1584,9 @@ public sealed class Fp0302Tests(TestContext testContext)
     }
 
     [TestMethod]
-    public Task FP0302_PositionalWritesOnly_NoReport()
+    public Task FP0302_PositionalWritesOnly_Reports()
     {
+        // A write checks the index before it assigns, and before the call that takes the element as an out argument.
         return VerifyAsync("""
                            using System;
                            using System.Collections.Generic;
@@ -1595,13 +1596,677 @@ public sealed class Fp0302Tests(TestContext testContext)
                            {
                                public static int Set(int[] xs, Span<int> span, List<int> list)
                                {
-                                   xs[0] = 1;
-                                   (xs[1], span[0], list[0]) = (2, 3, 4);
-                                   Arg(out xs[2]);
+                                   {|FP0302:xs[0]|} = 1;
+                                   ({|FP0302:xs[1]|}, {|FP0302:span[0]|}, {|FP0302:list[0]|}) = (2, 3, 4);
+                                   Arg(out {|FP0302:xs[2]|});
                                    return 0;
 
                                    static void Arg(out int value) => value = 1;
                                }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_EveryFormOfAPositionalWrite_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+                           using System.Globalization;
+
+                           [Fprog.FunctionalCore]
+                           public static class Forms
+                           {
+                               public static int[] Assignment(int[] slots, int value)
+                               {
+                                   {|FP0302:slots[0]|} = value;
+                                   return slots;
+                               }
+
+                               public static int[] CompoundAssignment(int[] slots, int value)
+                               {
+                                   {|FP0302:slots[0]|} += value;
+                                   return slots;
+                               }
+
+                               public static int[] Increment(int[] slots)
+                               {
+                                   {|FP0302:slots[0]|}++;
+                                   ++{|FP0302:slots[1]|};
+                                   return slots;
+                               }
+
+                               public static int[] Decrement(int[] slots)
+                               {
+                                   {|FP0302:slots[0]|}--;
+                                   --{|FP0302:slots[1]|};
+                                   return slots;
+                               }
+
+                               public static int[] RefArgument(int[] slots)
+                               {
+                                   Bump(ref {|FP0302:slots[0]|});
+                                   return slots;
+                               }
+
+                               public static bool OutArgument(int[] slots, string text)
+                                   => int.TryParse(text, CultureInfo.InvariantCulture, out {|FP0302:slots[0]|});
+
+                               public static int[] FromEnd(int[] slots, int value)
+                               {
+                                   {|FP0302:slots[^1]|} = value;
+                                   return slots;
+                               }
+
+                               public static List<int> FromEndOfAList(List<int> slots, int value)
+                               {
+                                   {|FP0302:slots[^1]|} = value;
+                                   return slots;
+                               }
+
+                               public static string?[] CoalescingAssignment(string?[] names)
+                               {
+                                   {|FP0302:names[0]|} ??= "";
+                                   return names;
+                               }
+
+                               public static int[] Deconstruction(int[] slots)
+                               {
+                                   ({|FP0302:slots[0]|}, {|FP0302:slots[1]|}) = (1, 2);
+                                   return slots;
+                               }
+
+                               public static int[]? NullConditional(int[]? slots)
+                               {
+                                   {|FP0302:slots?[0]|} = 1;
+                                   return slots;
+                               }
+
+                               public static List<int> IndexerInitializer() => new() { {|FP0302:[0]|} = 5 };
+
+                               private static void Bump(ref int slot) => slot++;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_PositionalWriteThroughEachCollectionType_Reports()
+    {
+        // Measured on 2026-12-04 with SDK 11.0.100: each of these writes throws for an empty collection.
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections;
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+                           using System.Collections.ObjectModel;
+                           using System.Collections.Specialized;
+
+                           [Fprog.FunctionalCore]
+                           public static class Types
+                           {
+                               public static int OfArray(int[] values) => {|FP0302:values[0]|} = 1;
+
+                               public static int OfMatrix(int[,] values) => {|FP0302:values[0, 0]|} = 1;
+
+                               public static int OfSpan(Span<int> values) => {|FP0302:values[0]|} = 1;
+
+                               public static int OfList(List<int> values) => {|FP0302:values[0]|} = 1;
+
+                               public static int OfListInterface(IList<int> values) => {|FP0302:values[0]|} = 1;
+
+                               public static object OfUntypedListInterface(IList values) => {|FP0302:values[0]|} = 1;
+
+                               public static object OfArrayList(ArrayList values) => {|FP0302:values[0]|} = 1;
+
+                               public static bool OfBitArray(BitArray values) => {|FP0302:values[0]|} = true;
+
+                               public static int OfArrayBuilder(ImmutableArray<int>.Builder values) => {|FP0302:values[0]|} = 1;
+
+                               public static int OfListBuilder(ImmutableList<int>.Builder values) => {|FP0302:values[0]|} = 1;
+
+                               public static int OfCollection(Collection<int> values) => {|FP0302:values[0]|} = 1;
+
+                               public static int OfObservableCollection(ObservableCollection<int> values) => {|FP0302:values[0]|} = 1;
+
+                               public static string OfKeyedCollection(KeyedCollection<string, string> values) => {|FP0302:values[0]|} = "a";
+
+                               public static string OfStringCollection(StringCollection values) => {|FP0302:values[0]|} = "a";
+
+                               public static object OfOrderedDictionary(OrderedDictionary values) => {|FP0302:values[0]|} = 1;
+
+                               public static object OfOrderedDictionaryInterface(IOrderedDictionary values) => {|FP0302:values[0]|} = 1;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_PositionalWriteMessage_Reports()
+    {
+        const string rest =
+            " Return the failure as Fprog.Option<T> or Fprog.Result<T, TError> (which the package compiles into the project that defines FPROG_TYPES) rather than a stand-in value such as 0, \"\" or an empty collection, and fail the whole result, not each element, when a batch fails on any bad element.";
+        const string write =
+            "'this[]' fails for some inputs; instead of 'this[]': check the index against Length or Count first, or guard the write with a list pattern." + rest;
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Slots
+                           {
+                               public static int Read(int[] slots) => {|#0:slots[0]|};
+
+                               public static int Write(int[] slots, int value) => {|#1:slots[0]|} = value;
+
+                               public static int ReadAndWrite(int[] slots) => {|#2:slots[0]|}++;
+
+                               public static bool Out(int[] slots) => Set(out {|#3:slots[0]|});
+
+                               private static bool Set(out int slot) => (slot = 1) > 0;
+                           }
+                           """,
+            new DiagnosticResult("FP0302", DiagnosticSeverity.Error)
+                .WithLocation(0)
+                .WithMessage("'this[]' fails for some inputs; instead of 'this[]': a list pattern, or check the index against Length or Count first." + rest),
+            new DiagnosticResult("FP0302", DiagnosticSeverity.Error).WithLocation(1).WithMessage(write),
+            new DiagnosticResult("FP0302", DiagnosticSeverity.Error).WithLocation(2).WithMessage(write),
+            new DiagnosticResult("FP0302", DiagnosticSeverity.Error).WithLocation(3).WithMessage(write));
+    }
+
+    [TestMethod]
+    public Task FP0302_GuardedPositionalWrites_NoReport()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Globalization;
+
+                           [Fprog.FunctionalCore]
+                           public static class Guarded
+                           {
+                               public static int[] Loop(int[] slots)
+                               {
+                                   for (var i = 0; i < slots.Length; i++)
+                                       slots[i] = i;
+
+                                   return slots;
+                               }
+
+                               public static int[] IndexTest(int[] slots, int index, int value)
+                               {
+                                   if (index >= 0 && index < slots.Length)
+                                       slots[index] = value;
+
+                                   return slots;
+                               }
+
+                               public static int[] ListPattern(int[] slots, int value)
+                               {
+                                   if (slots is [_, ..])
+                                       slots[0] = value;
+
+                                   return slots;
+                               }
+
+                               public static int[] LengthTest(int[] slots, int value)
+                               {
+                                   if (slots.Length > 0)
+                                       slots[0] = value;
+
+                                   return slots;
+                               }
+
+                               public static int[] EveryFormAfterOneTest(int[] slots, int value)
+                               {
+                                   if (slots.Length < 2)
+                                       return slots;
+
+                                   slots[0] = value;
+                                   slots[1] += value;
+                                   slots[^1]++;
+                                   --slots[^2];
+                                   (slots[0], slots[1]) = (slots[1], slots[0]);
+                                   Bump(ref slots[1]);
+                                   return slots;
+                               }
+
+                               public static bool OutArgument(int[] slots, string text)
+                                   => slots.Length > 0 && int.TryParse(text, CultureInfo.InvariantCulture, out slots[0]);
+
+                               public static string?[] CoalescingAssignment(string?[] names)
+                               {
+                                   if (names is [_, ..])
+                                       names[0] ??= "";
+
+                                   return names;
+                               }
+
+                               public static Span<int> OfSpan(Span<int> slots, int value)
+                               {
+                                   if (!slots.IsEmpty)
+                                       slots[0] = value;
+
+                                   return slots;
+                               }
+
+                               public static List<int> OfList(List<int> slots, int index, int value)
+                               {
+                                   if ((uint)index < (uint)slots.Count)
+                                       slots[index] = value;
+
+                                   return slots;
+                               }
+
+                               public static List<int> LoopOverAList(List<int> slots)
+                               {
+                                   for (var i = 0; i < slots.Count; i++)
+                                       slots[i] = slots[i] * 2;
+
+                                   return slots;
+                               }
+
+                               public static List<int> TwoWritesToAListInOneDeconstruction(List<int> slots)
+                               {
+                                   if (slots.Count >= 2)
+                                       (slots[0], slots[1]) = (1, 2);
+
+                                   return slots;
+                               }
+
+                               public static int[]? NullConditional(int[]? slots, int value)
+                               {
+                                   if (slots?.Length > 0)
+                                       slots[0] = value;
+
+                                   return slots;
+                               }
+
+                               private static void Bump(ref int slot) => slot++;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ArrayOfCreatedSize_NoReport()
+    {
+        // A local that holds an array from its only assignment has the size its creation states.
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Immutable;
+
+                           [Fprog.FunctionalCore]
+                           public static class Created
+                           {
+                               public static int[] Pair(int x, int y)
+                               {
+                                   var pair = new int[2];
+                                   pair[0] = x;
+                                   pair[1] = y;
+                                   return pair;
+                               }
+
+                               public static int ReadOfPair()
+                               {
+                                   var pair = new int[2];
+                                   return pair[0] + pair[^2];
+                               }
+
+                               public static int[] CollectionExpression()
+                               {
+                                   int[] values = [1, 2];
+                                   values[1] = 3;
+                                   return values;
+                               }
+
+                               public static int[] Initializers()
+                               {
+                                   var listed = new[] { 1, 2 };
+                                   int[] braced = { 3 };
+                                   var sized = new int[3] { 4, 5, 6 };
+                                   listed[1] = braced[0];
+                                   sized[2] += listed[0];
+                                   return sized;
+                               }
+
+                               public static int[] SizedByALength(ImmutableArray<int> values)
+                               {
+                                   var result = new int[values.Length];
+                                   for (var i = 0; i < values.Length; i++)
+                                       result[i] = values[i] * 2;
+
+                                   return result;
+                               }
+
+                               public static int[] SizedByAParameter(int count)
+                               {
+                                   if (count < 0)
+                                       return [];
+
+                                   var result = new int[count];
+                                   for (var i = 0; i < count; i++)
+                                       result[i] = i;
+
+                                   return result;
+                               }
+
+                               public static int[] SizedWithAnOffset(int count, int last)
+                               {
+                                   if (count < 0)
+                                       return [];
+
+                                   var result = new int[count + 1];
+                                   result[count] = last;
+                                   return result;
+                               }
+
+                               public static int[][] Rows(int width)
+                               {
+                                   if (width < 0)
+                                       return [];
+
+                                   var rows = new int[2][];
+                                   rows[0] = new int[width];
+                                   rows[1] = [];
+                                   return rows;
+                               }
+
+                               public static int[] Histogram(string text)
+                               {
+                                   var counts = new int[26];
+                                   foreach (var letter in text)
+                                       if (letter >= 'a' && letter <= 'z')
+                                           counts[letter - 'a']++;
+
+                                   return counts;
+                               }
+
+                               public static int ThroughASpan()
+                               {
+                                   Span<int> pair = new int[2];
+                                   pair[1] = 3;
+                                   return pair[1];
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_SizeOperandChangedAfterTheCreation_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public static class Created
+                           {
+                               public static int ParameterWrittenAgain(int count)
+                               {
+                                   if (count < 0)
+                                       return 0;
+
+                                   var slots = new int[count];
+                                   count = 3;
+                                   return count > 2 ? {|FP0302:slots[2]|} : 0;
+                               }
+
+                               public static int ListGrewSince(List<int> values)
+                               {
+                                   var slots = new int[values.Count];
+                                   values.Add(1);
+                                   return values.Count > 0 ? {|FP0302:slots[0]|} : 0;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ArrayWhoseCreatedSizeLeavesTheIndexOpen_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Immutable;
+                           using System.Linq;
+
+                           [Fprog.FunctionalCore]
+                           public static class Created
+                           {
+                               public static int[] PastTheEnd(int x)
+                               {
+                                   var pair = new int[2];
+                                   {|FP0302:pair[2]|} = x;
+                                   return pair;
+                               }
+
+                               public static int[] Empty(int x)
+                               {
+                                   int[] none = [];
+                                   {|FP0302:none[0]|} = x;
+                                   return none;
+                               }
+
+                               public static int[] SizeThatMayBeZero(int count, int x)
+                               {
+                                   if (count < 0)
+                                       return [];
+
+                                   var slots = new int[count];
+                                   {|FP0302:slots[0]|} = x;
+                                   return slots;
+                               }
+
+                               public static int[] AssignedAgain(int[] other, int x)
+                               {
+                                   var pair = new int[2];
+                                   pair = other;
+                                   {|FP0302:pair[0]|} = x;
+                                   return pair;
+                               }
+
+                               public static int ThroughARefLocal(int[] other)
+                               {
+                                   var pair = new int[2];
+                                   ref var alias = ref pair;
+                                   alias = other;
+                                   return {|FP0302:pair[0]|};
+                               }
+
+                               public static int[] SizeChangedAfterTheCreation(int count)
+                               {
+                                   if (count < 0)
+                                       return [];
+
+                                   var slots = new int[count];
+                                   count++;
+                                   for (var i = 0; i < count; i++)
+                                       {|FP0302:slots[i]|} = i;
+
+                                   return slots;
+                               }
+
+                               public static int[] WithASpread(ImmutableArray<int> values, int x)
+                               {
+                                   int[] copy = [.. values, 0];
+                                   {|FP0302:copy[1]|} = x;
+                                   return copy;
+                               }
+
+                               public static int[] FromACall(ImmutableArray<int> values, int x)
+                               {
+                                   var slots = values.ToArray();
+                                   {|FP0302:slots[0]|} = x;
+                                   return slots;
+                               }
+
+                               public static int[] OneOfTwo(bool wide, int x)
+                               {
+                                   var slots = wide ? new int[2] : new int[1];
+                                   {|FP0302:slots[1]|} = x;
+                                   return slots;
+                               }
+
+                               public static int OfASortedSet()
+                               {
+                                   ImmutableSortedSet<int> set = [1, 2, 2];
+                                   return {|FP0302:set[2]|};
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_KeyedWritesWithAnIntKeyAndBitMasks_NoReport()
+    {
+        // Measured on 2026-12-04 with SDK 11.0.100: a keyed write adds or replaces, and BitVector32 takes any mask.
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+                           using System.Collections.Specialized;
+
+                           [Fprog.FunctionalCore]
+                           public static class Keyed
+                           {
+                               public static Dictionary<int, string> OfDictionary(Dictionary<int, string> names)
+                               {
+                                   names[5] = "five";
+                                   return names;
+                               }
+
+                               public static SortedList<int, string> OfSortedList(SortedList<int, string> names)
+                               {
+                                   names[5] = "five";
+                                   return names;
+                               }
+
+                               public static ImmutableDictionary<int, string> OfBuilder(ImmutableDictionary<int, string>.Builder names)
+                               {
+                                   names[5] = "five";
+                                   return names.ToImmutable();
+                               }
+
+                               public static int OfAlternateLookup(Dictionary<string, int>.AlternateLookup<int> byLength) => byLength[3] = 1;
+
+                               public static bool OfBitMask(BitVector32 flags, int mask)
+                               {
+                                   flags[mask] = true;
+                                   return flags[mask];
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_AlternateLookupReadWithAnIntKey_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Collections.Frozen;
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public static class Keyed
+                           {
+                               public static int Read(Dictionary<string, int>.AlternateLookup<int> byLength) => {|FP0302:byLength[3]|};
+
+                               public static int ReadAndWrite(Dictionary<string, int>.AlternateLookup<int> byLength) => {|FP0302:byLength[3]|} += 1;
+
+                               public static int Frozen(FrozenDictionary<string, int>.AlternateLookup<int> byLength) => {|FP0302:byLength[3]|};
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_WriteIntoAFreshArrayBetweenTestAndUse_NoReport()
+    {
+        // The array is the member's own: its only other uses are element accesses, a spread and its return.
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static int Mark(List<int> values)
+                               {
+                                   var seen = new bool[1];
+                                   if (values.Count == 0)
+                                       return 0;
+
+                                   seen[0] = true;
+                                   return values[0];
+                               }
+
+                               public static ImmutableArray<int> FromAResizableSource(IReadOnlyList<int> values)
+                               {
+                                   var result = new int[values.Count];
+                                   for (var i = 0; i < values.Count; i++)
+                                       result[i] = values[i] * 2;
+
+                                   return [.. result];
+                               }
+
+                               public static int[] WithAHoistedCount(List<int> values)
+                               {
+                                   var count = values.Count;
+                                   var result = new int[count];
+                                   for (var i = 0; i < count; i++)
+                                       result[i] = values[i];
+
+                                   return result;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ChangeBetweenTestAndPositionalWrite_Reports()
+    {
+        // A write is guarded as a read is: a change between the test and the write takes the guard away, and a
+        // positional write is such a change for a collection whose size is not fixed.
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static List<int> Cleared(List<int> slots)
+                               {
+                                   if (slots.Count > 0)
+                                   {
+                                       slots.Clear();
+                                       {|FP0302:slots[0]|} = 1;
+                                   }
+
+                                   return slots;
+                               }
+
+                               public static List<int> SecondWriteToAList(List<int> slots)
+                               {
+                                   if (slots.Count >= 2)
+                                   {
+                                       slots[0] = 1;
+                                       {|FP0302:slots[1]|} = 2;
+                                   }
+
+                                   return slots;
+                               }
+
+                               public static int ArrayHandedToACall(List<int> values)
+                               {
+                                   var seen = new bool[1];
+                                   Keep(seen);
+                                   if (values.Count == 0)
+                                       return 0;
+
+                                   seen[0] = true;
+                                   return {|FP0302:values[0]|};
+                               }
+
+                               public static int[] IndexWrittenBetween(int[] slots, int index)
+                               {
+                                   if (index >= 0 && index < slots.Length)
+                                   {
+                                       index++;
+                                       {|FP0302:slots[index]|} = 1;
+                                   }
+
+                                   return slots;
+                               }
+
+                               private static bool Keep(bool[] seen) => seen.Length > 0;
                            }
                            """);
     }
@@ -3508,7 +4173,7 @@ public sealed class Fp0302Tests(TestContext testContext)
                                    if (values.Count == 0)
                                        return 0;
 
-                                   marks[0] = 1;
+                                   {|FP0302:marks[0]|} = 1;
                                    return {|FP0302:values[0]|};
                                }
 
@@ -4113,7 +4778,7 @@ public sealed class Fp0302Tests(TestContext testContext)
                                    if (First == 0)
                                        return 0;
 
-                                   _cells[0] = 0;
+                                   {|FP0302:_cells[0]|} = 0;
                                    return amount {|FP0302:/|} First;
                                }
 

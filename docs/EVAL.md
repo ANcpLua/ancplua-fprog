@@ -1046,7 +1046,7 @@ format is the bug its FP0302 finding reports, so the twin keeps the label as tex
 
 | Case | Member | What broke the convention | Correction |
 | --- | --- | --- | --- |
-| `Fp0104_OutArgument` | `ReadInto` | The file threw for an empty array at `out slots[0]`, a second bug that no finding reports | The file tests `slots.Length > 0` first. The bug itself is a gap of FP0302: `demo/KnownGaps/Fp0302_PositionalElementWrite.cs` |
+| `Fp0104_OutArgument` | `ReadInto` | The file threw for an empty array at `out slots[0]`, a second bug that no finding reports | The file tests `slots.Length > 0` first. The bug itself was a gap of FP0302, closed on 2026-12-04: the pair `Fp0302_PositionalElementWrite` |
 | `Fp0104_OutArgument` | `Cells` | The twin lacked the file's public `Cells` type | The twin keeps `Cells.Increment(ref int)`; adapted after the first run (below) |
 | `Fp0105_CollectionSubclassChangesItself` | `Basket` | The twin dropped the base class `List<int>` and added an `Items` property; no finding asks for that, and no rule reports a core class that derives from a mutable collection | The twin keeps `Basket : List<int>` and its constructor; `Empty` returns a new basket |
 | `Fp0105_StructReplacesItself` | `Clear` | The twin renamed `Clear` to `Cleared` and dropped the reading that `Clear` returns | The twin keeps `Clear()`, which returns `(int Reading, Meter Cleared)`, and the struct declaration of the file; adapted after the first run (below) |
@@ -1106,8 +1106,10 @@ of 93 of the composite above is not recomputed. Open, each a question of the ana
    comes with another value; `name => name` with `name => name.Length` gives one value per key. The UnhappyPath line of
    `Lengths` keeps its finding as the rule gives it today. Next step: a fact for an element selector whose value
    depends only on what the key selector reads, or a row that names the narrower failure.
-2. FP0302 reports a positional element read and not a write: `slots[0] = value` and `out slots[0]` throw for an empty
-   array without a finding (`demo/KnownGaps/Fp0302_PositionalElementWrite.cs`, demo/FINDINGS.md).
+2. Closed on 2026-12-04: FP0302 reports a positional element write as it reports the read, so `slots[0] = value` and
+   `out slots[0]` on an array that can be empty get a finding, and a write under an index test, a length test or a
+   list pattern stays silent ([FP0302](rules/FP0302.md), the pair `Fp0302_PositionalElementWrite`). Until then both
+   threw for an empty array without a finding.
 3. No rule reports a core class that derives from a mutable System collection (`Basket : List<int>` in the twin of
    `Fp0105_CollectionSubclassChangesItself` is silent): FP0203 reads fields and properties, not the base list, so
    `Add` and `Clear` stay open to every caller. Since 2026-12-04 this is a boundary ([BOUNDARIES.md](BOUNDARIES.md)):
