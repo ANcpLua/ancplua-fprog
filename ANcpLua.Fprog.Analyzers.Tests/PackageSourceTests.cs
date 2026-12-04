@@ -9,7 +9,7 @@ namespace ancplua_fprog.Tests;
 
 /// <summary>
 ///     <c>contentFiles/FprogTypes.cs</c>: the package's <c>Fprog.Option&lt;T&gt;</c> and <c>Fprog.Result&lt;T, TError&gt;</c>
-///     (CLAUDE.md, "Package and release").
+///     (docs/PACKAGE.md).
 /// </summary>
 [TestClass]
 public sealed class PackageSourceTests(TestContext testContext)

@@ -10,7 +10,7 @@ using Microsoft.CodeAnalysis.Operations;
 
 namespace ancplua_fprog.Shared;
 
-/// <summary>The classes of a member table row (CLAUDE.md, "Purity classes").</summary>
+/// <summary>The classes of a member table row (docs/model/purity.md).</summary>
 [Flags]
 internal enum MemberClasses
 {

@@ -7,7 +7,7 @@ The entries below come from a review of commit `eb338ac` on 2026-11-28. Each cas
 was compiled inside a type marked `[Fprog.FunctionalCore]`, got no finding, and was then run where the entry says
 "ran". The run-time results are from SDK 11.0.100 on linux-x64.
 
-Four more cases from the same review are boundaries and stand in "Boundaries" in [CLAUDE.md](../CLAUDE.md):
+Four more cases from the same review are boundaries and stand in [docs/BOUNDARIES.md](../docs/BOUNDARIES.md):
 B1 `Math.Abs(int.MinValue)`, B10 `checked(a + b)` and B11 `decimal` multiplication fail only at the numeric limit
 (`limit` rows of the member table, or built-in operators); D2 returns a sentinel value.
 
@@ -22,7 +22,7 @@ applied to every core type, closed C0, C8, E1 to E3 and G1 on 2026-12-01: `Fp020
 `Fp0203_MutableCollectionInClass.cs` became pairs, and `Fp0105_StaticMemberHandsOutStaticState.cs` became the pair
 `Fp0203_StaticMemberHandsOutStaticState.cs`. FP0901 closed G2 on 2026-12-04: `Fp0901_GeneratedCodeAttribute.cs`
 became a pair, and FP0901 now reports the marks of generated code over a declaration that carries
-`[Fprog.FunctionalCore]` (CLAUDE.md, "FP0901: switches in source").
+`[Fprog.FunctionalCore]` (docs/rules/FP0901.md).
 
 ## Effects without an owner (FP0104, FP0105)
 
@@ -73,7 +73,7 @@ builds `Link` with `Uri.TryCreate` as FP0302's text for `new Uri(text)` says.
   `UriParser.Register` adds changes how its text parses. FP0102 reports `new Uri(text)` for `hidden(platform)` and
   `hidden(global)`.
 - **Silent because:** `TryCreate` has no row in the member table: its type has no method `Create` to pair it with, and
-  its documentation names no exception, so it is no candidate (CLAUDE.md, "The member table"). The row of
+  its documentation names no exception, so it is no candidate (docs/model/purity.md, "The member table"). The row of
   `new Uri(string)` names `TryCreate` as its instead, so the fix the message suggests keeps the hidden input.
 - **Closes it:** a row for `Uri.TryCreate` in `scripts/member_hand_candidates.tsv` with `hidden(platform)` and
   `hidden(global)` and a hidden-unless condition for the addresses that read neither (the forms "Constant members"

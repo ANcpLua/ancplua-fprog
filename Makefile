@@ -11,7 +11,7 @@ ANALYZER_DLL := $(ANALYZER_OUT)/ANcpLua.Fprog.Analyzers.dll
 PACKAGE_OUT := artifacts/package
 
 .DEFAULT_GOAL := help
-.PHONY: help tools member-table build test test-rule inspect verify-dll check pack manifest
+.PHONY: help tools member-table docs build test test-rule inspect verify-dll check pack manifest
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-12s %s\n", $$1, $$2}'
@@ -21,6 +21,9 @@ tools: ## Restore the pinned local tools (jb, ref)
 
 member-table: ## Compare the member table with the candidates of the pinned SDK's reference pack
 	python3 -B scripts/member_table.py
+
+docs: ## Hold the playbook, the rule files and release tracking to one catalog
+	python3 -B scripts/rule_docs.py
 
 build: ## Build the solution with warnings as errors
 	@mkdir -p artifacts
@@ -49,7 +52,7 @@ verify-dll: tools ## Check the analyzer binary with RefTrace
 	$(REF) reflection $(ANALYZER_DLL) --fail-on-findings; \
 	$(REF) assembly $(ANALYZER_DLL) --json > artifacts/analyzer-assembly.json
 
-check: member-table build test inspect verify-dll ## The done gate: everything must pass
+check: member-table docs build test inspect verify-dll ## The done gate: everything must pass
 	@echo "check passed"
 
 pack: ## Pack the analyzer NuGet package into artifacts/package

@@ -8,7 +8,7 @@ using Microsoft.CodeAnalysis.Operations;
 namespace ancplua_fprog.Shared;
 
 /// <summary>
-///     The format facts of the precondition grammar (CLAUDE.md, "The member table"). The analyzer runs inside the
+///     The format facts of the precondition grammar (docs/model/purity.md, "The member table"). The analyzer runs inside the
 ///     compiler on .NET, so it tries a constant format on a sample value of the formatted type with the invariant
 ///     culture, and a constant composite format on samples of the formatted arguments. Whether a format is valid does
 ///     not depend on the value, apart from the edge of a representable range, which is a <c>limit</c>.
@@ -208,8 +208,8 @@ internal static class FormatFacts
     }
 
     /// <summary>
-    ///     A date fact about a constant date and time format, or each format of a constant array (CLAUDE.md, "FP0102:
-    ///     hidden inputs"). <c>zonefree</c>: the format names no time zone, so neither formatting nor parsing reads the
+    ///     A date fact about a constant date and time format, or each format of a constant array (docs/rules/FP0102.md).
+    ///     <c>zonefree</c>: the format names no time zone, so neither formatting nor parsing reads the
     ///     local zone or the clock behind it: outside quotes and escapes no <c>z</c> or <c>K</c>, and for parsing no
     ///     <c>Z</c>, which the parser reads as UTC; of the standard formats, those without a zone in the invariant
     ///     culture's patterns, and for parsing without the round-trip and RFC formats that the parser handles itself.

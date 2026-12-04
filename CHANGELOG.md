@@ -1,7 +1,7 @@
 # Changelog
 
-What each release changes for a project that references the package. The exact definition of every rule is the
-rule catalog in [CLAUDE.md](CLAUDE.md).
+What each release changes for a project that references the package. The exact definition of every rule is in its
+file under [docs/rules](docs/rules).
 
 ## 0.12.0 (unreleased)
 

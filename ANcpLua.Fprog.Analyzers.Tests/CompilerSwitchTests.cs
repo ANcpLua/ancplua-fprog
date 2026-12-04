@@ -8,8 +8,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace ancplua_fprog.Tests;
 
 /// <summary>
-///     Pins how the compiler reads the switches in source that FP0901 reports (CLAUDE.md, "FP0901: switches in
-///     source"), measured with Roslyn 5.12.0 on 2026-12-01. Each test runs FP0301 or FP0302 under one switch: the
+///     Pins how the compiler reads the switches in source that FP0901 reports (docs/rules/FP0901.md),
+///     measured with Roslyn 5.12.0 on 2026-12-01. Each test runs FP0301 or FP0302 under one switch: the
 ///     finding in the markup stays when the switch leaves the rule on, and no markup means the switch removed it.
 /// </summary>
 [TestClass]

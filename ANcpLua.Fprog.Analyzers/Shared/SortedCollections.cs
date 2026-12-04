@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis.Operations;
 namespace ancplua_fprog.Shared;
 
 /// <summary>
-///     The sorted collections of the framework and the comparer a sort uses (CLAUDE.md, "FP0102: hidden inputs" and
+///     The sorted collections of the framework and the comparer a sort uses (docs/rules/FP0102.md and
 ///     "FP0106: current culture"). Without a comparer, text sorts by the current culture.
 /// </summary>
 internal static class SortedCollections

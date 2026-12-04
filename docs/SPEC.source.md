@@ -1,4 +1,4 @@
-> [CLAUDE.md](../CLAUDE.md) is the source of truth for the analyzer catalog. This document explains its functional-programming principles.
+> The rule files under [rules](rules) are the source of truth for the analyzer catalog, and [CLAUDE.md](../CLAUDE.md) lists them. This document explains its functional-programming principles.
 
 # Textbook Specification: Functional Programming (FP) Rules for C# Static Analysis
 

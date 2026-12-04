@@ -50,7 +50,7 @@ public sealed class Fp0102HiddenInputAnalyzer : DiagnosticAnalyzer
 
     /// <summary>
     ///     A hash-ordered collection whose key hashes differently in each process, used in a way whose result depends on
-    ///     the enumeration order (CLAUDE.md, "FP0102: hidden inputs").
+    ///     the enumeration order (docs/rules/FP0102.md).
     /// </summary>
     private static void AnalyzeHashOrder(OperationAnalysisContext context)
     {

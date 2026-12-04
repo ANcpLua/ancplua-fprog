@@ -8,7 +8,7 @@ using Microsoft.CodeAnalysis.Operations;
 namespace ancplua_fprog.Shared;
 
 // Positions: the result of IndexOf, LastIndexOf and their Any forms on a string, a span or a one-dimensional array is -1
-// or a position in the searched collection (CLAUDE.md, "FP0302: partial members", known fact).
+// or a position in the searched collection (docs/rules/FP0302.md, known fact).
 internal static partial class PartialUseGuards
 {
     private static readonly ImmutableHashSet<string> SearchNames = ImmutableHashSet.Create(StringComparer.Ordinal,

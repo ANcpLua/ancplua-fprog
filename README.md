@@ -212,8 +212,8 @@ For a type parameter, the most derived class constraint determines those cases.
 | --- | --- | --- | --- | --- |
 | FP0901 | `Functional` | Error | a switch that turns a rule off for core code: a `#pragma warning disable` that names an `FP` rule, or no rule, over lines of a core type; a `[SuppressMessage]` or `[UnconditionalSuppressMessage]` with an `FP` check id on a core type or inside one, or at assembly or module level where it applies to core code. An attribute's finding has no location, since the attribute would suppress one inside its symbol; the message names its file and line | change the code as the finding says; a rule is switched off in the project's `.editorconfig` |
 
-The exact definition of each rule, including the span it reports, is the rule catalog in
-[CLAUDE.md](https://github.com/ANcpLua/ancplua-fprog/blob/main/CLAUDE.md).
+The exact definition of each rule, including the span it reports, is in the rule's file under
+[docs/rules](https://github.com/ANcpLua/ancplua-fprog/tree/main/docs/rules).
 
 ## Configure
 

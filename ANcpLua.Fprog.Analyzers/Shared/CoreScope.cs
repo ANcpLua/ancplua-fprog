@@ -3,7 +3,7 @@ using Microsoft.CodeAnalysis;
 
 namespace ancplua_fprog.Shared;
 
-/// <summary>Decides whether a symbol is in the functional core (CLAUDE.md, "Scope").</summary>
+/// <summary>Decides whether a symbol is in the functional core (docs/model/scope.md).</summary>
 internal static class CoreScope
 {
     /// <summary>
@@ -61,7 +61,7 @@ internal static class CoreScope
 
     /// <summary>
     ///     True when <paramref name="symbol" /> is written in source; false when the compiler synthesized it
-    ///     or it was read from a compiled assembly (CLAUDE.md, "Scope": only members declared in source count).
+    ///     or it was read from a compiled assembly (docs/model/scope.md: only members declared in source count).
     ///     <para>
     ///         "In source" includes the source of a referenced project that this compilation sees as a
     ///         compilation and not as a DLL (in an IDE, or in a test with several projects). To ask for this

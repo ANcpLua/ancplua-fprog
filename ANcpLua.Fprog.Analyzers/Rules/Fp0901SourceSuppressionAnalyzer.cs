@@ -21,7 +21,7 @@ namespace ancplua_fprog.Rules;
 ///     (<c>[GeneratedCode]</c>, an <c>&lt;auto-generated&gt;</c> header comment or a generated file name) that cover a
 ///     declaration part carrying <c>[Fprog.FunctionalCore]</c>. The descriptor is an error tagged
 ///     <see cref="WellKnownDiagnosticTags.NotConfigurable" />, so <c>#pragma</c>, <c>NoWarn</c> and
-///     <c>.editorconfig</c> leave the finding in place (CLAUDE.md, rule catalog).
+///     <c>.editorconfig</c> leave the finding in place (docs/rules/FP0901.md).
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class Fp0901SourceSuppressionAnalyzer : DiagnosticAnalyzer

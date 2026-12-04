@@ -25,7 +25,7 @@ internal static class FpAnalyzerTestHost
 {
     private const string AnalyzerAssemblyName = "ANcpLua.Fprog.Analyzers";
 
-    /// <summary>The marker attributes that define the rule scope (see CLAUDE.md, "Scope").</summary>
+    /// <summary>The marker attributes that define the rule scope (see docs/model/scope.md).</summary>
     internal const string AnnotationsSource = """
                                               namespace Fprog
                                               {

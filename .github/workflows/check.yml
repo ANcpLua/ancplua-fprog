@@ -45,6 +45,9 @@ jobs:
       - name: Member table
         run: make member-table
 
+      - name: Rule documents
+        run: make docs
+
       - name: Build
         run: make build
 

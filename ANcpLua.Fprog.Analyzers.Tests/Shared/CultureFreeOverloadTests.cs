@@ -7,7 +7,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace ancplua_fprog.Tests.Shared;
 
 /// <summary>
-///     FP0106 skips the members of the culture-free types (CLAUDE.md, "FP0106: current culture"), so a member of such a
+///     FP0106 skips the members of the culture-free types (docs/rules/FP0106.md), so a member of such a
 ///     type that has an overload with a culture or format provider is checked by nothing unless the member table has a
 ///     row for it. This test lists every such member of the pinned reference pack: each one needs a row or a reason
 ///     below, so a member that a new SDK adds shows up here.
