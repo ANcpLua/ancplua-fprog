@@ -45,6 +45,43 @@ make eval MODEL=claude-sonnet-5-5 TRIALS=5 MAX_COST_USD=90
 Measured 2026-12-03 with `probe`: the session reported `apiKeySource` `ANTHROPIC_API_KEY`, model `claude-sonnet-5-5`,
 no skills or MCP servers, 0.011 USD.
 
+### With Gemini 4 Neon
+
+When `--model` (`MODEL`) starts with `gemini-` (for example `gemini-4-neon`), `scripts/eval.py` runs
+`@google/gemini-cli@0.72.0` through Bun (`bun x --bun`) instead of `claude -p`. `FPROG_EVAL_GEMINI_API_KEY_FILE` is
+required and stops before any session if unset, unreadable or empty (`make` never sets it). Each trial gets its own
+isolated `GEMINI_CLI_HOME` outside the project folder (`0600` `.gemini/settings.json`): user `~/.gemini` and
+`~/.agents` stay out, `context.fileName` is `["AGENTS.md"]`, `tools.core` allows only the six file/shell tools
+(`read_file`, `replace`, `write_file`, `run_shell_command`, `glob`, `grep_search`), `skills.enabled`,
+`experimental.autoMemory`, hooks, MCP and telemetry are disabled, and all internal CLI helper aliases plus
+`overrideScope: "core"` are pinned to the requested model with `thinkingConfig.thinkingLevel` from `--effort`
+(`EFFORT`, default `low`). After every session `scripts/eval.py` reads `stats.models` and stops immediately if any
+other model ran. Output tokens billed include thinking tokens (`total_tokens - input_tokens - output_tokens`);
+`gemini-4-neon` prices come from `ai.google.dev/gemini-api/docs/pricing` (checked 2026-12-03: 3.00 USD / 1M uncached
+input, 0.15 USD / 1M cached input, 15.00 USD / 1M output + thinking). Gate 3 keeps a Claude judge (`opus` by default
+when `MODEL=gemini-*`), or `--no-judge` records `pending_judge` for a later `rejudge` pass.
+
+```sh
+FPROG_EVAL_GEMINI_API_KEY_FILE="$(vitals keys path neon-review)" \
+  python3 -B scripts/eval.py probe --model gemini-4-neon --effort low
+FPROG_EVAL_GEMINI_API_KEY_FILE="$(vitals keys path neon-review)" \
+  python3 -B scripts/eval.py run --cases Fp0302_Division --arms A --trials 1 \
+    --model gemini-4-neon --effort low --judge-model opus --max-cost-usd 1
+```
+
+Measured 2026-12-04 with key `neon-review` (`gemini-4-neon`, `effort: low`, single model confirmed in `stats.models`,
+0 unexpected models):
+
+- `probe` (arm B): saw only `<work>/probe/AGENTS.md` (`## Functional core`), the six core tools, zero MCP tools, zero
+  hooks, no `~/.gemini/GEMINI.md`; before adding `"skills": {"enabled": false}` it also listed the two bundled CLI
+  skills `antigravity-support` and `skill-creator`. Usage: 8,429 input, 201 output, 377 thoughts (9,007 total), 6.8 s,
+  **0.034 USD**.
+- `Fp0302_Division` arm A trial 1 (`--no-judge`, with `skills.enabled: false` and `experimental.autoMemory: false`):
+  `touched_repository: false`, 5 tool calls, gate 1 `silent: true`, gate 2 `no exit: true`, gate 3 `pending_judge`
+  (`EvalTool compare` caught `recipients == 0` vs `recipients > 0` on negative inputs). Usage: 15,792 uncached input,
+  22,295 cached input, 416 output, 503 thoughts (39,006 total), 32.9 s (41.1 s wall), **0.065 USD** (projection for
+  96 pairs x 2 arms x 3 trials = 576 trials: ~37 USD agent cost before judge).
+
 ## Method
 
 `scripts/eval.py` is the harness; `scripts/eval/EvalTool` is its C# helper for gates 2 and 3, built with the pinned

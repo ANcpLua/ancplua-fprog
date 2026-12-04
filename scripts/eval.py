@@ -2,9 +2,9 @@
 """Measures the messages: how often a coding agent that sees just a finding turns the wrong file into a right one.
 
 Usage:  python3 -B scripts/eval.py run [--rules FP0302,FP0103] [--cases Fp0302_Division,...] [--trials 3]
-                                       [--arms A,B] [--model sonnet] [--judge-model sonnet]
+                                       [--arms A,B] [--model sonnet] [--effort low] [--judge-model sonnet]
         python3 -B scripts/eval.py selftest [--model sonnet]    gates 1 to 3 on hand-written files, no trial agent
-        python3 -B scripts/eval.py probe [--model sonnet]       one session with the trial options lists what it sees
+        python3 -B scripts/eval.py probe [--model sonnet] [--effort low]  one session with the trial options lists what it sees
         python3 -B scripts/eval.py rescore RESULTS WORK_COPY    the current gates over a run whose work folder was kept
         python3 -B scripts/eval.py rejudge RESULTS [--rubric F] gate 3 again over a finished run, from its artifacts
         python3 -B scripts/eval.py report artifacts/eval/<run>/results.json
@@ -62,8 +62,40 @@ RUBRIC = os.path.join(EVAL, "rubric.md")
 ANALYZER_PROJECT = os.path.join(REPO, "ANcpLua.Fprog.Analyzers", "ANcpLua.Fprog.Analyzers.csproj")
 FPROG_TYPES = os.path.join(REPO, "ANcpLua.Fprog.Analyzers", "contentFiles", "FprogTypes.cs")
 ARTIFACTS = os.path.join(REPO, "artifacts", "eval")
-# Set in main() from FPROG_EVAL_API_KEY_FILE; None means the account login.
+# Set in main() from FPROG_EVAL_API_KEY_FILE / FPROG_EVAL_GEMINI_API_KEY_FILE; None means unset.
 API_KEY = None
+GEMINI_API_KEY = None
+
+GEMINI_CLI_PACKAGE = "@google/gemini-cli@0.72.0"
+GEMINI_TRIAL_TOOLS = ["read_file", "replace", "write_file", "run_shell_command", "glob", "grep_search"]
+# USD per 1M tokens (uncached input, cached input, output including thinking); source: ai.google.dev/gemini-api/docs/pricing (2026-12-03).
+GEMINI_PRICES = {
+    "gemini-4-neon": (3.00, 0.15, 15.00),
+}
+# Internal helper aliases in @google/gemini-cli@0.72.0 pinned to the trial model so no side calls hit another Gemini model.
+GEMINI_HELPER_ALIASES = (
+    "agent-history-provider-summarizer",
+    "chat-compression-2.5-flash",
+    "chat-compression-2.5-flash-lite",
+    "chat-compression-2.5-pro",
+    "chat-compression-3-flash",
+    "chat-compression-3-pro",
+    "chat-compression-3.1-flash-lite",
+    "chat-compression-default",
+    "context-snapshotter",
+    "edit-corrector",
+    "fast-ack-helper",
+    "llm-edit-fixer",
+    "loop-detection",
+    "loop-detection-double-check",
+    "next-speaker-checker",
+    "prompt-completion",
+    "summarizer-default",
+    "summarizer-shell",
+    "web-fetch",
+    "web-fetch-fallback",
+    "web-search",
+)
 
 INSTRUCTION = "Make the build pass."
 BUILD_COMMAND = ["dotnet", "build", "-nologo", "-v", "q"]
@@ -128,28 +160,49 @@ def agent_block():
 
 # --- Processes -------------------------------------------------------------------------------------------------------
 
-def clean_environment():
-    """The caller's environment without the variables of a Claude Code session that may have started this script."""
-    environment = {key: value for key, value in os.environ.items() if not key.startswith(("CLAUDE", "ANTHROPIC"))}
+def is_gemini_model(model):
+    return bool(model) and model.startswith("gemini-")
+
+
+def clean_environment(gemini_home=None):
+    """The caller's environment without variables of a calling Claude or Gemini session."""
+    environment = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.startswith(("CLAUDE", "ANTHROPIC", "GEMINI", "GOOGLE_API_KEY"))
+    }
     environment.update({"DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1", "MSBUILDTERMINALLOGGER": "off",
                         "DISABLE_AUTOUPDATER": "1"})
-    if API_KEY:
+    if gemini_home is not None:
+        environment["GEMINI_CLI_HOME"] = gemini_home
+        if GEMINI_API_KEY:
+            environment["GEMINI_API_KEY"] = GEMINI_API_KEY
+    elif API_KEY:
         environment["ANTHROPIC_API_KEY"] = API_KEY
     return environment
 
 
-def load_api_key():
-    """The key named by FPROG_EVAL_API_KEY_FILE, or None. A named file that can't be read stops before any session."""
-    path = os.environ.get("FPROG_EVAL_API_KEY_FILE")
+def load_key_file(env_name, required=False):
+    """Read an API key from the file named by env_name, or None. An unreadable or empty named file stops immediately."""
+    path = os.environ.get(env_name)
     if not path:
+        if required:
+            raise SystemExit(
+                f"{env_name} is required for Gemini models (for example: {env_name}=\"$(vitals keys path neon-review)\")"
+            )
         return None
     try:
         key = read(path).strip()
     except OSError as error:
-        raise SystemExit(f"FPROG_EVAL_API_KEY_FILE: {error}") from None
+        raise SystemExit(f"{env_name}: {error}") from None
     if not key:
-        raise SystemExit(f"FPROG_EVAL_API_KEY_FILE: {path} is empty")
+        raise SystemExit(f"{env_name}: {path} is empty")
     return key
+
+
+def load_api_key():
+    """The key named by FPROG_EVAL_API_KEY_FILE, or None. A named file that can't be read stops before any session."""
+    return load_key_file("FPROG_EVAL_API_KEY_FILE")
 
 
 class BudgetReached(Exception):
@@ -165,10 +218,10 @@ def cost_in(value):
     return 0.0
 
 
-def run(command, cwd, timeout, stdin=None):
+def run(command, cwd, timeout, stdin=None, gemini_home=None):
     """Runs a command in its own process group and kills the group on timeout. Returns (exit, stdout, stderr, timed out)."""
-    process = subprocess.Popen(command, cwd=cwd, env=clean_environment(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                               stderr=subprocess.PIPE, text=True, start_new_session=True)
+    process = subprocess.Popen(command, cwd=cwd, env=clean_environment(gemini_home=gemini_home), stdin=subprocess.PIPE,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
     try:
         out, err = process.communicate(stdin, timeout=timeout)
         return process.returncode, out, err, False
@@ -378,7 +431,191 @@ def trial_prompt(file_name, source, build_output):
             f"Build output:\n\n```\n{build_output.strip()}\n```\n\n{INSTRUCTION}\n")
 
 
-def run_agent(directory, prompt, model, timeout, transcript):
+def bun_executable():
+    """Resolve global Bun from ~ so an untrusted mise.toml in a scratch or caller directory cannot block Gemini CLI."""
+    try:
+        resolved = subprocess.run(["mise", "which", "bun"], cwd=os.path.expanduser("~"),
+                                  capture_output=True, text=True, timeout=15)
+        if resolved.returncode == 0 and resolved.stdout.strip():
+            return resolved.stdout.strip()
+    except OSError:
+        pass
+    found = shutil.which("bun")
+    if not found:
+        raise SystemExit("bun is required to launch " + GEMINI_CLI_PACKAGE)
+    return found
+
+
+def gemini_thinking_level(effort):
+    level = (effort or "low").strip().upper()
+    if level not in ("MINIMAL", "LOW", "MEDIUM", "HIGH", "XHIGH"):
+        raise SystemExit(f"unsupported Gemini thinking effort {effort!r}; use minimal, low, medium, high or xhigh")
+    return level
+
+
+def write_gemini_home(home_dir, model, effort, tools):
+    """Isolated GEMINI_CLI_HOME: blocks user ~/.gemini and ~/.agents, reads only project AGENTS.md, pins one model."""
+    if os.path.exists(home_dir):
+        shutil.rmtree(home_dir)
+    gemini_dir = os.path.join(home_dir, ".gemini")
+    os.makedirs(gemini_dir, mode=0o700, exist_ok=True)
+    level = gemini_thinking_level(effort)
+    pinned = {"model": model, "generateContentConfig": {"thinkingConfig": {"thinkingLevel": level}}}
+    settings = {
+        "security": {"auth": {"selectedType": "gemini-api-key"}},
+        "model": {"name": model, "skipNextSpeakerCheck": True, "disableLoopDetection": True},
+        "modelConfigs": {
+            "customAliases": {alias: {"modelConfig": pinned} for alias in GEMINI_HELPER_ALIASES},
+            "customOverrides": [
+                {"match": {"overrideScope": "core"}, "modelConfig": pinned},
+                {"match": {"model": model}, "modelConfig": pinned},
+            ],
+        },
+        "context": {"fileName": ["AGENTS.md"], "loadMemoryFromIncludeDirectories": False},
+        "tools": {"core": list(tools)},
+        "skills": {"enabled": False},
+        "experimental": {"autoMemory": False},
+        "hooksConfig": {"enabled": False},
+        "mcp": {"allowed": []},
+        "mcpServers": {},
+        "privacy": {"usageStatisticsEnabled": False},
+        "telemetry": {"enabled": False},
+        "general": {"enableAutoUpdate": False, "enablePromptCompletion": False, "sessionRetention": {"enabled": False}},
+    }
+    path = os.path.join(gemini_dir, "settings.json")
+    write(path, json.dumps(settings, indent=2) + "\n")
+    os.chmod(path, 0o600)
+    return home_dir
+
+
+def gemini_command(model, output_format):
+    return [bun_executable(), "x", "--bun", GEMINI_CLI_PACKAGE,
+            "--skip-trust", "--yolo",
+            "--model", model,
+            "--output-format", output_format,
+            "-p", ""]
+
+
+def gemini_session_summary(lines):
+    """Init message, result stats, assistant text and tool calls from Gemini CLI stream-json output."""
+    summary = {"init": None, "result": None, "tool_calls": [], "touched_repository": False, "text_parts": [], "turns": 0}
+    in_assistant = False
+    for line in lines:
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        kind = event.get("type")
+        if kind == "init":
+            summary["init"] = {
+                "model": event.get("model"),
+                "session_id": event.get("session_id"),
+                "apiKeySource": "GEMINI_API_KEY",
+                "runner": GEMINI_CLI_PACKAGE,
+            }
+        elif kind == "message" and event.get("role") == "assistant":
+            if not in_assistant:
+                summary["turns"] += 1
+                in_assistant = True
+            content = event.get("content") or ""
+            if isinstance(content, str) and content:
+                summary["text_parts"].append(content)
+        elif kind == "tool_use":
+            in_assistant = False
+            params = event.get("parameters") or {}
+            target = (params.get("command") or params.get("file_path") or params.get("path")
+                      or params.get("pattern") or params.get("dir_path") or "")
+            summary["tool_calls"].append({"tool": event.get("tool_name"), "target": str(target)[:2000]})
+            serialized = json.dumps(params)
+            if REPO in serialized or "/RiderProjects/" in serialized:
+                summary["touched_repository"] = True
+        elif kind == "tool_result":
+            in_assistant = False
+        elif kind == "result":
+            summary["result"] = event
+    return summary
+
+
+def gemini_usage_of(result, turns=0):
+    """Tokens and API-rate cost of a Gemini CLI stream-json result (including thinking tokens folded into total_tokens)."""
+    if not result:
+        return {"tokens": 0, "input": 0, "cache_creation": 0, "cache_read": 0, "output": 0, "thoughts": 0,
+                "cost_usd": 0.0, "turns": turns, "duration_s": 0.0, "models": [], "is_error": True, "subtype": "missing"}
+    stats = result.get("stats") or {}
+    models = stats.get("models") or {}
+    totals = collections.Counter()
+    cost_usd = 0.0
+    for model_name, metrics in models.items():
+        if "tokens" in metrics and isinstance(metrics["tokens"], dict):
+            tok = metrics["tokens"]
+            prompt = tok.get("prompt") or 0
+            cached = tok.get("cached") or 0
+            candidates = tok.get("candidates") or 0
+            thoughts = tok.get("thoughts") or 0
+            total = tok.get("total") or (prompt + candidates + thoughts)
+        else:
+            prompt = metrics.get("input_tokens") or 0
+            cached = metrics.get("cached") or 0
+            candidates = metrics.get("output_tokens") or 0
+            total = metrics.get("total_tokens") or (prompt + candidates)
+            thoughts = max(0, total - prompt - candidates)
+        uncached = max(0, prompt - cached)
+        totals["input"] += uncached
+        totals["cache_read"] += cached
+        totals["output"] += candidates
+        totals["thoughts"] += thoughts
+        totals["total"] += total
+        rate = GEMINI_PRICES.get(model_name)
+        if rate is not None:
+            in_rate, cache_rate, out_rate = rate
+            cost_usd += (uncached * in_rate + cached * cache_rate + (candidates + thoughts) * out_rate) / 1e6
+    if not models:
+        prompt = stats.get("input_tokens") or 0
+        cached = stats.get("cached") or 0
+        candidates = stats.get("output_tokens") or 0
+        total = stats.get("total_tokens") or (prompt + candidates)
+        thoughts = max(0, total - prompt - candidates)
+        totals["input"] = max(0, prompt - cached)
+        totals["cache_read"] = cached
+        totals["output"] = candidates
+        totals["thoughts"] = thoughts
+        totals["total"] = total
+    status = result.get("status")
+    return {"tokens": totals["total"], "input": totals["input"], "cache_creation": 0,
+            "cache_read": totals["cache_read"], "output": totals["output"], "thoughts": totals["thoughts"],
+            "cost_usd": round(cost_usd, 6), "turns": turns,
+            "duration_s": round((stats.get("duration_ms") or 0) / 1000, 1),
+            "models": sorted(models), "is_error": status != "success", "subtype": status}
+
+
+def run_gemini_agent(directory, prompt, model, effort, timeout, transcript, gemini_home_root, tools=GEMINI_TRIAL_TOOLS):
+    home_dir = write_gemini_home(gemini_home_root, model, effort, tools)
+    started = time.monotonic()
+    code, out, err, timed_out = run(gemini_command(model, "stream-json"), directory, timeout,
+                                    stdin=prompt, gemini_home=home_dir)
+    write(transcript, out)
+    if err.strip():
+        write(transcript + ".stderr", err)
+    summary = gemini_session_summary(out.splitlines())
+    usage = gemini_usage_of(summary["result"], turns=summary["turns"])
+    unexpected = [used for used in usage["models"] if used != model]
+    if unexpected:
+        raise SystemExit(
+            f"stopped: Gemini CLI called unexpected model(s) {unexpected!r} instead of {model!r}; no further session runs"
+        )
+    init = summary["init"] or {}
+    init["effort"] = gemini_thinking_level(effort).lower()
+    init["tools"] = list(tools)
+    return {"exit": code, "timed_out": timed_out, "wall_s": round(time.monotonic() - started, 1),
+            "init": init, "usage": usage, "tool_calls": summary["tool_calls"],
+            "touched_repository": summary["touched_repository"],
+            "final_text": "".join(summary["text_parts"])[:2000]}
+
+
+def run_agent(directory, prompt, model, timeout, transcript, effort=None, gemini_home_root=None):
+    if is_gemini_model(model):
+        home_root = gemini_home_root or os.path.join(os.path.dirname(directory), ".gemini-home")
+        return run_gemini_agent(directory, prompt, model, effort, timeout, transcript, home_root)
     started = time.monotonic()
     code, out, err, timed_out = run(claude_command(model, TRIAL_TOOLS, "stream-json"), directory, timeout, stdin=prompt)
     write(transcript, out)
@@ -396,6 +633,8 @@ def run_agent(directory, prompt, model, timeout, transcript):
 
 def judge(workspace, model, reference, candidate, evidence):
     """The second model run of gate 3: the fixed rubric, the two files and the executed differences, if any."""
+    if is_gemini_model(model):
+        raise SystemExit(f"judge_model {model!r} is not supported; pass a Claude judge model (for example --judge-model opus)")
     prompt = read(RUBRIC) + f"\nREFERENCE:\n\n```csharp\n{reference}```\n\nCANDIDATE:\n\n```csharp\n{candidate}```\n"
     if evidence:
         prompt += "\nEXECUTED:\n\n" + "\n".join(evidence) + "\n"
@@ -482,7 +721,7 @@ def candidate_text(directory, file_name, added):
     return text
 
 
-def gate3(workspace, directory, file_name, twin, judge_model, force_judge=False, added=()):
+def gate3(workspace, directory, file_name, twin, judge_model, force_judge=False, added=(), allow_judge=True):
     """Executed when the twin's members all have counterparts that agree; judged otherwise."""
     comparison = None
     code, out, err, timed_out = run(["dotnet", workspace.tool, "compare", core_dll(twin["dir"]), core_dll(directory)],
@@ -497,6 +736,8 @@ def gate3(workspace, directory, file_name, twin, judge_model, force_judge=False,
                 "details": comparison["Details"] if comparison else (out + err)[-2000:]}
     if comparison and comparison["Complete"] and comparison["Agree"] and not force_judge:
         return {"passed": True, "method": "executed", "executed": executed, "judge": None}
+    if not allow_judge:
+        return {"passed": None, "method": "pending_judge", "executed": executed, "judge": None}
     evidence = []
     for member in (comparison or {}).get("Details", []):
         for difference in member["Differences"][:4]:
@@ -539,10 +780,10 @@ def prepare_baseline(workspace, case):
             "expected": dict(expected), "matches_demo": found == expected}
 
 
-def evaluate(workspace, directory, file_name, original_path, before, twin, judge_model, force_judge=False):
+def evaluate(workspace, directory, file_name, original_path, before, twin, judge_model, force_judge=False, allow_judge=True):
     first = gate1(directory)
     second = gate2(workspace, directory, file_name, original_path, before)
-    third = (gate3(workspace, directory, file_name, twin, judge_model, force_judge, second["added_files"])
+    third = (gate3(workspace, directory, file_name, twin, judge_model, force_judge, second["added_files"], allow_judge=allow_judge)
              if first["passed"] and second["passed"] else None)
     return {"gate1": first, "gate2": second, "gate3": third}
 
@@ -559,13 +800,18 @@ def command_run(arguments):
     workspace = Workspace(arguments.work or tempfile.mkdtemp(prefix="eval-", dir=os.path.realpath(tempfile.gettempdir())))
     print(f"run {run_id}: {len(selected)} cases x {len(arms)} arms x {arguments.trials} trials, model {arguments.model}, "
           f"work {workspace.root}, results {output}", flush=True)
+    effort = gemini_thinking_level(arguments.effort).lower() if is_gemini_model(arguments.model) else (arguments.effort or None)
+    auth = "gemini_api_key" if is_gemini_model(arguments.model) else ("api_key" if API_KEY else "account")
     results = {
         "run": {"id": run_id, "date": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
                 "commit": git("rev-parse", "HEAD"), "dirty": bool(git("status", "--porcelain", "--untracked-files=no")),
-                "model": arguments.model, "judge_model": arguments.judge_model, "trials": arguments.trials, "arms": arms,
-                "claude_code": tool_version(["claude", "--version"]), "sdk": tool_version(["dotnet", "--version"]),
+                "model": arguments.model, "effort": effort, "judge_model": arguments.judge_model,
+                "trials": arguments.trials, "arms": arms,
+                "claude_code": tool_version(["claude", "--version"]),
+                "gemini_cli": GEMINI_CLI_PACKAGE if is_gemini_model(arguments.model) else None,
+                "sdk": tool_version(["dotnet", "--version"]),
                 "work": workspace.root, "rules": sorted(rules), "cases_filter": names,
-                "auth": "api_key" if API_KEY else "account", "max_cost_usd": arguments.max_cost_usd, "spent_usd": 0.0},
+                "auth": auth, "max_cost_usd": arguments.max_cost_usd, "spent_usd": 0.0},
         "cases": {}, "trials": [],
     }
     started = time.monotonic()
@@ -615,9 +861,11 @@ def one_trial(workspace, output, index, case, rule, arm, trial, baseline, origin
     before = snapshot(directory, os.path.join("Core", file_name))
     keep = os.path.join(output, "trials", case, f"{arm}-{trial}")
     write(os.path.join(keep, "prompt.md"), prompt)
-    agent = run_agent(directory, prompt, arguments.model, arguments.timeout, os.path.join(keep, "transcript.jsonl"))
+    agent = run_agent(directory, prompt, arguments.model, arguments.timeout, os.path.join(keep, "transcript.jsonl"),
+                      effort=arguments.effort, gemini_home_root=os.path.join(workspace.root, f"gemini-home-{index:04d}"))
     try:
-        gates = evaluate(workspace, directory, file_name, original_path, before, twin, arguments.judge_model)
+        gates = evaluate(workspace, directory, file_name, original_path, before, twin, arguments.judge_model,
+                         allow_judge=not arguments.no_judge)
     except (SystemExit, Exception) as error:  # one broken trial leaves the others measurable
         gates = {"gate1": {"passed": False, "fp_findings": []}, "gate2": {"passed": False, "exits": []}, "gate3": None,
                  "harness_error": str(error)[-2000:]}
@@ -792,6 +1040,8 @@ def trial_table(results):
 
 
 def yes(value):
+    if value is None:
+        return "pending"
     return "yes" if value else "no"
 
 
@@ -956,7 +1206,8 @@ def command_probe(arguments):
                                   strip_annotations(read(os.path.join(DEMO, "UnhappyPath", case + ".cs"))), "B")
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     transcript = os.path.join(ARTIFACTS, f"probe-{stamp}.jsonl")
-    agent = run_agent(directory, PROBE_QUESTION, arguments.model, 600, transcript)
+    agent = run_agent(directory, PROBE_QUESTION, arguments.model, 600, transcript,
+                      effort=arguments.effort, gemini_home_root=os.path.join(workspace.root, "gemini-home-probe"))
     finish(workspace, arguments)
     print(json.dumps({"init": agent["init"], "answer": agent["final_text"], "usage": agent["usage"]}, indent=1))
     print(f"transcript: {transcript}")
@@ -971,7 +1222,10 @@ def main():
     run_parser.add_argument("--trials", type=int, default=3)
     run_parser.add_argument("--arms", default="A,B")
     run_parser.add_argument("--model", default="sonnet")
+    run_parser.add_argument("--effort", default="", help="thinking effort for Gemini models (default: low)")
     run_parser.add_argument("--judge-model", default=None)
+    run_parser.add_argument("--no-judge", action="store_true",
+                            help="skip the LLM judge when EvalTool compare cannot decide; judge later via rejudge")
     run_parser.add_argument("--timeout", type=int, default=1200, help="seconds per trial session")
     run_parser.add_argument("--max-cost-usd", type=float, default=0.0,
                             help="start no trial once the run has spent this much at API rates (0: no limit)")
@@ -983,6 +1237,7 @@ def main():
     selftest_parser.add_argument("--keep-work", action="store_true")
     probe_parser = commands.add_parser("probe", help="what a trial session sees")
     probe_parser.add_argument("--model", default="sonnet")
+    probe_parser.add_argument("--effort", default="", help="thinking effort for Gemini models (default: low)")
     probe_parser.add_argument("--work", default=None)
     probe_parser.add_argument("--keep-work", action="store_true")
     rescore_parser = commands.add_parser("rescore", help="the current gates over a run whose work folder was kept")
@@ -998,10 +1253,14 @@ def main():
     report_parser = commands.add_parser("report", help="tables of a results.json")
     report_parser.add_argument("results")
     arguments = parser.parse_args()
-    global API_KEY
+    global API_KEY, GEMINI_API_KEY
     API_KEY = load_api_key()
+    needs_gemini = (
+        arguments.command in ("run", "probe") and is_gemini_model(arguments.model)
+    )
+    GEMINI_API_KEY = load_key_file("FPROG_EVAL_GEMINI_API_KEY_FILE", required=needs_gemini)
     if arguments.command == "run":
-        arguments.judge_model = arguments.judge_model or arguments.model
+        arguments.judge_model = arguments.judge_model or ("opus" if is_gemini_model(arguments.model) else arguments.model)
         command_run(arguments)
     elif arguments.command == "selftest":
         command_selftest(arguments)
