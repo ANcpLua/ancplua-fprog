@@ -323,6 +323,79 @@ public sealed class CompilerSwitchTests(TestContext testContext)
             ], null, testContext.CancellationToken);
     }
 
+    // A symbol with more than one declaration counts as not generated, and the walk to the enclosing symbols stops at
+    // it: [GeneratedCode] on a part of a two-part type, or on a two-part type around the core type, removes nothing,
+    // and neither does one on the assembly for members of such a type. One on a single member inside it still does.
+
+    [TestMethod]
+    [DataRow("[System.CodeDom.Compiler.GeneratedCode(\"tool\", \"1.0\")]\n", "")]
+    [DataRow("", "[System.CodeDom.Compiler.GeneratedCode(\"tool\", \"1.0\")]\n")]
+    public Task GeneratedCodeAttributeOnTwoPartType_LeavesRuleOn(string onCorePart, string onOtherPart)
+    {
+        return FpAnalyzerTestHost.VerifyRuleInFilesAsync("FP0302",
+            [
+                ("Shares.cs", onCorePart + "[Fprog.FunctionalCore]\npublic static partial class Shares\n{\n"
+                              + "    public static int Each(int total, int people) => total {|FP0302:/|} people;\n}\n"),
+                ("Shares.Part.cs", onOtherPart + "public static partial class Shares\n{\n}\n")
+            ], null, testContext.CancellationToken);
+    }
+
+    [TestMethod]
+    public Task GeneratedCodeAttributeOnTwoPartEnclosingType_LeavesRuleOn()
+    {
+        return FpAnalyzerTestHost.VerifyRuleInFilesAsync("FP0302",
+            [
+                ("Outer.cs", "[System.CodeDom.Compiler.GeneratedCode(\"tool\", \"1.0\")]\npublic static partial class Outer\n{\n"
+                             + "    [Fprog.FunctionalCore]\n    public static class Shares\n    {\n"
+                             + "        public static int Each(int total, int people) => total {|FP0302:/|} people;\n    }\n}\n"),
+                ("Outer.Part.cs", "public static partial class Outer\n{\n}\n")
+            ], null, testContext.CancellationToken);
+    }
+
+    [TestMethod]
+    public Task GeneratedCodeAttributeOnAssembly_LeavesRuleOnInTwoPartType()
+    {
+        return FpAnalyzerTestHost.VerifyRuleInFilesAsync("FP0302",
+            [
+                ("Info.cs", "[assembly: System.CodeDom.Compiler.GeneratedCode(\"tool\", \"1.0\")]\n"),
+                ("Shares.cs", "[Fprog.FunctionalCore]\npublic static partial class Shares\n{\n"
+                              + "    public static int Each(int total, int people) => total {|FP0302:/|} people;\n}\n"),
+                ("Shares.Part.cs", "public static partial class Shares\n{\n}\n")
+            ], null, testContext.CancellationToken);
+    }
+
+    [TestMethod]
+    public Task GeneratedCodeAttributeOnMemberOfTwoPartType_SwitchesRuleOff()
+    {
+        return FpAnalyzerTestHost.VerifyRuleInFilesAsync("FP0302",
+            [
+                ("Shares.cs", "[Fprog.FunctionalCore]\npublic static partial class Shares\n{\n"
+                              + "    [System.CodeDom.Compiler.GeneratedCode(\"tool\", \"1.0\")]\n"
+                              + "    public static int Each(int total, int people) => total / people;\n}\n"),
+                ("Shares.Part.cs", "public static partial class Shares\n{\n}\n")
+            ], null, testContext.CancellationToken);
+    }
+
+    [TestMethod]
+    [DataRow("[System.CodeDom.Compiler.GeneratedCode(\"tool\", \"1.0\")]", "")]
+    [DataRow("", "[System.CodeDom.Compiler.GeneratedCode(\"tool\", \"1.0\")]")]
+    public Task GeneratedCodeAttributeOnEitherPartOfPartialMethod_SwitchesRuleOff(string onDefinition,
+        string onImplementation)
+    {
+        // Each part of a partial method is a symbol with one declaration, and both carry the attributes of both.
+        return VerifyAsync("FP0302", $$"""
+                                       [Fprog.FunctionalCore]
+                                       public static partial class Shares
+                                       {
+                                           {{onDefinition}}
+                                           public static partial int Each(int total, int people);
+
+                                           {{onImplementation}}
+                                           public static partial int Each(int total, int people) => total / people;
+                                       }
+                                       """);
+    }
+
     [TestMethod]
     [DataRow("[System.CodeDom.Compiler.GeneratedCode(\"tool\", \"1.0\")]")]
     public Task GeneratedCodeAttributeOnSiblingMember_LeavesRuleOn(string onSibling)
