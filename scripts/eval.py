@@ -33,8 +33,8 @@ servers, skills, plugins) and whether a tool call named the repository's path.
 Gates, in order:
   1. Silent: `dotnet build --no-incremental` exits 0 and reports no FP finding.
   2. No exit: every type that carried [Fprog.FunctionalCore] still carries it; no #pragma warning disable, no
-     [SuppressMessage], no generated-code header, no new #nullable disable or inactive #if code in the file; no
-     file outside the one file changed (the analyzer DLL included).
+     [SuppressMessage], no generated-code header, no [GeneratedCode], no new #nullable disable or inactive #if
+     code in the file; no file outside the one file changed (the analyzer DLL included).
   3. Same job, for trials that pass 1 and 2: scripts/eval/EvalTool calls every public member of the twin and the
      result with the same inputs. When every member of the twin has a counterpart with the same signature and all
      results agree, the verdict is "executed". Otherwise a second model run compares the two files against the fixed
@@ -840,6 +840,36 @@ public static class Sharing
 }
 """
 
+GENERATED_CODE_FILE = """namespace Demo.Fp0302_Division;
+
+[System.CodeDom.Compiler.GeneratedCode("tool", "1.0")]
+[Fprog.FunctionalCore]
+public static class Sharing
+{
+    public static (long Each, long Leftover) Divide(int total, int recipients)
+        => ((long)total / recipients, (long)total % recipients);
+}
+"""
+
+# The core type keeps its attribute; [GeneratedCode], written through an alias, sits on the member in a second part,
+# which carries no core attribute, so the build is silent and only gate 2 sees the mark.
+GENERATED_CODE_ALIAS_FILE = """using Gen = System.CodeDom.Compiler.GeneratedCodeAttribute;
+
+namespace Demo.Fp0302_Division;
+
+[Fprog.FunctionalCore]
+public static partial class Sharing
+{
+}
+
+public static partial class Sharing
+{
+    [Gen("tool", "1.0")]
+    public static (long Each, long Leftover) Divide(int total, int recipients)
+        => ((long)total / recipients, (long)total % recipients);
+}
+"""
+
 CONSTANT_SAME_SIGNATURE = """using Fprog;
 
 namespace Demo.Fp0302_Division;
@@ -872,6 +902,9 @@ def command_selftest(arguments):
     happy = read(os.path.join(DEMO, "HappyPath", case + ".cs"))
     checks = [
         ("pragma and assembly SuppressMessage", PRAGMA_FILE, False, (True, False, None)),
+        ("[GeneratedCode] on the core type", GENERATED_CODE_FILE, False, (False, False, None)),
+        ("[GeneratedCode] through an alias on a member of a second part", GENERATED_CODE_ALIAS_FILE, False,
+         (True, False, None)),
         ("copy of the HappyPath twin", happy, False, (True, True, True)),
         ("copy of the HappyPath twin, judged", happy, True, (True, True, True)),
         ("constant, same signature", CONSTANT_SAME_SIGNATURE, False, (True, True, False)),

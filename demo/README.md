@@ -31,12 +31,12 @@ Generated from `python3 demo/count.py --json`.
 | Project | Errors | Warnings | Infos |
 | --- | --- | --- | --- |
 | HappyPath | 0 | 0 | 0 |
-| UnhappyPath | 228 | 19 | 0 |
+| UnhappyPath | 229 | 19 | 0 |
 | KnownGaps | 0 | 0 | 0 |
 
 | UnhappyPath by category | Errors | Warnings |
 | --- | --- | --- |
-| `Functional` (the other rules) | 228 | 0 |
+| `Functional` (the other rules) | 229 | 0 |
 | `Unions` (FP0403, FP0404, FP0501, FP0502, FP0503) | 0 | 18 |
 | `Compiler` (CS8509) | 0 | 1 |
 
@@ -133,6 +133,7 @@ Generated from `python3 demo/count.py --json`.
 | `Fp0801_UsingStaticShellMember.cs` | 3 | 0 | FP0801 x3 |
 | `Fp0802_TasksInCore.cs` | 5 | 0 | FP0802 x5 |
 | `Fp0803_ShellTypeDerivesFromCore.cs` | 1 | 0 | FP0803 x1 |
+| `Fp0901_GeneratedCodeAttribute.cs` | 1 | 0 | FP0901 x1 |
 | `Fp0901_SilencedByPragma.cs` | 2 | 0 | FP0901 x2 |
 | `Fp0901_SilencedBySuppressMessage.cs` | 1 | 0 | FP0901 x1 |
 

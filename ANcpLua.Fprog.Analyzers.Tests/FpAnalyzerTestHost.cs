@@ -83,9 +83,10 @@ internal static class FpAnalyzerTestHost
         string ruleId,
         IReadOnlyList<(string Name, string Source)> files,
         string? analyzerConfig,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        params DiagnosticResult[] expected)
     {
-        return VerifyRuleCoreAsync(ruleId, null, analyzerConfig, [], cancellationToken, files: files);
+        return VerifyRuleCoreAsync(ruleId, null, analyzerConfig, expected, cancellationToken, files: files);
     }
 
     /// <summary>
