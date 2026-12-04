@@ -8,8 +8,8 @@ namespace Demo.Fp0302_ParseExactAndConvert;
 public static class ImportDates
 {
     public static Option<DateTime> Year(string text)
-        => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var year) && year is >= 1 and <= 9999
-            ? new Some<DateTime>(DateTime.MinValue.AddYears(year - 1))
+        => DateTime.TryParseExact(text, "yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var year)
+            ? new Some<DateTime>(year)
             : new None();
 
     public static Option<int> Quantity(string text)

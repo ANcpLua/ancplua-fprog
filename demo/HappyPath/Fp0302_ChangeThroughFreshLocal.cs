@@ -1,16 +1,16 @@
 using System.Text;
+using Fprog;
 
 namespace Demo.Fp0302_ChangeThroughFreshLocal;
 
-// Correct: the width is read once, tested and used; clearing the builder afterwards does not change it.
+// Correct: the length is tested after Replace changed it, so a title of spaces only gives None, as an empty title does.
 [Fprog.FunctionalCore]
 public static class Report
 {
-    public static int ColumnsPerCharacter(string title, int columns)
+    public static Option<int> ColumnsPerCharacter(string title, int columns)
     {
         var text = new StringBuilder(title);
-        var width = text.Length;
-        text.Clear();
-        return width == 0 ? 0 : columns / width;
+        text.Replace(" ", "");
+        return text.Length == 0 ? new None() : new Some<int>(columns / text.Length);
     }
 }

@@ -1,12 +1,14 @@
-using System.Collections.Immutable;
+using System.Collections.Generic;
 
 namespace Demo.Fp0105_CollectionSubclassChangesItself;
 
 // Correct: Empty returns a new, empty basket and leaves this one as it was.
 [Fprog.FunctionalCore]
-public sealed class Basket(ImmutableList<int> items)
+public sealed class Basket : List<int>
 {
-    public ImmutableList<int> Items { get; } = items;
+    public Basket(IEnumerable<int> items) : base(items)
+    {
+    }
 
-    public Basket Empty() => new(ImmutableList<int>.Empty);
+    public Basket Empty() => new([]);
 }

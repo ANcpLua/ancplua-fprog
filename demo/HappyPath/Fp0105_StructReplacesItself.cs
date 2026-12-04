@@ -1,8 +1,8 @@
 namespace Demo.Fp0105_StructReplacesItself;
 
-// Correct: Cleared returns a new meter and leaves this one as it was built.
+// Correct: Clear returns a cleared meter and leaves this one as it was built, so its Reading still gives the reading.
 [Fprog.FunctionalCore]
-public readonly struct Meter
+public struct Meter
 {
     private readonly int _reading;
 
@@ -10,5 +10,5 @@ public readonly struct Meter
 
     public int Reading => _reading;
 
-    public Meter Cleared() => new(0);
+    public Meter Clear() => new(0);
 }

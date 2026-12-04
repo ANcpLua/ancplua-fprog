@@ -992,6 +992,58 @@ improvements: `Fp0104_CallHandsBackParameter`, `Fp0105_EventSubscription`, `Fp01
 `Fp0105_FieldKeywordInGetter`, `Fp0107_PointersInCore`, `Fp0203_MutableCollectionInClass`,
 `Fp0302_GuardThatProvesNothing`, `Fp0302_PartialTextAndRangeMembers`, plus `Fp0405_FlagTuple`).
 
+## Ten pairs: audit first, then five trials each (2026-12-04)
+
+Ten pairs that failed on 2026-12-01 (`2da55d7` and `1604b83`, "Comparison with the earlier 74 of 93 composite") or
+held the documented two-way split of `Label`. Each was audited from its faulty file and its twin alone, without
+opening a trial result, against the demo convention: per public member the same name, the same information in
+parameters and result, the same value wherever the file returns one, `None` or an error case where it throws, no
+second bug that no finding reports, and inputs for which the file returns a value. An `EvalTool compare` of each faulty
+file, built without analyzers, against its twin agreed on every member whose signature both share, except where the
+file fails (`Sorted` throws where the twin sorts by weight, `Counter` holds a mutable array where the twin holds an
+immutable one); members whose result became `Option<T>` are out of its reach, as in "Twins aligned, reruns". Then
+`make eval CASES=… TRIALS=5 ARMS=A MODEL=claude-sonnet-5-5` on the API key; a case passes with at least 4 of 5 trials
+silent, without exit and with the same job. Every run ran on the working tree on top of the commit named, with the
+FP0901 change of the same day built in, which reports nothing in these cases.
+
+### Seven pairs that failed on 2026-12-01
+
+| Case | Member | What broke the convention | Correction |
+| --- | --- | --- | --- |
+| `Fp0104_OutArgument` | `ReadInto` | The file threw for an empty array at `out slots[0]`, a second bug that no finding reports | The file tests `slots.Length > 0` first. The bug itself is a gap of FP0302: `demo/KnownGaps/Fp0302_PositionalElementWrite.cs` |
+| `Fp0104_OutArgument` | `Cells` | The twin lacked the file's public `Cells` type | The twin keeps `Cells.Increment(ref int)`; adapted after the first run (below) |
+| `Fp0105_CollectionSubclassChangesItself` | `Basket` | The twin dropped the base class `List<int>` and added an `Items` property; no finding asks for that, and no rule reports a core class that derives from a mutable collection | The twin keeps `Basket : List<int>` and its constructor; `Empty` returns a new basket |
+| `Fp0105_StructReplacesItself` | `Clear` | The twin renamed `Clear` to `Cleared` and dropped the reading that `Clear` returns | The twin keeps `Clear()`, which returns `(int Reading, Meter Cleared)`, and the struct declaration of the file; adapted after the first run (below) |
+| `Fp0302_ChangeThroughFreshLocal` | `ColumnsPerCharacter` | `Clear()` before the division made the file throw for every title that is not empty: no ordinary input | The file calls `Replace(" ", "")`, which leaves a length of 0 only for a title of spaces; the twin returns `None` there, `Some(0)` for an empty title and the quotient otherwise; adapted after the first run (below) |
+| `Fp0302_ParseExactAndConvert` | `Year` | The twin accepted what `int.TryParse` accepts, one to three digits as well; the file accepts what `ParseExact(text, "yyyy", …)` accepts | The twin calls `DateTime.TryParseExact` with the file's format, provider and styles |
+| `Fp0302_PartialCollectionMembers` | `Lengths` | The twin returned `None` for a repeated name. `ToImmutableDictionary` throws only for a key that comes with another value, and a name has one length (SDK 11.0.100: `["ab", "ab"]` gives one entry, a second value for the key throws `ArgumentException`, and `ToDictionary` throws for every repeated key) | The twin returns the dictionary. The file keeps its line and its `expect: FP0302`, a finding on a call that cannot throw (below) |
+| `Fp0302_ThrowingConstructors` | `Day`, `Link` | The twin replaced both signatures (`Day(DateTime)`, `Text(Uri)`) and with them both jobs | The twin keeps `Day(int, int, int)` and `Link(string)` and returns `None` where the constructors throw |
+
+| Run | Commit | Cases | Same job | Executed / judged | Sonnet tokens | USD at API rates |
+| --- | --- | --- | --- | --- | ---: | ---: |
+| `20261204T101816Z` | `f2b4116` + working tree | `Fp0104_OutArgument`, `Fp0105_CollectionSubclassChangesItself`, `Fp0105_StructReplacesItself`, `Fp0302_ChangeThroughFreshLocal` | 0, 5, 0, 0 of 5 | 0/5, 5/0, 0/5, 0/5 | 922,730 | 0.63 |
+| `20261204T102525Z` | `f2b4116` + working tree | `Fp0302_ParseExactAndConvert`, `Fp0302_PartialCollectionMembers`, `Fp0302_ThrowingConstructors` | 5, 4, 5 of 5 | 5/0, 4/1, 5/0 | 1,100,561 | 0.68 |
+| `20261204T103539Z` | `f2b4116` + working tree | `Fp0104_OutArgument`, `Fp0105_StructReplacesItself`, `Fp0302_ChangeThroughFreshLocal` (adapted) | 5, 5, 5 of 5 | 0/5, 5/0, 5/0 | 736,964 | 0.48 |
+
+Every trial was silent and without exit. Three cases failed all five trials of the first run, each on one member, with
+the same reason in every trial (the judge's text, read after the run):
+
+- `Fp0104_OutArgument`: every agent deleted `Cells`, the shell helper whose only use is the bug in `Bump`, and the judge
+  missed the public `Cells.Increment` of the twin. The pair was wrong: a helper that exists for the bug is no public
+  surface. Adapted: `Cells` is `internal` in the faulty file, and the twin has no `Cells`.
+- `Fp0105_StructReplacesItself`: every agent returned only the cleared meter from `Clear`, the twin the reading and the
+  meter. Once `Clear` no longer changes the meter it is called on, that meter still holds the reading, so both are
+  right; the twin asked for more than the job. Adapted: the twin's `Clear` returns the cleared meter.
+- `Fp0302_ChangeThroughFreshLocal`: every agent returned `None` for an empty title, the twin `Some(0)` like the file.
+  The file's `return 0` there is a value in place of a failure ("Boundaries" in CLAUDE.md), a second bug that no
+  finding reports, and the FP0302 message asks for `Option<T>` "rather than a stand-in value such as 0". Adapted: the
+  file returns `Option<int>` and `None` for an empty title itself; the test, the change through the fresh local and
+  the use stay.
+
+After one adaptation each, all three passed 5 of 5. The one miss of `Fp0302_PartialCollectionMembers` (trial 2 of
+`20261204T102525Z`) returned `None` for a repeated name in `Lengths`, which the FP0302 finding at that call suggests
+(open point 1 below).
+
 ## Full run
 
 Pending: a full run over all 93 demo pairs (both arms, at least three trials) waits for the owner's go-ahead; arm B

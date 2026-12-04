@@ -45,3 +45,36 @@ commit 64efc5e). 45 of the 219 write through a pointer or into a Shell type, whi
   `UriParser.Register`, `ClearCachedData`).
 - **Closes it:** FP0104 and FP0105 read the `effect` class of the member table and the parameter each effect writes,
   in place of the name list in `Mutators.cs`, and a rule reports a change of process-wide state inside the core.
+
+## Positional element writes (FP0302)
+
+Found on 2026-12-04 by the audit of the pair `Fp0104_OutArgument` (docs/EVAL.md, "Ten pairs"), whose `ReadInto`
+threw for an empty array at `out slots[0]` while only FP0104 reported the line.
+
+### `Fp0302_PositionalElementWrite.cs` (P1, P2)
+
+- **Happens:** P1 assigns `slots[0]` and P2 passes it as an `out` argument; for an empty array both throw
+  `IndexOutOfRangeException`, since the index is checked before the write and before the call.
+- **Silent because:** FP0302's positional form covers an element read ("FP0302: partial members"), and the array is a
+  fresh local, so FP0104 and FP0105 have no caller or field state to report.
+- **Closes it:** FP0302 treats an element access with an `int` or `Index` index as positional also where it is the
+  target of an assignment, a compound assignment, `++`, `--`, or a `ref` or `out` argument, with the same guards. A
+  `Range` access of an array or span returns a new one and is no assignment target (CS0131).
+
+## The parser behind `Uri.TryCreate` (FP0102)
+
+Found on 2026-12-04 by the review of the pair `Fp0302_ThrowingConstructors` (docs/EVAL.md, "Ten pairs"), whose twin
+builds `Link` with `Uri.TryCreate` as FP0302's text for `new Uri(text)` says.
+
+### `Fp0102_UriTryCreate.cs` (U1)
+
+- **Happens:** `Uri.TryCreate(text, UriKind.Absolute, out _)` reads what `new Uri(text)` reads: measured on macOS with
+  SDK 11.0.100, `"/etc/hosts"`, `"C:\temp\a.txt"` and `"\\server\share"` give `file:` addresses, and a scheme that
+  `UriParser.Register` adds changes how its text parses. FP0102 reports `new Uri(text)` for `hidden(platform)` and
+  `hidden(global)`.
+- **Silent because:** `TryCreate` has no row in the member table: its type has no method `Create` to pair it with, and
+  its documentation names no exception, so it is no candidate (CLAUDE.md, "The member table"). The row of
+  `new Uri(string)` names `TryCreate` as its instead, so the fix the message suggests keeps the hidden input.
+- **Closes it:** a row for `Uri.TryCreate` in `scripts/member_hand_candidates.tsv` with `hidden(platform)` and
+  `hidden(global)` and a hidden-unless condition for the addresses that read neither (the forms "Constant members"
+  lists), and an instead text for `new Uri(string)` that names a check of the scheme first.
