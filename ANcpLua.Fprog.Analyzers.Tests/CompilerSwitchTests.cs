@@ -243,6 +243,87 @@ public sealed class CompilerSwitchTests(TestContext testContext)
     }
 
     [TestMethod]
+    [DataRow("    [property: GeneratedCode]\n    public static int P { get; } = Total() / People();")]
+    [DataRow("    [event: GeneratedCode]\n    public static event System.Func<int>? Changed = () => Total() / People();")]
+    public Task GeneratedCodeAttributeWithTheDeclarationsOwnTarget_SwitchesRuleOff(string member)
+    {
+        return VerifyAsync("FP0302", Members(member));
+    }
+
+    [TestMethod]
+    [DataRow("    [field: GeneratedCode]\n    public static int P { get; } = Total() {|FP0302:/|} People();")]
+    [DataRow("    [field: GeneratedCode]\n    public static event System.Func<int>? Changed = () => Total() {|FP0302:/|} People();")]
+    [DataRow("    [method: GeneratedCode]\n    public static int P => Total() {|FP0302:/|} People();")]
+    [DataRow("    [type: GeneratedCode]\n    public static int Each() => Total() {|FP0302:/|} People();")]
+    public Task GeneratedCodeAttributeOnBackingFieldOrForeignTarget_LeavesRuleOn(string member)
+    {
+        // [field:] lands on the backing field; [method:] on a property and [type:] on a method name a target the
+        // declaration does not have, so the compiler ignores the attribute (CS0657).
+        return VerifyAsync("FP0302", Members(member));
+    }
+
+    [TestMethod]
+    public Task GeneratedCodeAttributeOnBackingField_LeavesRuleOnAtTheName()
+    {
+        return VerifyAsync("FP0203", Members(
+            "    [field: GeneratedCode]\n    public static System.Collections.Generic.List<int> {|FP0203:Items|} { get; } = [];"));
+    }
+
+    [TestMethod]
+    public Task GeneratedCodeAttributeOnRefParameter_LeavesRuleOnAtTheParameter()
+    {
+        return VerifyAsync("FP0103", Members("    public static int Read([GeneratedCode] ref int {|FP0103:value|}) => value;"));
+    }
+
+    [TestMethod]
+    [DataRow("class")]
+    [DataRow("record")]
+    public Task GeneratedCodeAttributeOnPrimaryConstructor_LeavesRuleOn(string kind)
+    {
+        return VerifyAsync("FP0302", $$"""
+                                       [Fprog.FunctionalCore]
+                                       [method: System.CodeDom.Compiler.GeneratedCode("tool", "1.0")]
+                                       public sealed {{kind}} Shares(int People)
+                                       {
+                                           public static int Total() => 12;
+
+                                           public int Each() => Total() {|FP0302:/|} People;
+                                       }
+                                       """);
+    }
+
+    [TestMethod]
+    public Task GeneratedCodeAttributeOnPositionalProperty_SwitchesRuleOff()
+    {
+        return VerifyAsync("FP0203", """
+                                     [Fprog.FunctionalCore]
+                                     public sealed record Basket([property: System.CodeDom.Compiler.GeneratedCode("tool", "1.0")] System.Collections.Generic.List<int> Items);
+                                     """);
+    }
+
+    [TestMethod]
+    [DataRow("field")]
+    [DataRow("param")]
+    public Task GeneratedCodeAttributeOnPositionalFieldOrParameter_LeavesRuleOn(string target)
+    {
+        return VerifyAsync("FP0203", "[Fprog.FunctionalCore]\npublic sealed record Basket([" + target
+                                     + ": System.CodeDom.Compiler.GeneratedCode(\"tool\", \"1.0\")] "
+                                     + "System.Collections.Generic.List<int> {|FP0203:Items|});\n");
+    }
+
+    [TestMethod]
+    [DataRow("assembly")]
+    [DataRow("module")]
+    public Task GeneratedCodeAttributeOnAssemblyOrModule_SwitchesRuleOffInEveryFile(string target)
+    {
+        return FpAnalyzerTestHost.VerifyRuleInFilesAsync("FP0302",
+            [
+                ("Info.cs", "[" + target + ": System.CodeDom.Compiler.GeneratedCode(\"tool\", \"1.0\")]\n"),
+                ("Shares.cs", Members("    public static int Each() => Total() / People();"))
+            ], null, testContext.CancellationToken);
+    }
+
+    [TestMethod]
     [DataRow("[System.CodeDom.Compiler.GeneratedCode(\"tool\", \"1.0\")]")]
     public Task GeneratedCodeAttributeOnSiblingMember_LeavesRuleOn(string onSibling)
     {
