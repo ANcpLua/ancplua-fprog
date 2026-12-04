@@ -25,8 +25,9 @@ became a pair, and FP0901 now reports the marks of generated code over a declara
 `[Fprog.FunctionalCore]` (docs/rules/FP0901.md). FP0302 closed P1 and P2 on 2026-12-04, the day the audit of the pair
 `Fp0104_OutArgument` found them (docs/EVAL.md, "Ten pairs"): `Fp0302_PositionalElementWrite.cs` became a pair, and
 FP0302 now reports a positional element write as it reports the read (docs/rules/FP0302.md). FP0102 closed U1 on
-2026-12-04: `Fp0102_UriTryCreate.cs` became a pair, and `Uri.TryCreate` over strings now carries `hidden` rows with
-`address(...)` in the member table (docs/rules/FP0102.md).
+2026-12-04: `Fp0102_UriTryCreate.cs` became a pair, and `Uri.TryCreate` and `Uri.IsWellFormedUriString` now carry
+`hidden` rows (with `address(...)` on the string-only overloads and `IsWellFormedUriString`) in the member table
+(docs/rules/FP0102.md).
 
 ## Effects without an owner (FP0104, FP0105)
 

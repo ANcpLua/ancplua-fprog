@@ -158,15 +158,16 @@ internal static class MemberFacts
 
     /// <summary>
     ///     A comparer that orders the values itself: not null, as a constant other than null, a new object, or by its
-    ///     nullable flow state; and not the default comparer (<c>Comparer&lt;T&gt;.Default</c>, <c>Comparer.Default</c>,
-    ///     <c>Comparer.DefaultInvariant</c>), which needs the values to be comparable.
+    ///     nullable flow state; and not <c>Comparer&lt;T&gt;.Default</c>, which needs the values to be comparable. The
+    ///     non-generic <c>Comparer.Default</c> and <c>Comparer.DefaultInvariant</c> are static fields (not properties),
+    ///     so they count as comparers here: <c>Comparer.Default</c> reports at its own <c>hidden(culture)</c> row and
+    ///     <c>Comparer.DefaultInvariant</c> reads no culture.
     /// </summary>
     private static bool IsOwnComparer(IOperation value)
     {
         var stripped = Strip(value);
-        if (stripped is IPropertyReferenceOperation { Instance: null, Property: { Name: "Default" or "DefaultInvariant" } property }
-            && (SystemTypes.IsNamed(property.ContainingType, "System.Collections.Generic", "Comparer", 1)
-                || SystemTypes.IsNamed(property.ContainingType, "System.Collections", "Comparer")))
+        if (stripped is IPropertyReferenceOperation { Instance: null, Property: { Name: "Default" } property }
+            && SystemTypes.IsNamed(property.ContainingType, "System.Collections.Generic", "Comparer", 1))
             return false;
 
         if (stripped.ConstantValue.HasValue)
@@ -228,9 +229,8 @@ internal static class MemberFacts
 
     /// <summary>
     ///     A constant URI string that reads neither the platform's path rules nor a registered scheme parser
-    ///     (<see cref="ConstantMembers.IsSafeAddress" />). With one argument, a <c>Uri</c>-base overload resolves with
-    ///     <see cref="UriKind.RelativeOrAbsolute" /> and <c>UriCreationOptions</c> overloads require
-    ///     <see cref="UriKind.Absolute" />.
+    ///     (<see cref="ConstantMembers.IsSafeAddress" />). With one argument (such as the <c>UriCreationOptions</c>
+    ///     overload of <c>Uri.TryCreate</c>), the string is checked with <see cref="UriKind.Absolute" />.
     /// </summary>
     private static bool IsSafeAddress(MemberUse use, ImmutableArray<string> arguments)
     {
@@ -250,9 +250,7 @@ internal static class MemberFacts
         }
         else
         {
-            var hasBaseUri = use.Member is IMethodSymbol { Parameters.Length: > 0 } method
-                             && SystemTypes.IsNamed(method.Parameters[0].Type, "System", "Uri");
-            kind = hasBaseUri ? UriKind.RelativeOrAbsolute : UriKind.Absolute;
+            kind = UriKind.Absolute;
         }
 
         return ConstantMembers.IsSafeAddress(text, kind);

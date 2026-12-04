@@ -231,17 +231,21 @@ def check(rows, candidate_ids, members):
 
     # Which candidate each row belongs to, which parameter and type parameter names its precondition may use, and
     # whether a fact may name the receiver as this.
-    names_of, type_names_of, instance_of = {}, {}, {}
+    names_of, param_types_of, type_names_of, instance_of = {}, {}, {}, {}
     for member_id in candidate_ids:
         member = members[member_id]
         names = [name for name, _ in member.parameters]
+        param_types = dict(member.parameters)
         names_of[member_id] = names
+        param_types_of[member_id] = param_types
         type_names_of[member_id] = member.type_parameters
         instance_of[member_id] = not member.static and ".#ctor" not in member_id and not member_id.startswith("F:")
         if member_id.startswith("P:") and member.detail in ("set", "init"):
             getter, setter = accessor_ids(member)
             names_of[getter] = names
             names_of[setter] = names + ["value"]
+            param_types_of[getter] = param_types
+            param_types_of[setter] = {**param_types, "value": member.returns}
             type_names_of[getter] = type_names_of[setter] = member.type_parameters
             instance_of[getter] = instance_of[setter] = not member.static
             accessors = [accessor for accessor in (getter, setter) if accessor in seen]
@@ -288,9 +292,15 @@ def check(rows, candidate_ids, members):
             if "partial" not in classes.split(","):
                 problems.append(f"{where}: a precondition on a row without partial")
                 continue
-            problems += [f"{where}: {problem}"
-                         for problem in condition_problems(precondition, names_of[member_id], type_names_of[member_id],
-                                                           instance_of[member_id])]
+            pre_problems = condition_problems(precondition, names_of[member_id], type_names_of[member_id],
+                                              instance_of[member_id])
+            problems += [f"{where}: {problem}" for problem in pre_problems]
+            if not pre_problems:
+                for fact_name, arguments in Precondition(precondition).facts:
+                    if fact_name == "comparer" and param_types_of[member_id].get(arguments[0]) == "System.Collections.IComparer":
+                        problems.append(
+                            f"{where}: precondition uses comparer({arguments[0]}) on non-generic System.Collections.IComparer "
+                            "(comparer excludes only Comparer<T>.Default, not the fields Comparer.Default or Comparer.DefaultInvariant)")
 
     partial_rows = {columns[0] for _, columns in rows if len(columns) > 1 and "partial" in columns[1].split(",")}
     for member_id in constant_member_ids():

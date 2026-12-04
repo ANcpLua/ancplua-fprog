@@ -389,17 +389,20 @@ public sealed class Fp0102Tests(TestContext testContext)
     }
 
     [TestMethod]
-    public Task FP0102_UriFromABaseAndAParsedUri_NoReport()
+    public Task FP0102_UriFromABaseAndAParsedUri_Reports()
     {
-        // new Uri(baseUri, relativeUri) over two Uri values parses no text, so it reads no registered parser: the
-        // probe got the relative Uri's own address back for both schemes. FP0302 reports the constructor as partial.
+        // new Uri(baseUri, relativeUri) over two Uri values combines them with the parser of the base's scheme, which
+        // comes from the process-wide UriParser registry. Measured 2026-12-04 with SDK 11.0.100 on osx-arm64
+        // (MemberTableRuntimeTests): the relative Uri "../c/./d#f" on a base whose scheme has a registered parser
+        // (NoFragment) gave .../a/c/d%23f, on an unregistered scheme .../a/c/d#f. The audit's probe of the same day had
+        // used an absolute second Uri, which comes back as it is. FP0302 reports the constructor as partial as well.
         return VerifyAsync("""
                            using System;
 
                            [Fprog.FunctionalCore]
                            public static class Links
                            {
-                               public static Uri Resolve(Uri site, Uri path) => new Uri(site, path);
+                               public static Uri Resolve(Uri site, Uri path) => new {|FP0102:Uri|}(site, path);
                            }
                            """);
     }
@@ -537,8 +540,74 @@ public sealed class Fp0102Tests(TestContext testContext)
                                                          var typed = values.OfType<string>().ToImmutableArray();
                                                          return typed.Length >= 2 ? typed.Sort(0, 2, StringComparer.Ordinal) : typed;
                                                      }
+
+                                                     public static ImmutableArray<string> SortedArrayCopy(Array values) => values.OfType<string>().Order(StringComparer.Ordinal).ToImmutableArray();
+
+                                                     public static ImmutableArray<string> SortedArrayRange(Array values)
+                                                     {
+                                                         var typed = values.OfType<string>().ToImmutableArray();
+                                                         return typed.Length >= 2 ? typed.Sort(0, 2, StringComparer.Ordinal) : typed;
+                                                     }
+
+                                                     public static ImmutableArray<string> SortedArrayCaseInsensitive(Array values) => values.OfType<string>().Order(StringComparer.OrdinalIgnoreCase).ToImmutableArray();
                                                  }
                                                  """, testContext.CancellationToken);
+    }
+
+    [TestMethod]
+    public Task FP0102_CaseInsensitiveComparerWithCurrentCulture_Reports()
+    {
+        // new CaseInsensitiveComparer() and CaseInsensitiveComparer.Default read CultureInfo.CurrentCulture.
+        // Measured 2026-12-04 on osx-arm64 with SDK 11.0.100 (MemberTableRuntimeTests): comparing "i" against "I"
+        // gave 1 under tr-TR and 0 under CultureInfo.InvariantCulture for both, and 0 under both for DefaultInvariant.
+        return VerifyAsync("""
+                           #nullable enable
+                           using System;
+                           using System.Collections;
+
+                           [Fprog.FunctionalCore]
+                           public static class CaseInsensitive
+                           {
+                               public static Array SortWithNew(Array names)
+                               {
+                                   Array.Sort(names, new {|FP0102:CaseInsensitiveComparer|}());
+                                   return names;
+                               }
+
+                               public static Array SortWithDefault(Array names)
+                               {
+                                   Array.Sort(names, CaseInsensitiveComparer.{|FP0102:Default|});
+                                   return names;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0102_CaseInsensitiveComparerExplicitOrInvariant_NoReport()
+    {
+        return VerifyAsync("""
+                           #nullable enable
+                           using System;
+                           using System.Collections;
+                           using System.Globalization;
+
+                           [Fprog.FunctionalCore]
+                           public static class CaseInsensitive
+                           {
+                               public static Array SortInvariant(Array names)
+                               {
+                                   Array.Sort(names, CaseInsensitiveComparer.DefaultInvariant);
+                                   return names;
+                               }
+
+                               public static Array SortWithCulture(Array names, CultureInfo culture)
+                               {
+                                   Array.Sort(names, new CaseInsensitiveComparer(culture));
+                                   return names;
+                               }
+                           }
+                           """);
     }
 
     [TestMethod]
@@ -661,9 +730,12 @@ public sealed class Fp0102Tests(TestContext testContext)
     [TestMethod]
     public Task FP0102_UriTryCreateWithDynamicOrPlatformOrCustomScheme_Reports()
     {
-        // Uri.TryCreate runs the same parser as new Uri(text). Measured 2026-12-04 on osx-arm64 with SDK 11.0.100:
-        // "/etc/hosts", "C:\temp\a.txt" and "\\server\share" produced file: URIs, and UriParser.Register changed
-        // parsing for both TryCreate(string, UriKind, out Uri) and TryCreate(Uri, string, out Uri).
+        // Uri.TryCreate and Uri.IsWellFormedUriString run the same parser as new Uri(text). Measured 2026-12-04 on
+        // osx-arm64 with SDK 11.0.100 (MemberTableRuntimeTests): "/etc/hosts", "C:\temp\a.txt" and "\\server\share"
+        // produced file: URIs, and UriParser.Register changed TryCreate(string, UriKind, out Uri),
+        // TryCreate(Uri, string, out Uri) (even for a constant relative path such as "../c/./d#f"),
+        // TryCreate(Uri, Uri, out Uri) (fprog-probe-reg://h/a/c/d%23f vs fprog-probe-unreg://h/a/c/d#f) and
+        // IsWellFormedUriString (false vs true).
         return VerifyAsync("""
                            using System;
 
@@ -693,16 +765,30 @@ public sealed class Fp0102Tests(TestContext testContext)
                                public static bool RelativeDynamic(Uri baseUri, string relative) => Uri.{|FP0102:TryCreate|}(baseUri, relative, out _);
 
                                public static bool RelativeCustomScheme(Uri baseUri) => Uri.{|FP0102:TryCreate|}(baseUri, "myapp://open", out _);
+
+                               public static bool Dots(Uri b) => Uri.{|FP0102:TryCreate|}(b, "../c/./d#f", out _);
+
+                               public static bool ConstantRelativeToBase(Uri baseUri) => Uri.{|FP0102:TryCreate|}(baseUri, "sub/path", out _);
+
+                               public static bool ConstantBuiltInToBase(Uri baseUri) => Uri.{|FP0102:TryCreate|}(baseUri, "https://example.com/b", out _);
+
+                               public static bool ParsedRelativeToBase(Uri baseUri, Uri relative) => Uri.{|FP0102:TryCreate|}(baseUri, relative, out _);
+
+                               public static bool DynamicWellFormed(string text) => Uri.{|FP0102:IsWellFormedUriString|}(text, UriKind.Absolute);
+
+                               public static bool CustomSchemeWellFormed() => Uri.{|FP0102:IsWellFormedUriString|}("myapp://h/a/../b#f", UriKind.Absolute);
+
+                               public static bool UnixPathWellFormed() => Uri.{|FP0102:IsWellFormedUriString|}("/etc/hosts", UriKind.RelativeOrAbsolute);
                            }
                            """);
     }
 
     [TestMethod]
-    public Task FP0102_UriTryCreateWithConstantBuiltInSchemeOrParsedUris_NoReport()
+    public Task FP0102_UriTryCreateAndIsWellFormedWithConstantBuiltInScheme_NoReport()
     {
         // Constant ASCII addresses with a built-in non-file scheme (or relative path without a leading slash or
-        // backslash) read neither the platform nor registered scheme parsers, and combining two parsed Uri instances
-        // invokes no string parser.
+        // backslash) read neither the platform nor registered scheme parsers on the string-only overloads of
+        // Uri.TryCreate and on Uri.IsWellFormedUriString.
         return FpAnalyzerTestHost.VerifyAllAsync("""
                                                  using System;
 
@@ -719,11 +805,9 @@ public sealed class Fp0102Tests(TestContext testContext)
                                                          return Uri.TryCreate("https://example.com/a", in options, out _);
                                                      }
 
-                                                     public static bool ConstantRelativeToBase(Uri baseUri) => Uri.TryCreate(baseUri, "sub/path", out _);
+                                                     public static bool WellFormedHttps() => Uri.IsWellFormedUriString("https://example.com/a", UriKind.Absolute);
 
-                                                     public static bool ConstantBuiltInToBase(Uri baseUri) => Uri.TryCreate(baseUri, "https://example.com/b", out _);
-
-                                                     public static bool ParsedRelativeToBase(Uri baseUri, Uri relative) => Uri.TryCreate(baseUri, relative, out _);
+                                                     public static bool WellFormedRelative() => Uri.IsWellFormedUriString("sub/path", UriKind.Relative);
                                                  }
                                                  """, testContext.CancellationToken);
     }

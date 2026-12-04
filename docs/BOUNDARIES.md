@@ -150,9 +150,12 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   `nint`, `nuint` and the types of `System.Numerics` other than `BigInteger` and `Complex` have no sample, so their
   format rows report at every use; as of the 11.0.100 reference pack, `DateOnly.ToString(format)` and `DateOnly.TryParseExact` have no
   row. `ParseExact` keeps reporting with a valid constant format, since it throws on text that does not match.
-- Hidden-unless conditions exist for `DateTime.ToString(format, provider)` and the `TryParseExact` overloads of
-  `DateTime` and `DateTimeOffset`. Other `hidden` rows report at every use, among them `DateTime.ToString(format)`,
-  `ParseExact` and the `CultureInfo` lookups by name.
+- Hidden-unless conditions exist for `DateTime.ToString(format, provider)`, the `TryParseExact` overloads of
+  `DateTime` and `DateTimeOffset`, the ten untyped `Array` and `ArrayList` `Sort` and `BinarySearch` overloads that
+  take an `IComparer` (`comparer(comparer)`), and the string-only `Uri.TryCreate` overloads (`(string, UriKind, out Uri)`,
+  `(string, in UriCreationOptions, out Uri)`) and `Uri.IsWellFormedUriString(string, UriKind)` (`address(...)`). Other
+  `hidden` rows report at every use, among them `DateTime.ToString(format)`, `ParseExact`, the `CultureInfo` lookups by
+  name, and the base-`Uri` overloads of `Uri.TryCreate`.
 - Results of transcendental floating-point functions (`Math.Sin`, `Math.Exp`, `Math.Pow`, …) can differ in their
   last bits between platforms. The member table gives them no `hidden` class, it records their failures at most, and
   no rule reports the difference.
@@ -189,7 +192,9 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   bringing the table to 3,741 rows): `Comparer.Default` and 18 untyped `Array`/`ArrayList` `Sort` and `BinarySearch`
   overloads (`hidden(culture)`, guarded by `comparer(comparer)` on the 10 `IComparer` overloads), 11 `string` and
   `StringNormalizationExtensions` normalization overloads (`hidden(platform)`), and 23 `Vector`/`Vector<T>` messages
-  that no longer name the Shell type `Vector128`. Two proposed `Decimal64` explicit conversions to `IntPtr` and
+  (19 that previously named the Shell type `Vector128`, plus `CreateScalarUnsafe`, `Vector<T>.CopyTo(Span<byte>)`,
+  `TryCopyTo(Span<byte>)` and the indexer `Vector<T>.Item`, which previously named `Vector.CreateScalar`, the
+  `Vector<T>` indexer or `Vector<T>.Count`). Two proposed `Decimal64` explicit conversions to `IntPtr` and
   `UIntPtr` stay out because both measured machines are 64-bit (`IntPtr.Size == 8`). The remaining rows of the 518
   stood. A remaining error reports correct code or leaves a failing use silent; correct its row, and
   `make member-table` checks the format.

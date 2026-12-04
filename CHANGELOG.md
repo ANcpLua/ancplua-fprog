@@ -23,15 +23,22 @@ file under [docs/rules](docs/rules).
   vs `1.00m`, floating-point `-0.0` vs `0.0`, `DateTime.Kind`, `DateTimeOffset.Offset`), narrowing key conversions,
   `StringComparer.OrdinalIgnoreCase` without a matching value comparer, culture-ordered sorted text keys, custom or
   non-reflexive value types/comparers, `Enumerable.ToDictionary` and `FrozenDictionary.ToFrozenDictionary` still report.
-* FP0102 reports the three string-parsing overloads of `Uri.TryCreate` (`(string, UriKind, out Uri)` and
-  `(string, in UriCreationOptions, out Uri)` for `platform` and `global`, and `(Uri, string, out Uri)` for `global`;
-  measured 2026-12-04 on osx-arm64 with SDK 11.0.100: `"/etc/hosts"`, `"C:\temp\a.txt"` and `"\\server\share"` produce
-  `file:` URIs and `UriParser.Register` changes parsing for custom schemes). Constant ASCII addresses without a leading
+* FP0102 reports all four `Uri.TryCreate` overloads (`(string, UriKind, out Uri)` and
+  `(string, in UriCreationOptions, out Uri)` for `platform` and `global`, and `(Uri, string, out Uri)` and
+  `(Uri, Uri, out Uri)` for `global`), `Uri.IsWellFormedUriString(string, UriKind)` (for `platform` and `global`), and
+  `new CaseInsensitiveComparer()` and `CaseInsensitiveComparer.Default` (for `culture`; measured 2026-12-04 on osx-arm64
+  with SDK 11.0.100: `"/etc/hosts"`, `"C:\temp\a.txt"` and `"\\server\share"` produce `file:` URIs, `UriParser.Register`
+  changes parsing on all four `TryCreate` overloads—including constant relative paths and parsed relative `Uri` values
+  against a base `Uri`—and on `IsWellFormedUriString`, and `CaseInsensitiveComparer` compares `"i"` against `"I"` by the
+  current culture while `CaseInsensitiveComparer.DefaultInvariant` does not). Constant ASCII addresses without a leading
   slash or backslash that use a built-in non-file scheme (`http`, `https`, `ws`, `wss`, `ftp`, `mailto`) or a constant
-  relative path stay silent via `address(...)`, and `Uri.TryCreate(Uri, Uri, out Uri)` stays silent. Existing `instead`
-  messages on `Uri`, `UriBuilder` and `UriTypeConverter` now direct string parsing to the shell instead of recommending
-  `Uri.TryCreate` inside the core. FP0102 is an error in the core, so a core parsing runtime URI strings fails to build
-  after the update (3,744 member-table rows).
+  relative path stay silent via `address(...)` on the two string-only `Uri.TryCreate` overloads and
+  `Uri.IsWellFormedUriString`; the two base-`Uri` overloads of `Uri.TryCreate` report at every use, and so does
+  `new Uri(baseUri, relativeUri)` over two `Uri` values, which resolves the same way (measured the same day). Existing `instead`
+  messages on `Uri`, `UriBuilder` and `UriTypeConverter` now direct string parsing and base-URI resolution to the shell
+  instead of recommending `Uri.TryCreate` inside the core. FP0102 is an error in the core, so a core parsing or
+  resolving URIs or using `CaseInsensitiveComparer` with the current culture fails to build after the update (3,748
+  member-table rows).
 * The member table took 53 rows from the Mac measurement of the 518 platform-, zone-, culture- and ICU-dependent rows
   (1 added, 52 updated; 3,741 rows in total; measured 2026-12-04 with SDK 11.0.100 on osx-arm64 against the linux-x64
   audit, [docs/BOUNDARIES.md](docs/BOUNDARIES.md)). FP0102 is an error in the core, so a core with one of the newly
@@ -46,9 +53,11 @@ file under [docs/rules](docs/rules).
       `TryNormalize` (11 overloads), which follow the Unicode/ICU data of the machine (`\U00016D68` stayed unsplit
       under `FormD` on linux-x64 ICU 74.2 and decomposed to `U+16D67 U+16D67` on osx-arm64). FP0302 reported them
       already.
-  - The message changed on 23 `Vector` and `Vector<T>` rows: instead of naming `Vector128` (a Shell type under
-    `System.Runtime.Intrinsics`, which FP0801 reports in the core), they direct callers to loop over a span, take the
-    `Vector<T>` from the shell, or use `BinaryPrimitives` when writing bytes.
+  - The message changed on 23 `Vector` and `Vector<T>` rows (19 that previously named `Vector128`, a Shell type under
+    `System.Runtime.Intrinsics` that FP0801 reports in the core, and 4—`CreateScalarUnsafe`,
+    `Vector<T>.CopyTo(Span<byte>)`, `TryCopyTo(Span<byte>)` and the indexer—that previously named `Vector.CreateScalar`,
+    the `Vector<T>` indexer or `Vector<T>.Count`): they now direct callers to loop over a span, take the `Vector<T>`
+    from the shell, or use `BinaryPrimitives` when writing bytes.
 * FP0302 reports a positional element write as it reports the read: `slots[0] = value`, a deconstruction into
   `slots[0]` and `out slots[0]` as an argument, on an array, a `Span<T>` or a System collection whose `int` indexer
   has a setter (`List<T>`, `IList<T>`, `Collection<T>`, `ArrayList`, `BitArray`, the builders of `ImmutableArray<T>`

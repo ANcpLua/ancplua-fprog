@@ -1090,7 +1090,7 @@ format is the bug its FP0302 finding reports, so the twin keeps the label as tex
 | `Fp0302_ChangeThroughFreshLocal` | `ColumnsPerCharacter` | `Clear()` before the division made the file throw for every title that is not empty: no ordinary input | The file calls `Replace(" ", "")`, which leaves a length of 0 only for a title of spaces; the twin returns `None` there, `Some(0)` for an empty title and the quotient otherwise; adapted after the first run (below) |
 | `Fp0302_ParseExactAndConvert` | `Year` | The twin accepted what `int.TryParse` accepts, one to three digits as well; the file accepts what `ParseExact(text, "yyyy", …)` accepts | The twin calls `DateTime.TryParseExact` with the file's format, provider and styles |
 | `Fp0302_PartialCollectionMembers` | `Lengths` | The twin returned `None` for a repeated name. `ToImmutableDictionary` throws only for a key that comes with another value, and a name has one length (SDK 11.0.100: `["ab", "ab"]` gives one entry, a second value for the key throws `ArgumentException`, and `ToDictionary` throws for every repeated key) | The twin returns the dictionary. The file keeps its line and its `expect: FP0302`, a finding on a call that cannot throw (below) |
-| `Fp0302_ThrowingConstructors` | `Day`, `Link` | The twin replaced both signatures (`Day(DateTime)`, `Text(Uri)`) and with them both jobs | The twin keeps `Day(int, int, int)` and `Link(string)` and returns `None` where the constructors throw |
+| `Fp0302_ThrowingConstructors` | `Day`, `Link` | The twin replaced both signatures (`Day(DateTime)`, `Text(Uri)`) and with them both jobs | The twin keeps `Day(int, int, int)` (returning `None` where `new DateTime` throws). For the run below it kept `Link(string)` via `Uri.TryCreate`; once FP0102 reported `Uri.TryCreate` over non-constant strings (open point 4), parsing a dynamic URI became shell work, so the twin takes the shell-parsed `Option<Uri>` as `Link(Option<Uri> link) => link` under rubric point 5 (just as `Fp0102_UriTryCreate` takes `Option<Uri>` in `IsLink`), preserving the public member name and `None` on invalid input without dropping pure work |
 
 | Run | Commit | Cases | Same job | Executed / judged | Sonnet tokens | USD at API rates |
 | --- | --- | --- | --- | --- | ---: | ---: |
@@ -1154,11 +1154,14 @@ of 93 of the composite above is not recomputed. Open, each a question of the ana
    `Fp0105_CollectionSubclassChangesItself` is silent): FP0203 reads fields and properties, not the base list, so
    `Add` and `Clear` stay open to every caller. Since 2026-12-04 this is a boundary ([BOUNDARIES.md](BOUNDARIES.md)):
    reading the base type would be a new form of FP0203.
-4. Closed on 2026-12-04: FP0102 now reports the three string-parsing overloads of `Uri.TryCreate` (`hidden(platform),hidden(global)`
-   on the two `string` overloads, `hidden(global)` on `(Uri, string, out Uri)`), excused only by `address(...)` for
-   constant ASCII built-in-scheme addresses or constant relative paths without leading slashes or backslashes, and the
-   `instead` texts on `Uri`, `UriBuilder` and `UriTypeConverter` direct parsing to the shell (`Fp0102_UriTryCreate`
-   became a demo pair, and the twin of `Fp0302_ThrowingConstructors` takes `Option<Uri>` from the shell).
+4. Closed on 2026-12-04: FP0102 now reports all four `Uri.TryCreate` overloads (`hidden(platform),hidden(global)` on
+   the two string-only overloads, `hidden(global)` without an excuse on `(Uri, string, out Uri)` and `(Uri, Uri, out Uri)`)
+   and `Uri.IsWellFormedUriString(string, UriKind)` (`hidden(platform),hidden(global)`), with `address(...)` excusing
+   constant ASCII built-in-scheme addresses or constant relative paths without leading slashes or backslashes on the
+   string-only overloads and `IsWellFormedUriString`, and the `instead` texts on `Uri`, `UriBuilder` and
+   `UriTypeConverter` direct parsing and resolution to the shell (`Fp0102_UriTryCreate` became a demo pair whose twin
+   takes `Option<Uri>` in `IsLink`, and the twin of `Fp0302_ThrowingConstructors` takes `Option<Uri>` in `Link`, both
+   following rubric point 5 for shell work).
 
 ## Full run
 

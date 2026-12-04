@@ -87,9 +87,9 @@ M:System.Array.Sort(System.Array,System.Array)	partial,hidden(culture),effect		a
 M:System.Array.Sort(System.Array,System.Array,System.Collections.IComparer)	partial,hidden(culture),effect		zip keys and items and OrderBy the key with an explicit comparer into new arrays	comparer(comparer)
 M:System.Array.Sort(System.Array,System.Array,System.Int32,System.Int32)	partial,hidden(culture),effect		a sorted copy of the checked range with OrderBy and an explicit comparer
 M:System.Array.Sort(System.Array,System.Array,System.Int32,System.Int32,System.Collections.IComparer)	partial,hidden(culture),effect		zip keys and items and OrderBy the key with an explicit comparer into new arrays after checking index and length	comparer(comparer)
-M:System.Array.Sort(System.Array,System.Collections.IComparer)	partial,hidden(culture),effect		sort a copy with an explicit comparer: ImmutableArray.CreateRange(array).Sort(comparer)	comparer(comparer)
+M:System.Array.Sort(System.Array,System.Collections.IComparer)	partial,hidden(culture),effect		copy and sort with an explicit comparer such as StringComparer.Ordinal: array.OfType<T>().Order(comparer).ToImmutableArray()	comparer(comparer)
 M:System.Array.Sort(System.Array,System.Int32,System.Int32)	partial,hidden(culture),effect		a sorted copy of the checked range with an explicit comparer
-M:System.Array.Sort(System.Array,System.Int32,System.Int32,System.Collections.IComparer)	partial,hidden(culture),effect		check index and length, then sort a copy with an explicit comparer: ImmutableArray.CreateRange(array).Sort(index, length, comparer)	comparer(comparer)
+M:System.Array.Sort(System.Array,System.Int32,System.Int32,System.Collections.IComparer)	partial,hidden(culture),effect		copy the elements into a typed array with array.OfType<T>().ToImmutableArray(), check index and length against its Length and call Sort(index, length, comparer) with an explicit comparer such as StringComparer.Ordinal	comparer(comparer)
 M:System.Array.Sort``1(``0[])	partial,effect	comparable(T)	array.Order(comparer).ToArray() with an explicit comparer such as StringComparer.Ordinal
 M:System.Array.Sort``1(``0[],System.Collections.Generic.IComparer{``0})	partial,effect	comparable(T) || comparer(comparer)	sort a copy with an explicit comparer: ImmutableArray.CreateRange(array).Sort(comparer)
 M:System.Array.Sort``1(``0[],System.Comparison{``0})	effect		array.Order(Comparer<T>.Create(comparison)).ToArray() for a sorted copy
@@ -389,6 +389,7 @@ M:System.Collections.BitArray.get_Item(System.Int32)	partial	index >= 0 && index
 M:System.Collections.BitArray.get_Length	total		
 M:System.Collections.BitArray.set_Item(System.Int32,System.Boolean)	partial,effect	index >= 0 && index < n	check 0 <= index < Length first; ImmutableArray<bool>.SetItem for writes
 M:System.Collections.BitArray.set_Length(System.Int32)	partial,effect	value >= 0	check value >= 0 first; create a new BitArray of the wanted length instead of resizing
+M:System.Collections.CaseInsensitiveComparer.#ctor	hidden(culture)		StringComparer.OrdinalIgnoreCase for text, CaseInsensitiveComparer.DefaultInvariant, or new CaseInsensitiveComparer(culture) with the culture passed in
 M:System.Collections.CaseInsensitiveComparer.Compare(System.Object,System.Object)	partial		StringComparer.OrdinalIgnoreCase.Compare on typed strings
 M:System.Collections.CaseInsensitiveHashCodeProvider.GetHashCode(System.Object)	hidden(hash)		compare with Equals; do not depend on hash values
 M:System.Collections.CollectionBase.RemoveAt(System.Int32)	partial,effect	index >= 0 && index < n	ImmutableList<T>.RemoveAt returning a new list
@@ -3600,9 +3601,9 @@ M:System.Uri.#ctor(System.Runtime.Serialization.SerializationInfo,System.Runtime
 M:System.Uri.#ctor(System.String)	partial,hidden(platform),hidden(global)		parse the URI in the shell with Uri.TryCreate(uriString, UriKind.Absolute, out var uri) and pass it in, or use a constant ASCII address with a built-in scheme (http, https, ws, wss, ftp, mailto)
 M:System.Uri.#ctor(System.String,System.Boolean)	partial,hidden(platform),hidden(global)		parse the URI in the shell with Uri.TryCreate(uriString, UriKind.Absolute, out var uri) and pass it in, or use a constant ASCII address with a built-in scheme (http, https, ws, wss, ftp, mailto)
 M:System.Uri.#ctor(System.String,System.UriKind)	partial,hidden(platform),hidden(global)		parse the URI in the shell with Uri.TryCreate(uriString, UriKind.Absolute, out var uri) and pass it in, or use a constant ASCII address with a built-in scheme (http, https, ws, wss, ftp, mailto)
-M:System.Uri.#ctor(System.Uri,System.String)	partial,hidden(global)		resolve the URI in the shell with Uri.TryCreate(baseUri, relativeUri, out var uri) and pass it in, or pass a parsed relative Uri
-M:System.Uri.#ctor(System.Uri,System.String,System.Boolean)	partial,hidden(global)		resolve the URI in the shell with Uri.TryCreate(baseUri, relativeUri, out var uri) and pass it in, or pass a parsed relative Uri
-M:System.Uri.#ctor(System.Uri,System.Uri)	partial		Uri.TryCreate(baseUri, relativeUri, out var uri)
+M:System.Uri.#ctor(System.Uri,System.String)	partial,hidden(global)		resolve the URI in the shell with Uri.TryCreate(baseUri, relativeUri, out var uri) and pass it in
+M:System.Uri.#ctor(System.Uri,System.String,System.Boolean)	partial,hidden(global)		resolve the URI in the shell with Uri.TryCreate(baseUri, relativeUri, out var uri) and pass it in
+M:System.Uri.#ctor(System.Uri,System.Uri)	partial,hidden(global)		resolve the URI in the shell with Uri.TryCreate and pass it in
 M:System.Uri.Canonicalize	total		
 M:System.Uri.Compare(System.Uri,System.Uri,System.UriComponents,System.UriFormat,System.StringComparison)	partial		pass constant valid UriComponents, UriFormat and StringComparison values
 M:System.Uri.Escape	total		
@@ -3615,12 +3616,14 @@ M:System.Uri.GetHashCode	hidden(hash)		compare with Equals; hash AbsoluteUri wit
 M:System.Uri.GetLeftPart(System.UriPartial)	partial		check IsAbsoluteUri first and pass a constant UriPartial
 M:System.Uri.HexEscape(System.Char)	partial	character <= 255	check character <= 255 first, or Uri.EscapeDataString
 M:System.Uri.HexUnescape(System.String,System.Int32@)	partial,effect	index >= 0 && index < n	check 0 <= index < pattern.Length first, or unescape the whole string with Uri.UnescapeDataString
+M:System.Uri.IsWellFormedUriString(System.String,System.UriKind)	hidden(platform),hidden(global)		parse or validate the URI in the shell and pass the result in, or use a constant ASCII address with a built-in scheme (http, https, ws, wss, ftp, mailto)	address(uriString, uriKind)
 M:System.Uri.MakeRelative(System.Uri)	partial		check IsAbsoluteUri on both first, then MakeRelativeUri (MakeRelative is obsolete)
 M:System.Uri.MakeRelativeUri(System.Uri)	partial		check IsAbsoluteUri on both first
 M:System.Uri.Parse	total		
 M:System.Uri.TryCreate(System.String,System.UriCreationOptions@,System.Uri@)	hidden(platform),hidden(global)		parse the URI in the shell with Uri.TryCreate and pass it in, or use a constant ASCII address with a built-in scheme (http, https, ws, wss, ftp, mailto)	address(uriString)
 M:System.Uri.TryCreate(System.String,System.UriKind,System.Uri@)	hidden(platform),hidden(global)		parse the URI in the shell with Uri.TryCreate and pass it in, or use a constant ASCII address with a built-in scheme (http, https, ws, wss, ftp, mailto)	address(uriString, uriKind)
-M:System.Uri.TryCreate(System.Uri,System.String,System.Uri@)	hidden(global)		resolve the URI in the shell with Uri.TryCreate and pass it in, or pass a parsed relative Uri	address(relativeUri)
+M:System.Uri.TryCreate(System.Uri,System.String,System.Uri@)	hidden(global)		resolve the URI in the shell with Uri.TryCreate and pass it in
+M:System.Uri.TryCreate(System.Uri,System.Uri,System.Uri@)	hidden(global)		resolve the URI in the shell with Uri.TryCreate and pass it in
 M:System.Uri.UnescapeDataString(System.ReadOnlySpan{System.Char})	total		
 M:System.Uri.UnescapeDataString(System.String)	total		
 M:System.UriBuilder.#ctor(System.String)	partial,hidden(platform),hidden(global)		parse the URI in the shell with Uri.TryCreate(text, UriKind.Absolute, out var uri) and pass it in, then new UriBuilder(uri)
@@ -3663,6 +3666,7 @@ M:System.Version.Parse(System.String)	partial		Version.TryParse(input, out var p
 M:System.Version.ToString(System.Int32)	partial	fieldCount >= 0 && fieldCount <= 2	ToString(), or check Build and Revision >= 0 before asking for 3 or 4 fields
 P:System.Array.Length	limit		
 P:System.CharEnumerator.Current	partial		iterate the string with foreach or a checked index
+P:System.Collections.CaseInsensitiveComparer.Default	hidden(culture)		StringComparer.OrdinalIgnoreCase for text, CaseInsensitiveComparer.DefaultInvariant, or new CaseInsensitiveComparer(culture) with the culture passed in
 P:System.Collections.Frozen.FrozenDictionary`2.AlternateLookup`1.Item(`2)	partial		lookup.TryGetValue(key, out var value)
 P:System.Collections.Frozen.FrozenDictionary`2.Item(`0)	partial		TryGetValue(key, out var value)
 P:System.Collections.Generic.IReadOnlyDictionary`2.Item(`0)	partial		TryGetValue(key, out var value)

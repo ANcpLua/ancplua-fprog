@@ -72,6 +72,7 @@ M:System.Char.ToUpper(System.Char)	hidden-measured
 M:System.Collections.BitArray.#ctor(System.ReadOnlySpan{System.Boolean})	undocumented
 M:System.Collections.BitArray.#ctor(System.ReadOnlySpan{System.Byte})	undocumented
 M:System.Collections.BitArray.#ctor(System.ReadOnlySpan{System.Int32})	undocumented
+M:System.Collections.CaseInsensitiveComparer.#ctor	hidden-measured
 M:System.Collections.Frozen.FrozenDictionary.Create``2(System.Collections.Generic.IEqualityComparer{``0},System.ReadOnlySpan{System.Collections.Generic.KeyValuePair{``0,``1}})	immutable-key
 M:System.Collections.Frozen.FrozenDictionary.Create``2(System.ReadOnlySpan{System.Collections.Generic.KeyValuePair{``0,``1}})	immutable-key
 M:System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary``2(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}},System.Collections.Generic.IEqualityComparer{``0})	immutable-key
@@ -731,9 +732,12 @@ M:System.UIntPtr.Clamp(System.UIntPtr,System.UIntPtr,System.UIntPtr)	math-twin
 M:System.UIntPtr.CreateChecked``1(``0)	math-twin
 M:System.UIntPtr.DivRem(System.UIntPtr,System.UIntPtr)	math-twin
 M:System.UIntPtr.Sign(System.UIntPtr)	math-twin
+M:System.Uri.IsWellFormedUriString(System.String,System.UriKind)	hidden-global
 M:System.Uri.TryCreate(System.String,System.UriCreationOptions@,System.Uri@)	hidden-platform
 M:System.Uri.TryCreate(System.String,System.UriKind,System.Uri@)	hidden-platform
 M:System.Uri.TryCreate(System.Uri,System.String,System.Uri@)	hidden-global
+M:System.Uri.TryCreate(System.Uri,System.Uri,System.Uri@)	hidden-global
+P:System.Collections.CaseInsensitiveComparer.Default	hidden-measured
 P:System.Collections.Immutable.ImmutableArray`1.Builder.Capacity	immutable-index
 P:System.Collections.Immutable.ImmutableArray`1.Builder.Count	immutable-index
 P:System.Collections.Immutable.ImmutableArray`1.Item(System.Int32)	immutable-index
