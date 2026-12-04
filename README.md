@@ -150,15 +150,15 @@ is. A block for your repository's `CLAUDE.md` (other agents read the same text f
   Review callbacks and interface implementations supplied to the core for hidden effects.
 - An `FP####` finding says what to write instead. Change the code that way and keep the rule switched on: leave
   `#pragma warning disable`, `[SuppressMessage]` and `<NoWarn>` for `FP` rules out of the source and the project
-  files. FP0901 reports the first two in the core and fails the build. Switching a rule off is the owner's
-  decision, in `.editorconfig`.
+  files. FP0901 reports the first two in the core and fails the build. Switching a rule off is for the project's
+  maintainers to decide, in `.editorconfig`.
 - I/O, clocks, randomness, tasks and third-party calls live in the shell: code outside the core. The shell does the
   work and passes plain values into the core.
 - Model alternatives as a `union` type or a `closed` record, and match them with a `switch` that names every case.
 - Return a value that can be missing as `Fprog.Option<T>` and a result that can fail as `Fprog.Result<T, TError>`.
   The project that owns the domain defines `FPROG_TYPES`; the other projects reference it. A default such as `0`
   or `""` in place of a missing value looks like a real result to the caller and to the rules.
-- When a finding looks wrong, show the owner the code and the message.
+- When a finding looks wrong, show the project's maintainers the code and the message.
 ```
 
 ## Rules
@@ -210,7 +210,7 @@ For a type parameter, the most derived class constraint determines those cases.
 
 | ID | Category | Severity | In the source, the rule reports | Write instead |
 | --- | --- | --- | --- | --- |
-| FP0901 | `Functional` | Error | a switch that turns a rule off for core code: a `#pragma warning disable` that names an `FP` rule, or no rule, over lines of a core type; a `[SuppressMessage]` or `[UnconditionalSuppressMessage]` with an `FP` check id on a core type or inside one, or at assembly or module level where it applies to core code. An attribute's finding has no location, since the attribute would suppress one inside its symbol; the message names its file and line | change the code as the finding says; a rule is switched off in `.editorconfig`, where the owner sees it |
+| FP0901 | `Functional` | Error | a switch that turns a rule off for core code: a `#pragma warning disable` that names an `FP` rule, or no rule, over lines of a core type; a `[SuppressMessage]` or `[UnconditionalSuppressMessage]` with an `FP` check id on a core type or inside one, or at assembly or module level where it applies to core code. An attribute's finding has no location, since the attribute would suppress one inside its symbol; the message names its file and line | change the code as the finding says; a rule is switched off in the project's `.editorconfig` |
 
 The exact definition of each rule, including the span it reports, is the rule catalog in
 [CLAUDE.md](https://github.com/ANcpLua/ancplua-fprog/blob/main/CLAUDE.md).
@@ -235,9 +235,9 @@ guards, so lowering one of them is a decision about FP0302 too. FP0302 accepts a
 code between the test and the use leaves its subjects as they are, and for the code that a member calls it relies
 on these rules, which report the effects that could change a subject. A guard holds while they stay silent: a
 finding of one of them that the build lets pass can leave a guarded use that fails. FP0901 makes a suppression in
-the source visible in the core; in `.editorconfig` the decision is the owner's.
+the source visible in the core; in `.editorconfig` the decision is the project's.
 
-`.editorconfig`, `.globalconfig`, the project files and `Directory.Build.*` hold the owner's switches: a severity,
+`.editorconfig`, `.globalconfig`, the project files and `Directory.Build.*` hold the project's switches: a severity,
 `<NoWarn>`, `<WarningsNotAsErrors>`, `<TreatWarningsAsErrors>` and the analyzers a project references. FP0901
 reports the switches in the source, `#pragma warning disable` and `[SuppressMessage]`, and leaves these files alone,
 so review them after an agent has worked on the repository.
