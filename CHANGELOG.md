@@ -3,7 +3,7 @@
 What each release changes for a project that references the package. The exact definition of every rule is in its
 file under [docs/rules](docs/rules).
 
-## 0.12.0 (unreleased)
+## 0.12.0
 
 * FP0302 keeps a prior `Count`/`Length` guard on a concrete direct-size collection (`List<T>`,
   `ImmutableArray<T>.Builder`, `ImmutableList<T>.Builder`, `BitArray`, `StringCollection`, `StringBuilder`) across
