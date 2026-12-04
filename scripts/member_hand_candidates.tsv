@@ -36,6 +36,7 @@
 #                    2026-12-01: on an encoding with an exception fallback these overloads threw as their array
 #                    siblings do, and on the six static encodings none threw (docs/model/purity.md, "replacing").
 F:System.BitConverter.IsLittleEndian	hidden-platform
+F:System.Collections.Comparer.Default	hidden-measured
 M:System.BitConverter.GetBytes(System.Char)	hidden-platform
 M:System.BitConverter.GetBytes(System.Double)	hidden-platform
 M:System.BitConverter.GetBytes(System.Half)	hidden-platform

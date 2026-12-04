@@ -5,6 +5,23 @@ file under [docs/rules](docs/rules).
 
 ## 0.12.0 (unreleased)
 
+* The member table took 53 rows from the Mac measurement of the 518 platform-, zone-, culture- and ICU-dependent rows
+  (1 added, 52 updated; 3,741 rows in total; measured 2026-12-04 with SDK 11.0.100 on osx-arm64 against the linux-x64
+  audit, [docs/BOUNDARIES.md](docs/BOUNDARIES.md)). FP0102 is an error in the core, so a core with one of the newly
+  reported uses fails to build after the update.
+  - FP0102 reports for the first time:
+    - `Comparer.Default`, which compares text with the culture that was current when the process first used it.
+    - `Array` and `ArrayList`: `Sort` and `BinarySearch` (18 untyped overloads) without an explicit ordering comparer
+      or with `null`; the 10 overloads taking `IComparer` stay silent under `comparer(comparer)` when a comparer such
+      as `StringComparer.Ordinal`, `Comparer.DefaultInvariant` or `new Comparer(culture)` is passed. FP0302 reported
+      the untyped calls already.
+    - `string` and `StringNormalizationExtensions`: `Normalize`, `IsNormalized`, `GetNormalizedLength` and
+      `TryNormalize` (11 overloads), which follow the Unicode/ICU data of the machine (`\U00016D68` stayed unsplit
+      under `FormD` on linux-x64 ICU 74.2 and decomposed to `U+16D67 U+16D67` on osx-arm64). FP0302 reported them
+      already.
+  - The message changed on 23 `Vector` and `Vector<T>` rows: instead of naming `Vector128` (a Shell type under
+    `System.Runtime.Intrinsics`, which FP0801 reports in the core), they direct callers to loop over a span, take the
+    `Vector<T>` from the shell, or use `BinaryPrimitives` when writing bytes.
 * FP0302 reports a positional element write as it reports the read: `slots[0] = value`, a deconstruction into
   `slots[0]` and `out slots[0]` as an argument, on an array, a `Span<T>` or a System collection whose `int` indexer
   has a setter (`List<T>`, `IList<T>`, `Collection<T>`, `ArrayList`, `BitArray`, the builders of `ImmutableArray<T>`

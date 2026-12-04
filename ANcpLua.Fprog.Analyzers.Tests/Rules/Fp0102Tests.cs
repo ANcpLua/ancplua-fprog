@@ -405,6 +405,260 @@ public sealed class Fp0102Tests(TestContext testContext)
     }
 
     [TestMethod]
+    public Task FP0102_UntypedSortAndSearchWithTheDefaultComparer_Reports()
+    {
+        // Without a comparer, or with a null one, Array and ArrayList order their elements with
+        // System.Collections.Comparer.Default, which compares text by the culture that was current when the process
+        // first used it. Measured 2026-12-04 with SDK 11.0.100 on linux-x64 and osx-arm64, one process per culture:
+        // "z", "ä", "a" sorted to a,z,ä under da-DK and sv-SE and to a,ä,z under en-US and the invariant culture, and
+        // a search for "ä" in a,z,ä gave 2 and -2. Array and ArrayList show no element type, so FP0106 sees no text.
+        return VerifyAsync("""
+                           #nullable enable
+                           using System;
+                           using System.Collections;
+
+                           [Fprog.FunctionalCore]
+                           public static class Untyped
+                           {
+                               public static int Find(Array values, object value) => Array.{|FP0102:BinarySearch|}(values, value);
+
+                               public static int FindIn(Array values, object value) => Array.{|FP0102:BinarySearch|}(values, 0, values.Length, value);
+
+                               public static int FindWith(Array values, object value) => Array.{|FP0102:BinarySearch|}(values, value, null);
+
+                               public static int FindInWith(Array values, object value) => Array.{|FP0102:BinarySearch|}(values, 0, values.Length, value, null);
+
+                               public static int FindByDefault(Array values, object value) => Array.BinarySearch(values, value, Comparer.{|FP0102:Default|});
+
+                               public static Array Sort(Array values, Array items)
+                               {
+                                   Array.{|FP0102:Sort|}(values);
+                                   Array.{|FP0102:Sort|}(values, items);
+                                   Array.{|FP0102:Sort|}(values, 0, values.Length);
+                                   Array.{|FP0102:Sort|}(values, items, 0, values.Length);
+                                   Array.{|FP0102:Sort|}(values, (IComparer?)null);
+                                   Array.{|FP0102:Sort|}(values, items, null);
+                                   Array.{|FP0102:Sort|}(values, 0, values.Length, null);
+                                   Array.{|FP0102:Sort|}(values, items, 0, values.Length, null);
+                                   return values;
+                               }
+
+                               public static int FindInList(ArrayList values, object value) => values.{|FP0102:BinarySearch|}(value);
+
+                               public static int FindInListWith(ArrayList values, object value) => values.{|FP0102:BinarySearch|}(value, null);
+
+                               public static int FindInListRange(ArrayList values, object value) => values.{|FP0102:BinarySearch|}(0, values.Count, value, null);
+
+                               public static ArrayList SortList(ArrayList values)
+                               {
+                                   values.{|FP0102:Sort|}();
+                                   values.{|FP0102:Sort|}(null);
+                                   values.{|FP0102:Sort|}(0, values.Count, null);
+                                   return values;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0102_UntypedSortAndSearchWithAnOrderingComparer_NoReport()
+    {
+        // comparer(comparer): a comparer that the call names orders the elements itself. Measured the same day, one
+        // process per culture: with StringComparer.Ordinal each of the ten overloads gave one result under da-DK and
+        // the invariant culture, and so did Comparer.DefaultInvariant and new Comparer(CultureInfo.InvariantCulture).
+        return VerifyAsync("""
+                           #nullable enable
+                           using System;
+                           using System.Collections;
+                           using System.Globalization;
+
+                           [Fprog.FunctionalCore]
+                           public static class Untyped
+                           {
+                               public static int Find(Array values, object value) => Array.BinarySearch(values, value, StringComparer.Ordinal);
+
+                               public static int FindIn(Array values, object value) => Array.BinarySearch(values, 0, values.Length, value, StringComparer.Ordinal);
+
+                               public static int FindBy(Array values, object value, IComparer comparer) => Array.BinarySearch(values, value, comparer);
+
+                               public static int FindInvariant(Array values, object value) => Array.BinarySearch(values, value, Comparer.DefaultInvariant);
+
+                               public static int FindByCulture(Array values, object value, CultureInfo culture) => Array.BinarySearch(values, value, new Comparer(culture));
+
+                               public static Array Sort(Array values, Array items)
+                               {
+                                   Array.Sort(values, StringComparer.Ordinal);
+                                   Array.Sort(values, items, StringComparer.Ordinal);
+                                   Array.Sort(values, 0, values.Length, StringComparer.Ordinal);
+                                   Array.Sort(values, items, 0, values.Length, StringComparer.Ordinal);
+                                   return values;
+                               }
+
+                               public static int FindInList(ArrayList values, object value) => values.BinarySearch(value, StringComparer.Ordinal);
+
+                               public static int FindInListRange(ArrayList values, object value) => values.BinarySearch(0, values.Count, value, StringComparer.Ordinal);
+
+                               public static ArrayList SortList(ArrayList values)
+                               {
+                                   values.Sort(StringComparer.Ordinal);
+                                   values.Sort(0, values.Count, StringComparer.Ordinal);
+                                   return values;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0102_TypedCopyInPlaceOfAnUntypedSort_NoReport()
+    {
+        // The forms that the rows of ArrayList.Sort and ArrayList.BinarySearch name. They run under every rule, since
+        // FP0302 reports the untyped calls with any comparer and its message names these forms as the way out.
+        return FpAnalyzerTestHost.VerifyAllAsync("""
+                                                 using System;
+                                                 using System.Collections;
+                                                 using System.Collections.Immutable;
+                                                 using System.Linq;
+
+                                                 [Fprog.FunctionalCore]
+                                                 public static class Typed
+                                                 {
+                                                     public static ImmutableArray<string> SortedCopy(ArrayList values) => values.OfType<string>().Order(StringComparer.Ordinal).ToImmutableArray();
+
+                                                     public static int Found(ArrayList values, string value) => values.OfType<string>().ToImmutableArray().BinarySearch(value, StringComparer.Ordinal);
+
+                                                     public static int FoundInRange(ArrayList values, string value)
+                                                     {
+                                                         var typed = values.OfType<string>().ToImmutableArray();
+                                                         return typed.Length >= 2 ? typed.BinarySearch(0, 2, value, StringComparer.Ordinal) : -1;
+                                                     }
+
+                                                     public static ImmutableArray<string> SortedRange(ArrayList values)
+                                                     {
+                                                         var typed = values.OfType<string>().ToImmutableArray();
+                                                         return typed.Length >= 2 ? typed.Sort(0, 2, StringComparer.Ordinal) : typed;
+                                                     }
+                                                 }
+                                                 """, testContext.CancellationToken);
+    }
+
+    [TestMethod]
+    public Task FP0102_NormalizationFollowsTheUnicodeDataOfTheMachine_Reports()
+    {
+        // Normalization reads the Unicode data of the machine's ICU. Measured 2026-12-04 with SDK 11.0.100:
+        // "\U00016D68".Normalize(NormalizationForm.FormD) gave U+16D68 on linux-x64 (ICU 74.2) and U+16D67 U+16D67 on
+        // osx-arm64 (the system's ICU, which knows Unicode 16), and IsNormalized(FormD) gave true and false. On the
+        // Mac U+16D67 U+16D67 composed to U+16D68 under FormC, and every member below followed that data.
+        return VerifyAsync("""
+                           using System;
+                           using System.Text;
+
+                           [Fprog.FunctionalCore]
+                           public static class Texts
+                           {
+                               public static string Composed(string text) => text.{|FP0102:Normalize|}();
+
+                               public static string Decomposed(string text) => text.{|FP0102:Normalize|}(NormalizationForm.FormD);
+
+                               public static bool IsComposed(string text) => text.{|FP0102:IsNormalized|}();
+
+                               public static bool IsDecomposed(string text) => text.{|FP0102:IsNormalized|}(NormalizationForm.FormD);
+
+                               public static string ComposedByExtension(string text) => StringNormalizationExtensions.{|FP0102:Normalize|}(text);
+
+                               public static string DecomposedByExtension(string text) => StringNormalizationExtensions.{|FP0102:Normalize|}(text, NormalizationForm.FormD);
+
+                               public static bool IsComposedByExtension(string text) => StringNormalizationExtensions.{|FP0102:IsNormalized|}(text);
+
+                               public static bool IsDecomposedByExtension(string text) => StringNormalizationExtensions.{|FP0102:IsNormalized|}(text, NormalizationForm.FormD);
+
+                               public static bool IsDecomposedSpan(ReadOnlySpan<char> text) => text.{|FP0102:IsNormalized|}(NormalizationForm.FormD);
+
+                               public static int DecomposedLength(ReadOnlySpan<char> text) => text.{|FP0102:GetNormalizedLength|}(NormalizationForm.FormD);
+
+                               public static bool TryDecompose(ReadOnlySpan<char> text, Span<char> destination) => text.{|FP0102:TryNormalize|}(destination, out _, NormalizationForm.FormD);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0102_NormalizedTextTakenFromTheShell_NoReport()
+    {
+        // The shell normalizes and passes the text in; comparing and measuring it reads no Unicode data.
+        return VerifyAsync("""
+                           using System;
+
+                           [Fprog.FunctionalCore]
+                           public static class Texts
+                           {
+                               public static bool SameName(string normalizedLeft, string normalizedRight) => string.Equals(normalizedLeft, normalizedRight, StringComparison.Ordinal);
+
+                               public static int Length(string normalized) => normalized.Length;
+
+                               public static bool StartsWithName(ReadOnlySpan<char> normalized, ReadOnlySpan<char> normalizedName) => normalized.StartsWith(normalizedName, StringComparison.Ordinal);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0102_HardwareVectorWidth_Reports()
+    {
+        // A Vector<T> has as many lanes as the vectors of the machine are wide. Measured 2026-12-04 with SDK 11.0.100:
+        // Vector<int>.Count was 8 on linux-x64 and 4 on osx-arm64, and new Vector<int>(new int[4]) threw
+        // ArgumentOutOfRangeException on the first and gave a vector on the second.
+        return VerifyAsync("""
+                           using System;
+                           using System.Numerics;
+
+                           [Fprog.FunctionalCore]
+                           public static class Lanes
+                           {
+                               public static Vector<int> Filled(int value) => new {|FP0102:Vector|}<int>(value);
+
+                               public static Vector<int> FilledByFactory(int value) => Vector.{|FP0102:Create|}(value);
+
+                               public static Vector<int> First(int value) => Vector.{|FP0102:CreateScalar|}(value);
+
+                               public static Vector<int> Loaded(ReadOnlySpan<int> values) => new {|FP0102:Vector|}<int>(values);
+
+                               public static int Width() => Vector<int>.{|FP0102:Count|};
+
+                               public static Vector<int> None() => Vector<int>.{|FP0102:Zero|};
+
+                               public static Vector<int> Each() => Vector<int>.{|FP0102:One|};
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0102_VectorWidthLeftToTheShell_NoReport()
+    {
+        // The forms that the rows of Vector<T> name: a loop over the elements, or a vector that the shell passes in.
+        // They run under every rule: the fixed-width Vector128, which the rows named until 2026-12-04, is a Shell type
+        // (System.Runtime.Intrinsics is not on the Pure list), so FP0801 reports it in the core.
+        return FpAnalyzerTestHost.VerifyAllAsync("""
+                                                 using System;
+                                                 using System.Numerics;
+
+                                                 [Fprog.FunctionalCore]
+                                                 public static class Lanes
+                                                 {
+                                                     public static Vector<int> Twice(Vector<int> values) => values + values;
+
+                                                     public static int Sum(ReadOnlySpan<int> values)
+                                                     {
+                                                         var sum = 0;
+                                                         foreach (var value in values)
+                                                             sum += value;
+
+                                                         return sum;
+                                                     }
+
+                                                     public static bool IsSet(ReadOnlySpan<int> lanes, int index) => index >= 0 && index < lanes.Length && lanes[index] != 0;
+                                                 }
+                                                 """, testContext.CancellationToken);
+    }
+
+    [TestMethod]
     public Task FP0102_DateFormatsWithoutZoneOrClock_NoReport()
     {
         // The fifth column of the member table: formatting with a constant format without z, K or U reads no zone,
