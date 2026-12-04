@@ -1101,11 +1101,14 @@ Every trial was silent, without exit and agreed with the twin by execution.
 All ten cases pass: 75 trials in seven runs, 6,991,895 Sonnet tokens, 4.32 USD at API rates, all on the API key. The 74
 of 93 of the composite above is not recomputed. Open, each a question of the analyzers, not of the pairs:
 
-1. FP0302 reports `ToImmutableDictionary(keySelector, elementSelector)` where it cannot throw. Its row has the
-   precondition `distinct(source, keySelector, comparer)`, while the immutable dictionary throws only for a key that
-   comes with another value; `name => name` with `name => name.Length` gives one value per key. The UnhappyPath line of
-   `Lengths` keeps its finding as the rule gives it today. Next step: a fact for an element selector whose value
-   depends only on what the key selector reads, or a row that names the narrower failure.
+1. Closed on 2026-12-04: FP0302 accepts `ImmutableDictionary.ToImmutableDictionary` and
+   `ImmutableSortedDictionary.ToImmutableSortedDictionary` under the `samevalue(...)` precondition fact when the value
+   comparer is known reflexive and either the element selector returns a constant/`default` or the key has canonical
+   equality under an exact key comparer and the element selector computes deterministically from the same immutable key
+   path and constants (so `names.ToImmutableDictionary(static name => name, static name => name.Length)` stays silent,
+   while `ToDictionary`, `ToFrozenDictionary`, differing members per key, `OrdinalIgnoreCase` with the default value
+   comparer, `decimal` scale, `-0.0`, `DateTime.Kind`, `DateTimeOffset.Offset`, narrowing key conversions and sorted
+   default text comparers still report). `Fp0302_PartialCollectionMembers.Lengths` is now silent.
 2. Closed on 2026-12-04: FP0302 reports a positional element write as it reports the read, so `slots[0] = value` and
    `out slots[0]` on an array that can be empty get a finding, and a write under an index test, a length test or a
    list pattern stays silent ([FP0302](rules/FP0302.md), the pair `Fp0302_PositionalElementWrite`). Until then both

@@ -14,7 +14,7 @@ internal static class MemberFacts
 {
     public static readonly ImmutableHashSet<string> Names =
         ImmutableHashSet.Create("comparable", "nullable", "comparer", "nonempty", "format", "composite", "invariant", "distinct",
-            "zonefree", "zoned", "dated", "replacing", "empty", "address");
+            "samevalue", "zonefree", "zoned", "dated", "replacing", "empty", "address");
 
     // The static encodings whose fallbacks replace invalid input. Each instance is read-only, so its fallbacks stay
     // replacement fallbacks (measured 2026-12-01 with SDK 11.0.100, docs/model/purity.md, "The member table").
@@ -50,6 +50,8 @@ internal static class MemberFacts
                 return FormatFacts.FormatsArguments(use, first);
             case "distinct":
                 return DistinctKeys.Holds(use, fact.Arguments);
+            case "samevalue":
+                return DistinctKeys.SameValueHolds(use, fact.Arguments);
             case "zonefree":
             case "zoned":
             case "dated":

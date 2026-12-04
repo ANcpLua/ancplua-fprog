@@ -5,6 +5,16 @@ file under [docs/rules](docs/rules).
 
 ## 0.12.0 (unreleased)
 
+* FP0302 no longer reports `ImmutableDictionary.ToImmutableDictionary` or
+  `ImmutableSortedDictionary.ToImmutableSortedDictionary` when a repeated key can only bring an equal value
+  (`samevalue(...)`, measured 2026-12-04 with SDK 11.0.100: both collections throw `ArgumentException` on a repeated key
+  only when `valueComparer.Equals(existing, value)` is `false`). Calls such as
+  `names.ToImmutableDictionary(static name => name, static name => name.Length)`, `names.ToImmutableDictionary(static name => name)`,
+  constant or `default`/`null` element selectors with a known reflexive value comparer, and sorted lookups with
+  `StringComparer.Ordinal` stay silent. Calls with distinct members per key, non-canonical key types (`decimal` `1.0m`
+  vs `1.00m`, floating-point `-0.0` vs `0.0`, `DateTime.Kind`, `DateTimeOffset.Offset`), narrowing key conversions,
+  `StringComparer.OrdinalIgnoreCase` without a matching value comparer, culture-ordered sorted text keys, custom or
+  non-reflexive value types/comparers, `Enumerable.ToDictionary` and `FrozenDictionary.ToFrozenDictionary` still report.
 * FP0102 reports the three string-parsing overloads of `Uri.TryCreate` (`(string, UriKind, out Uri)` and
   `(string, in UriCreationOptions, out Uri)` for `platform` and `global`, and `(Uri, string, out Uri)` for `global`;
   measured 2026-12-04 on osx-arm64 with SDK 11.0.100: `"/etc/hosts"`, `"C:\temp\a.txt"` and `"\\server\share"` produce

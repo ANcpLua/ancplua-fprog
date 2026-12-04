@@ -5573,8 +5573,8 @@ public sealed class Fp0302Tests(TestContext testContext)
                            [Fprog.FunctionalCore]
                            public static class Rows
                            {
-                               public static ImmutableDictionary<string, int> Lengths(ImmutableArray<string> names)
-                                   => names.{|FP0302:ToImmutableDictionary|}(static name => name, static name => name.Length);
+                               public static ImmutableDictionary<string, int> Scores(ImmutableArray<(string Name, int Score)> entries)
+                                   => entries.{|FP0302:ToImmutableDictionary|}(static entry => entry.Name, static entry => entry.Score);
 
                                public static ImmutableDictionary<string, int> Register(ImmutableDictionary<string, int> prices, string name)
                                    => prices.{|FP0302:Add|}(name, 1);
@@ -6689,6 +6689,161 @@ public sealed class Fp0302Tests(TestContext testContext)
                            }
 
                            public sealed class DerivedList : List<KeyValuePair<string, int>>;
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_SameValueImmutableDictionary_NoReport()
+    {
+        // samevalue(...): ImmutableDictionary and ImmutableSortedDictionary throw on a repeated key only when the value
+        // comparer rejects the new value (measured 2026-12-04 with SDK 11.0.100).
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+
+                           public sealed record User(int Id, string Name);
+
+                           [Fprog.FunctionalCore]
+                           public static class SameValues
+                           {
+                               public static ImmutableDictionary<string, int> Lengths(ImmutableArray<string> names)
+                                   => names.ToImmutableDictionary(static name => name, static name => name.Length);
+
+                               public static ImmutableDictionary<string, string> Identity(ImmutableArray<string> names)
+                                   => names.ToImmutableDictionary(static name => name);
+
+                               public static ImmutableDictionary<string, string> Upper(ImmutableArray<string> names)
+                                   => names.ToImmutableDictionary(static name => name, static name => name.ToUpperInvariant());
+
+                               public static ImmutableDictionary<string, int> ConstantInt(ImmutableArray<string> names, IEqualityComparer<string> comparer)
+                                   => names.ToImmutableDictionary(static name => name, static _ => 1, comparer);
+
+                               public static ImmutableDictionary<decimal, double> ConstantNaN(ImmutableArray<decimal> values)
+                                   => values.ToImmutableDictionary(static value => value, static _ => double.NaN);
+
+                               public static ImmutableDictionary<string, object?> ConstantNull(ImmutableArray<string> names)
+                                   => names.ToImmutableDictionary(static name => name, static _ => (object?)null);
+
+                               public static ImmutableDictionary<string, string> MatchingIgnoreCase(ImmutableArray<string> names)
+                                   => names.ToImmutableDictionary(
+                                       static name => name,
+                                       static name => name,
+                                       StringComparer.OrdinalIgnoreCase,
+                                       StringComparer.OrdinalIgnoreCase);
+
+                               public static ImmutableSortedDictionary<string, int> SortedOrdinal(ImmutableArray<string> names)
+                                   => names.ToImmutableSortedDictionary(static name => name, static name => name.Length, StringComparer.Ordinal);
+
+                               public static ImmutableSortedDictionary<int, int> SortedInts(ImmutableArray<int> ids)
+                                   => ids.ToImmutableSortedDictionary(static id => id, static id => id * 2);
+
+                               public static ImmutableDictionary<string, int> FromTupleKey(ImmutableArray<(string Name, int Extra)> pairs)
+                                   => pairs.ToImmutableDictionary(static pair => pair.Name, static pair => pair.Item1.Length);
+
+                               public static ImmutableDictionary<int, (int, int)> FromRecordKey(ImmutableArray<User> users)
+                                   => users.ToImmutableDictionary(static user => user.Id, static user => (user.Id, user.Id + 1));
+
+                               public static ImmutableDictionary<int, int> FromLengthKey(ImmutableArray<string> names)
+                                   => names.ToImmutableDictionary(static name => name.Length, static name => name.Length * 2);
+
+                               public static ImmutableDictionary<string, bool> OrdinalStartsWith(ImmutableArray<string> names)
+                                   => names.ToImmutableDictionary(static name => name, static name => name.StartsWith("a", StringComparison.Ordinal));
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_SameValueImmutableDictionary_Reports()
+    {
+        // Refutation cases: distinct values per equal key, non-canonical key types (decimal 1.0m vs 1.00m, double
+        // -0.0 vs 0.0, DateTime.Kind, DateTimeOffset.Offset), narrowing key conversion, reference identity, custom
+        // value types or comparers, culture-based sorted text, mutable/computed key properties, and dictionary
+        // builders that throw on every repeated key (ToDictionary, ToFrozenDictionary).
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Frozen;
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+                           using System.Globalization;
+                           using System.Linq;
+
+                           public readonly struct BadValue : IEquatable<BadValue>
+                           {
+                               public bool Equals(BadValue other) => false;
+                               public override bool Equals(object? obj) => false;
+                               public override int GetHashCode() => 0;
+                           }
+
+                           public sealed class MutableItem
+                           {
+                               public string Name { get; set; } = "";
+                               public string Computed => Name;
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public static class DifferentValues
+                           {
+                               public static ImmutableDictionary<string, int> DifferentMember(ImmutableArray<(string Name, int Price)> items)
+                                   => items.{|FP0302:ToImmutableDictionary|}(static item => item.Name, static item => item.Price);
+
+                               public static ImmutableDictionary<string, string> IgnoreCaseIdentity(ImmutableArray<string> names)
+                                   => names.{|FP0302:ToImmutableDictionary|}(static name => name, StringComparer.OrdinalIgnoreCase);
+
+                               public static ImmutableDictionary<string, string> IgnoreCaseDefaultValueComparer(ImmutableArray<string> names)
+                                   => names.{|FP0302:ToImmutableDictionary|}(static name => name, static name => name, StringComparer.OrdinalIgnoreCase);
+
+                               public static ImmutableSortedDictionary<string, int> SortedDefaultText(ImmutableArray<string> names)
+                                   => names.{|FP0302:ToImmutableSortedDictionary|}(static name => name, static name => name.Length);
+
+                               public static ImmutableSortedDictionary<(string, int), int> SortedTupleWithText(ImmutableArray<(string, int)> pairs)
+                                   => pairs.{|FP0302:ToImmutableSortedDictionary|}(static pair => pair, static pair => pair.Item1.Length);
+
+                               public static ImmutableDictionary<decimal, string> DecimalScale(ImmutableArray<decimal> values)
+                                   => values.{|FP0302:ToImmutableDictionary|}(static d => d, static d => d.ToString(CultureInfo.InvariantCulture));
+
+                               public static ImmutableDictionary<double, double> NegativeZero(ImmutableArray<double> values)
+                                   => values.{|FP0302:ToImmutableDictionary|}(static d => d, static d => 1.0 / d);
+
+                               public static ImmutableDictionary<DateTime, DateTimeKind> DateKind(ImmutableArray<DateTime> values)
+                                   => values.{|FP0302:ToImmutableDictionary|}(static d => d, static d => d.Kind);
+
+                               public static ImmutableDictionary<DateTimeOffset, TimeSpan> DateOffset(ImmutableArray<DateTimeOffset> values)
+                                   => values.{|FP0302:ToImmutableDictionary|}(static d => d, static d => d.Offset);
+
+                               public static ImmutableDictionary<byte, int> NarrowingKey(ImmutableArray<int> values)
+                                   => values.{|FP0302:ToImmutableDictionary|}(static x => (byte)x, static x => x);
+
+                               public static ImmutableDictionary<string, bool> ReferenceIdentityCall(ImmutableArray<string> names)
+                                   => names.{|FP0302:ToImmutableDictionary|}(static name => name, static name => object.ReferenceEquals(name, "a"));
+
+                               public static ImmutableDictionary<string, bool> ReferenceIdentityOp(ImmutableArray<string> names)
+                                   => names.{|FP0302:ToImmutableDictionary|}(static name => name, static name => (object)name == (object)"a");
+
+                               public static ImmutableDictionary<string, BadValue> NonReflexiveConstant(ImmutableArray<string> names)
+                                   => names.{|FP0302:ToImmutableDictionary|}(static name => name, static _ => default(BadValue));
+
+                               public static ImmutableDictionary<string, int> CustomValueComparer(ImmutableArray<string> names, IEqualityComparer<int> valueComparer)
+                                   => names.{|FP0302:ToImmutableDictionary|}(static name => name, static name => name.Length, null, valueComparer);
+
+                               public static ImmutableDictionary<string, int> TwoArgConstantKey(ImmutableArray<int> values)
+                                   => values.{|FP0302:ToImmutableDictionary|}(static _ => "k");
+
+                               public static ImmutableDictionary<string, int> MutableKeyProperty(ImmutableArray<MutableItem> items)
+                                   => items.{|FP0302:ToImmutableDictionary|}(static item => item.Name, static item => item.Name.Length);
+
+                               public static ImmutableDictionary<string, int> ComputedKeyProperty(ImmutableArray<MutableItem> items)
+                                   => items.{|FP0302:ToImmutableDictionary|}(static item => item.Computed, static item => item.Computed.Length);
+
+                               public static ImmutableDictionary<string, string> DelegateVariable(ImmutableArray<string> names, Func<string, string> selector)
+                                   => names.{|FP0302:ToImmutableDictionary|}(selector, selector);
+
+                               public static Dictionary<string, int> PlainDictionaryStillReports(string[] names)
+                                   => names.{|FP0302:ToDictionary|}(static name => name, static name => name.Length);
+
+                               public static FrozenDictionary<string, int> FrozenDictionaryStillReports(ImmutableArray<string> names)
+                                   => names.{|FP0302:ToFrozenDictionary|}(static name => name, static name => name.Length);
+                           }
                            """);
     }
 
