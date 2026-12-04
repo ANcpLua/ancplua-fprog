@@ -13,6 +13,12 @@ rule catalog in [CLAUDE.md](CLAUDE.md).
   nothing in a file that `generated_code = true` marks, in the package's `FprogTypes.cs`, in source generators'
   output, whose generated part does not carry `[Fprog.FunctionalCore]`, and for a `[GeneratedCode]` that takes nothing
   out, as on a type with several partial parts.
+* FP0302's message for the `Encoding` members that an encoding with an exception fallback can fail (`GetString`,
+  `GetBytes`, `GetChars`, their counts and `Try` forms, the `EncodingExtensions` sequence forms and `Encoding.Convert`)
+  now leads with validating the input, as `Utf8.IsValid` does for bytes, `Utf16.IsValid` for text and `Ascii.IsValid`
+  for ASCII, and returning the failure; a static encoding such as `Encoding.UTF8` stays the way for code that wants the
+  replacement character. With the old text 0 of 5 agents fixed the demo case as its twin does, with the new one 5 of 5
+  (docs/EVAL.md, "Ten pairs").
 
 ## 0.11.0
 

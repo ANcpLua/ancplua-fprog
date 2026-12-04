@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Text.Unicode;
 using Fprog;
 
 namespace Demo.Fp0302_FactsAtTheCall;
@@ -13,7 +14,8 @@ public sealed record Parcel(int Weight);
 // Each call below can fail for some arguments, and the arguments here are not among them: the comparison orders
 // parcels by weight, an empty source gives None before MinBy runs, "{0}: {1:F2}" is a constant composite format
 // that accepts its arguments, 2026-02-01 is a constant date that constructs, "low" is a distinct constant key on an
-// empty dictionary, Encoding.UTF8 replaces invalid bytes, and a '/' that LastIndexOf found lies inside the path.
+// empty dictionary, bytes that Utf8.IsValid accepts decode with Encoding.UTF8 as the strict decoder decodes them, and a
+// '/' that LastIndexOf found lies inside the path.
 [Fprog.FunctionalCore]
 public static class Report
 {
@@ -41,7 +43,8 @@ public static class Report
             : new Some<ImmutableDictionary<string, int>>(limits.SetItem(key, value));
     }
 
-    public static string Label(byte[] bytes) => Encoding.UTF8.GetString(bytes);
+    public static Option<string> Label(byte[] bytes)
+        => Utf8.IsValid(bytes) ? new Some<string>(Encoding.UTF8.GetString(bytes)) : new None();
 
     public static Option<string> Directory(string path)
     {

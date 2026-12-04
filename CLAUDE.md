@@ -225,8 +225,12 @@ analyzer DLL, so the DLL carries the table as data and reads no resource.
   platform's path rules nor a registered parser. The analyzer calls each member directly and uses no reflection.
 - **Instead**: on every row with `partial`, `hidden` or `effect`, what the message tells the reader to write. On a
   `partial` row it names a test or a form that tells a missing value apart, such as a list pattern, ahead of a
-  `…OrDefault` sibling, which it names for a nullable element type. It suggests no stand-in for a missing result,
-  such as `GetValueOrDefault(fallback)`, since a caller cannot tell one from a real result ("Boundaries").
+  `…OrDefault` sibling, which it names for a nullable element type. It suggests no stand-in for a missing result, such
+  as `GetValueOrDefault(fallback)`, since a caller cannot tell one from a real result ("Boundaries"). On the encoding
+  rows with a `replacing` precondition (`replacing(this)`, `replacing(encoding)`, and both encodings of
+  `Encoding.Convert`), it leads with validating the input and returning the failure before converting with a static
+  encoding, and names calling the static encoding without the check as the second way for code that wants the
+  replacement character.
 - **Lookup**: a use finds its row by `ISymbol.GetDocumentationCommentId()` of the member's original definition, an
   extension method by its static form. A property whose getter and setter differ has one row per accessor
   (`M:T.get_X`, `M:T.set_X(…)`) in place of its `P:` row. A read looks up the getter, a write the setter, a compound

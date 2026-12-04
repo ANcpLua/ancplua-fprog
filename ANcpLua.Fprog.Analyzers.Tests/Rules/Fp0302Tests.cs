@@ -1,5 +1,7 @@
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace ancplua_fprog.Tests.Rules;
@@ -5876,6 +5878,34 @@ public sealed class Fp0302Tests(TestContext testContext)
     }
 
     [TestMethod]
+    public Task FP0302_StrictEncodingMessage_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Text;
+
+                           [Fprog.FunctionalCore]
+                           public static class Texts
+                           {
+                               public static string Decode(byte[] bytes)
+                               {
+                                   var strict = new UTF8Encoding(false, true);
+                                   return strict.{|#0:GetString|}(bytes);
+                               }
+
+                               public static byte[] Encode(Encoding encoding, string text) => encoding.{|#1:GetBytes|}(text);
+                           }
+                           """,
+            new DiagnosticResult("FP0302", DiagnosticSeverity.Error)
+                .WithLocation(0)
+                .WithMessage(
+                    "'GetString' fails for some inputs; instead of 'GetString': validate the input first, as Utf8.IsValid does for bytes, Utf16.IsValid for text and Ascii.IsValid for ASCII, return the failure for invalid input and convert valid input with a static encoding such as Encoding.UTF8; where a replacement character is the result you want, call the static encoding without the check, since it replaces invalid input. Return the failure as Fprog.Option<T> or Fprog.Result<T, TError> (which the package compiles into the project that defines FPROG_TYPES) rather than a stand-in value such as 0, \"\" or an empty collection, and fail the whole result, not each element, when a batch fails on any bad element."),
+            new DiagnosticResult("FP0302", DiagnosticSeverity.Error)
+                .WithLocation(1)
+                .WithMessage(
+                    "'GetBytes' fails for some inputs; instead of 'GetBytes': validate the input first, as Utf8.IsValid does for bytes, Utf16.IsValid for text and Ascii.IsValid for ASCII, return the failure for invalid input and convert valid input with a static encoding such as Encoding.UTF8; where a replacement character is the result you want, call the static encoding without the check, since it replaces invalid input. Return the failure as Fprog.Option<T> or Fprog.Result<T, TError> (which the package compiles into the project that defines FPROG_TYPES) rather than a stand-in value such as 0, \"\" or an empty collection, and fail the whole result, not each element, when a batch fails on any bad element."));
+    }
+
+    [TestMethod]
     public Task FP0302_SearchResultWithinTheSearchedCollection_NoReport()
     {
         // IndexOf and LastIndexOf give -1 or a position: one element at most n - 1, so + 1 lands in 0 .. n; a sequence or
@@ -6398,8 +6428,8 @@ public sealed class Fp0302Tests(TestContext testContext)
                            """);
     }
 
-    private Task VerifyAsync(string source)
+    private Task VerifyAsync(string source, params DiagnosticResult[] expected)
     {
-        return FpAnalyzerTestHost.VerifyRuleAsync("FP0302", source, testContext.CancellationToken);
+        return FpAnalyzerTestHost.VerifyRuleAsync("FP0302", source, testContext.CancellationToken, expected);
     }
 }

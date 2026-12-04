@@ -1006,6 +1006,42 @@ immutable one); members whose result became `Option<T>` are out of its reach, as
 silent, without exit and with the same job. Every run ran on the working tree on top of the commit named, with the
 FP0901 change of the same day built in, which reports nothing in these cases.
 
+### `Fp0302_FactsAtTheCall`: `Label` (twin and message)
+
+| Case | Member | What broke the convention | Correction |
+| --- | --- | --- | --- |
+| `Fp0302_FactsAtTheCall` | `Label` | The file decodes strictly (`new UTF8Encoding(false, true)`) and throws on invalid bytes; the twin replaced them with U+FFFD, a value in place of the failure ("Boundaries" in CLAUDE.md) | The twin returns `Option<string>`: `None` when `Utf8.IsValid(bytes)` is false, else `Encoding.UTF8.GetString(bytes)`. `Utf8.IsValid` agreed with the strict decoder on 265,536 byte arrays (SDK 11.0.100) |
+
+The instead text of the 22 encoding rows of the member table named the replacing form first: "call it on a static
+encoding such as Encoding.UTF8, which replaces invalid input, or validate the input first". The new text leads with
+validating: "validate the input first, as Utf8.IsValid or Ascii.IsValid do, return the failure for invalid input and
+convert valid input with a static encoding such as Encoding.UTF8; where a replacement character is the result you
+want, call the static encoding without the check, since it replaces invalid input". A message change is measured
+against a baseline in the same window, so run 1 had the new twin and the old text, run 2, directly after it, the new
+twin and the new text:
+
+| Run | Commit | Text | Same job | Executed / judged | Sonnet tokens | USD at API rates |
+| --- | --- | --- | ---: | --- | ---: | ---: |
+| `20261204T100314Z` | `5a3cac8` + working tree | old | 0 of 5 | 0 / 5 | 1,234,952 | 0.70 |
+| `20261204T101306Z` | `f2b4116` + working tree | new | 5 of 5 | 5 / 0 | 1,143,430 | 0.65 |
+| `20261204T105327Z` | `cae87ab` + working tree | new, with `Utf16.IsValid` | 5 of 5 | 5 / 0 | 1,222,499 | 0.68 |
+
+All ten trials were silent and without exit. In run 1 every judge named `Label` alone: the agent called
+`Encoding.UTF8.GetString`, the form the old text named first, and returned a string with U+FFFD where the twin
+returns `None`; the other six members matched. In run 2 every trial validated and matched the twin by execution.
+One-sided Fisher exact test of run 2 over run 1: p = 1/252, about 0.004. The new text stays, and `Label` no longer has
+two valid fixes: the limit that "Two pairs" recorded for this case ends with the validating twin and the text that
+leads to it.
+
+The review of this section found that the new text named only checks for bytes, while half of the 22 rows convert text
+to bytes (`GetBytes`, `GetByteCount`, `TryGetBytes`). The text now reads "validate the input first, as Utf8.IsValid
+does for bytes, Utf16.IsValid for text and Ascii.IsValid for ASCII, …" (`System.Text.Unicode.Utf16.IsValid` takes a
+`ReadOnlySpan<char>` in the 11.0.100 reference pack). Run 3, on the final text, kept the result of run 2. Total for
+this case: 15 trials, 3,600,881 Sonnet tokens, 2.04 USD at API rates. `Encoding.Convert`, the 23rd row with a `replacing`
+precondition, got the same order of ways after the runs; no demo case uses it. The review also noted that `Total` differs where the
+label holds braces (`"{0}"` gives `"1.5: 1.50"` in the file and `"{0}: 1.50"` in the twin): reading the label as a
+format is the bug its FP0302 finding reports, so the twin keeps the label as text.
+
 ### Seven pairs that failed on 2026-12-01
 
 | Case | Member | What broke the convention | Correction |
@@ -1059,6 +1095,26 @@ These two changes lean on trial results recorded above ("Twins aligned, reruns",
 | `20261204T103138Z` | `f2b4116` + working tree | `Fp0801_SerializerAndRegex`, `Fp0801_ShellValueWithoutTypeName` | 5, 5 of 5 | 5/0, 5/0 | 630,759 | 0.49 |
 
 Every trial was silent, without exit and agreed with the twin by execution.
+
+### Result and what stays open
+
+All ten cases pass: 75 trials in seven runs, 6,991,895 Sonnet tokens, 4.32 USD at API rates, all on the API key. The 74
+of 93 of the composite above is not recomputed. Open, each a question of the analyzers, not of the pairs:
+
+1. FP0302 reports `ToImmutableDictionary(keySelector, elementSelector)` where it cannot throw. Its row has the
+   precondition `distinct(source, keySelector, comparer)`, while the immutable dictionary throws only for a key that
+   comes with another value; `name => name` with `name => name.Length` gives one value per key. The UnhappyPath line of
+   `Lengths` keeps its finding as the rule gives it today. Next step: a fact for an element selector whose value
+   depends only on what the key selector reads, or a row that names the narrower failure.
+2. FP0302 reports a positional element read and not a write: `slots[0] = value` and `out slots[0]` throw for an empty
+   array without a finding (`demo/KnownGaps/Fp0302_PositionalElementWrite.cs`, demo/FINDINGS.md).
+3. No rule reports a core class that derives from a mutable System collection (`Basket : List<int>` in the twin of
+   `Fp0105_CollectionSubclassChangesItself` is silent): FP0203 reads fields and properties, not the base list, so
+   `Add` and `Clear` stay open to every caller. Next step: decide whether FP0203 covers the base type of a core class.
+4. FP0102 reports `new Uri(text)` for the platform and the registered schemes, and not `Uri.TryCreate`, which runs the
+   same parser and which FP0302's text for `new Uri(string)` names. The twin of `Fp0302_ThrowingConstructors` follows
+   that text, so its `Link` is silent and still reads the platform (`"/etc/hosts"` gives `file:///etc/hosts` on macOS):
+   `demo/KnownGaps/Fp0102_UriTryCreate.cs`, demo/FINDINGS.md. The review of this section found it after the runs.
 
 ## Full run
 
