@@ -31,12 +31,12 @@ Generated from `python3 demo/count.py --json`.
 | Project | Errors | Warnings | Infos |
 | --- | --- | --- | --- |
 | HappyPath | 0 | 0 | 0 |
-| UnhappyPath | 229 | 19 | 0 |
+| UnhappyPath | 230 | 19 | 0 |
 | KnownGaps | 0 | 0 | 0 |
 
 | UnhappyPath by category | Errors | Warnings |
 | --- | --- | --- |
-| `Functional` (the other rules) | 229 | 0 |
+| `Functional` (the other rules) | 230 | 0 |
 | `Unions` (FP0403, FP0404, FP0501, FP0502, FP0503) | 0 | 18 |
 | `Compiler` (CS8509) | 0 | 1 |
 
@@ -126,7 +126,7 @@ Generated from `python3 demo/count.py --json`.
 | `Fp0801_ImplicitlyTypedShellObject.cs` | 4 | 0 | FP0801 x3, FP0802 x1 |
 | `Fp0801_InjectedClock.cs` | 3 | 0 | FP0801 x3 |
 | `Fp0801_QueryOverShellExtension.cs` | 1 | 0 | FP0801 x1 |
-| `Fp0801_SerializerAndRegex.cs` | 5 | 0 | FP0801 x5 |
+| `Fp0801_SerializerAndRegex.cs` | 6 | 0 | FP0801 x6 |
 | `Fp0801_ShellValueWithoutTypeName.cs` | 6 | 0 | FP0801 x6 |
 | `Fp0801_TrustedLibrary.cs` | 1 | 0 | FP0801 x1 |
 | `Fp0801_UnnamedShellExtension.cs` | 1 | 0 | FP0801 x1 |

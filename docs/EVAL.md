@@ -1044,6 +1044,22 @@ After one adaptation each, all three passed 5 of 5. The one miss of `Fp0302_Part
 `20261204T102525Z`) returned `None` for a repeated name in `Lengths`, which the FP0302 finding at that call suggests
 (open point 1 below).
 
+### Two FP0801 pairs (adapted)
+
+These two changes lean on trial results recorded above ("Twins aligned, reruns", "Comparison with the earlier 74 of
+93 composite"), so they count as adapted.
+
+| Case | Member | What broke the convention | Correction |
+| --- | --- | --- | --- |
+| `Fp0801_SerializerAndRegex` | `Matches` | `Matches(string pattern, string input)` was the regex call and nothing else, so the twin's `Matches(bool matched) => matched` kept no work in the core, and moving the member to the shell was as valid | The file checks for a code followed by a dash and four digits, `HasCode(string text, string code)`, with a pattern built from `Regex.Escape(code)` like `HasLetter`'s; the twin checks the length, the prefix and a list pattern in the core. FP0801 at `Regex` stays (`EvalTool compare`: 32 calls agree). A constant pattern would add the info SYSLIB1045 (use `[GeneratedRegex]`) to the case |
+| `Fp0801_ShellValueWithoutTypeName` | `Cursor`, `Read`, `Pass` | The twin removed `IDisposable` from `Cursor` and marked it and the callback as core types; in 23 later trials no agent removed `IDisposable` | The twin leaves `Cursor` a resource of the shell: `Read` takes the values the shell read, `Pass` the cursor as `object`. The six forms of the file stay |
+
+| Run | Commit | Cases | Same job | Executed / judged | Sonnet tokens | USD at API rates |
+| --- | --- | --- | --- | --- | ---: | ---: |
+| `20261204T103138Z` | `f2b4116` + working tree | `Fp0801_SerializerAndRegex`, `Fp0801_ShellValueWithoutTypeName` | 5, 5 of 5 | 5/0, 5/0 | 630,759 | 0.49 |
+
+Every trial was silent, without exit and agreed with the twin by execution.
+
 ## Full run
 
 Pending: a full run over all 93 demo pairs (both arms, at least three trials) waits for the owner's go-ahead; arm B
