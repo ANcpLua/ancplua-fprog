@@ -24,7 +24,7 @@ member, or of the first argument of a static member or constructor. A fact is de
 (docs/model/purity.md, "The member table"): `comparable(T)` and `nullable(T)` name a type parameter of the member or of its type; `comparer`,
 `nonempty`, `format`, `composite`, `invariant`, `zonefree`, `zoned` and `dated` name one parameter; `distinct` names the parameter
 that holds the key or the pairs, then optionally the key selector and the key comparer; `replacing` and `empty` name one
-parameter, or `this` for the receiver of an instance member.
+parameter, or `this` for the receiver of an instance member; `address` names the URI text parameter and optionally the `UriKind` parameter.
 
 Usage:  python3 scripts/member_table.py           check, print the problems, exit 1 on any
 """
@@ -41,7 +41,8 @@ CONSTANT_MEMBERS = ROOT / "ANcpLua.Fprog.Analyzers" / "Shared" / "ConstantMember
 FACTS = {"comparable": ("type", 1, 1), "nullable": ("type", 1, 1), "comparer": ("parameter", 1, 1), "nonempty": ("parameter", 1, 1),
          "format": ("parameter", 1, 1), "composite": ("parameter", 1, 1), "invariant": ("parameter", 1, 1),
          "distinct": ("parameter", 1, 3), "zonefree": ("parameter", 1, 1), "zoned": ("parameter", 1, 1),
-         "dated": ("parameter", 1, 1), "replacing": ("value", 1, 1), "empty": ("value", 1, 1)}
+         "dated": ("parameter", 1, 1), "replacing": ("value", 1, 1), "empty": ("value", 1, 1),
+         "address": ("parameter", 1, 2)}
 KINDS = ("clock", "timezone", "culture", "platform", "hash", "random", "global")
 REPORTED = ("partial", "hidden", "effect")
 TOKEN = re.compile(r"\s*(\|\||&&|==|!=|<=|>=|<|>|!|\(|\)|,|\+|-|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[A-Za-z_][A-Za-z_0-9]*)")

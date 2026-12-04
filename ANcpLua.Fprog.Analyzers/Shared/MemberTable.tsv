@@ -3596,12 +3596,12 @@ M:System.UIntPtr.ToString(System.String,System.IFormatProvider)	partial		pass a 
 M:System.UIntPtr.ToUInt32	partial		check the value against uint.MaxValue first, or keep it as ulong with (ulong)value
 M:System.UIntPtr.op_Explicit(System.UInt64)~System.UIntPtr	partial,hidden(platform)	value <= 4294967295	check value <= uint.MaxValue before converting, or keep the value as ulong
 M:System.UIntPtr.op_Explicit(System.UIntPtr)~System.UInt32	partial	value <= 4294967295	check value <= uint.MaxValue first
-M:System.Uri.#ctor(System.Runtime.Serialization.SerializationInfo,System.Runtime.Serialization.StreamingContext)	partial,hidden(platform),hidden(global)		read the string from the info and call Uri.TryCreate with an explicit UriKind
-M:System.Uri.#ctor(System.String)	partial,hidden(platform),hidden(global)		Uri.TryCreate(uriString, UriKind.Absolute, out var uri)
-M:System.Uri.#ctor(System.String,System.Boolean)	partial,hidden(platform),hidden(global)		Uri.TryCreate(uriString, UriKind.Absolute, out var uri)
-M:System.Uri.#ctor(System.String,System.UriKind)	partial,hidden(platform),hidden(global)		Uri.TryCreate(uriString, UriKind.Absolute, out var uri) with a constant defined UriKind
-M:System.Uri.#ctor(System.Uri,System.String)	partial,hidden(global)		Uri.TryCreate(baseUri, relativeUri, out var uri)
-M:System.Uri.#ctor(System.Uri,System.String,System.Boolean)	partial,hidden(global)		Uri.TryCreate(baseUri, relativeUri, out var uri)
+M:System.Uri.#ctor(System.Runtime.Serialization.SerializationInfo,System.Runtime.Serialization.StreamingContext)	partial,hidden(platform),hidden(global)		parse the URI in the shell with Uri.TryCreate and pass it in
+M:System.Uri.#ctor(System.String)	partial,hidden(platform),hidden(global)		parse the URI in the shell with Uri.TryCreate(uriString, UriKind.Absolute, out var uri) and pass it in, or use a constant ASCII address with a built-in scheme (http, https, ws, wss, ftp, mailto)
+M:System.Uri.#ctor(System.String,System.Boolean)	partial,hidden(platform),hidden(global)		parse the URI in the shell with Uri.TryCreate(uriString, UriKind.Absolute, out var uri) and pass it in, or use a constant ASCII address with a built-in scheme (http, https, ws, wss, ftp, mailto)
+M:System.Uri.#ctor(System.String,System.UriKind)	partial,hidden(platform),hidden(global)		parse the URI in the shell with Uri.TryCreate(uriString, UriKind.Absolute, out var uri) and pass it in, or use a constant ASCII address with a built-in scheme (http, https, ws, wss, ftp, mailto)
+M:System.Uri.#ctor(System.Uri,System.String)	partial,hidden(global)		resolve the URI in the shell with Uri.TryCreate(baseUri, relativeUri, out var uri) and pass it in, or pass a parsed relative Uri
+M:System.Uri.#ctor(System.Uri,System.String,System.Boolean)	partial,hidden(global)		resolve the URI in the shell with Uri.TryCreate(baseUri, relativeUri, out var uri) and pass it in, or pass a parsed relative Uri
 M:System.Uri.#ctor(System.Uri,System.Uri)	partial		Uri.TryCreate(baseUri, relativeUri, out var uri)
 M:System.Uri.Canonicalize	total		
 M:System.Uri.Compare(System.Uri,System.Uri,System.UriComponents,System.UriFormat,System.StringComparison)	partial		pass constant valid UriComponents, UriFormat and StringComparison values
@@ -3618,9 +3618,12 @@ M:System.Uri.HexUnescape(System.String,System.Int32@)	partial,effect	index >= 0 
 M:System.Uri.MakeRelative(System.Uri)	partial		check IsAbsoluteUri on both first, then MakeRelativeUri (MakeRelative is obsolete)
 M:System.Uri.MakeRelativeUri(System.Uri)	partial		check IsAbsoluteUri on both first
 M:System.Uri.Parse	total		
+M:System.Uri.TryCreate(System.String,System.UriCreationOptions@,System.Uri@)	hidden(platform),hidden(global)		parse the URI in the shell with Uri.TryCreate and pass it in, or use a constant ASCII address with a built-in scheme (http, https, ws, wss, ftp, mailto)	address(uriString)
+M:System.Uri.TryCreate(System.String,System.UriKind,System.Uri@)	hidden(platform),hidden(global)		parse the URI in the shell with Uri.TryCreate and pass it in, or use a constant ASCII address with a built-in scheme (http, https, ws, wss, ftp, mailto)	address(uriString, uriKind)
+M:System.Uri.TryCreate(System.Uri,System.String,System.Uri@)	hidden(global)		resolve the URI in the shell with Uri.TryCreate and pass it in, or pass a parsed relative Uri	address(relativeUri)
 M:System.Uri.UnescapeDataString(System.ReadOnlySpan{System.Char})	total		
 M:System.Uri.UnescapeDataString(System.String)	total		
-M:System.UriBuilder.#ctor(System.String)	partial,hidden(platform),hidden(global)		Uri.TryCreate(text, UriKind.Absolute, out var uri), then new UriBuilder(uri)
+M:System.UriBuilder.#ctor(System.String)	partial,hidden(platform),hidden(global)		parse the URI in the shell with Uri.TryCreate(text, UriKind.Absolute, out var uri) and pass it in, then new UriBuilder(uri)
 M:System.UriBuilder.#ctor(System.String,System.String,System.Int32)	partial		check -1 <= portNumber <= 65535 and Uri.CheckSchemeName(scheme) first
 M:System.UriBuilder.#ctor(System.String,System.String,System.Int32,System.String)	partial		check -1 <= port <= 65535 and Uri.CheckSchemeName(scheme) first
 M:System.UriBuilder.#ctor(System.String,System.String,System.Int32,System.String,System.String)	partial		check the port range, the scheme name and that extraValue starts with ? or # first
@@ -3634,7 +3637,7 @@ M:System.UriParser.GetComponents(System.Uri,System.UriComponents,System.UriForma
 M:System.UriParser.IsKnownScheme(System.String)	partial,hidden(global)		check Uri.CheckSchemeName(schemeName) first and compare with a fixed list of schemes
 M:System.UriParser.Register(System.UriParser,System.String,System.Int32)	partial,hidden(global),effect		register custom parsers once at startup in the shell
 M:System.UriParser.Resolve(System.Uri,System.Uri,System.UriFormatException@)	partial		Uri.TryCreate(baseUri, relativeUri, out var uri)
-M:System.UriTypeConverter.ConvertFrom(System.ComponentModel.ITypeDescriptorContext,System.Globalization.CultureInfo,System.Object)	partial,hidden(platform),hidden(global)		Uri.TryCreate(text, UriKind.RelativeOrAbsolute, out var uri)
+M:System.UriTypeConverter.ConvertFrom(System.ComponentModel.ITypeDescriptorContext,System.Globalization.CultureInfo,System.Object)	partial,hidden(platform),hidden(global)		parse the URI in the shell with Uri.TryCreate(text, UriKind.RelativeOrAbsolute, out var uri) and pass it in
 M:System.UriTypeConverter.ConvertTo(System.ComponentModel.ITypeDescriptorContext,System.Globalization.CultureInfo,System.Object,System.Type)	partial,hidden(global)		read uri.OriginalString directly, or keep the Uri value
 M:System.ValueTuple.CompareTo(System.ValueTuple)	total		
 M:System.ValueTuple.GetHashCode	total		
@@ -3723,20 +3726,20 @@ P:System.UIntPtr.Size	hidden(platform)		take the pointer size from the shell as 
 P:System.Uri.AbsolutePath	partial		check IsAbsoluteUri first, or create the Uri with UriKind.Absolute
 P:System.Uri.AbsoluteUri	partial		check IsAbsoluteUri first, or create the Uri with UriKind.Absolute
 P:System.Uri.Authority	partial		check IsAbsoluteUri first, or create the Uri with UriKind.Absolute
-P:System.Uri.DnsSafeHost	partial		check uri.IsAbsoluteUri first, or obtain the Uri with Uri.TryCreate(text, UriKind.Absolute, out var uri)
+P:System.Uri.DnsSafeHost	partial		check uri.IsAbsoluteUri first, or take an absolute Uri parsed in the shell
 P:System.Uri.Fragment	partial		check uri.IsAbsoluteUri first
 P:System.Uri.Host	partial		check IsAbsoluteUri first, or create the Uri with UriKind.Absolute
 P:System.Uri.HostNameType	partial		check IsAbsoluteUri first, or create the Uri with UriKind.Absolute
 P:System.Uri.IdnHost	partial,hidden(platform)		check uri.IsAbsoluteUri first and do the punycode conversion in the shell
 P:System.Uri.IsDefaultPort	partial		check IsAbsoluteUri first, or create the Uri with UriKind.Absolute
 P:System.Uri.IsFile	partial		check IsAbsoluteUri first, or create the Uri with UriKind.Absolute
-P:System.Uri.IsLoopback	partial		check uri.IsAbsoluteUri first, or obtain the Uri with Uri.TryCreate(text, UriKind.Absolute, out var uri)
+P:System.Uri.IsLoopback	partial		check uri.IsAbsoluteUri first, or take an absolute Uri parsed in the shell
 P:System.Uri.IsUnc	partial		check uri.IsAbsoluteUri first
-P:System.Uri.LocalPath	partial		check uri.IsAbsoluteUri first, or obtain the Uri with Uri.TryCreate(text, UriKind.Absolute, out var uri)
+P:System.Uri.LocalPath	partial		check uri.IsAbsoluteUri first, or take an absolute Uri parsed in the shell
 P:System.Uri.PathAndQuery	partial		check IsAbsoluteUri first, or create the Uri with UriKind.Absolute
 P:System.Uri.Port	partial		check IsAbsoluteUri first, or create the Uri with UriKind.Absolute
 P:System.Uri.Query	partial		check IsAbsoluteUri first, or create the Uri with UriKind.Absolute
 P:System.Uri.Scheme	partial		check IsAbsoluteUri first, or create the Uri with UriKind.Absolute
 P:System.Uri.Segments	partial		check IsAbsoluteUri first, or create the Uri with UriKind.Absolute
 P:System.Uri.UserInfo	partial		check IsAbsoluteUri first, or create the Uri with UriKind.Absolute
-P:System.UriBuilder.Uri	partial,hidden(platform),hidden(global),effect		build the Uri once with Uri.TryCreate(builder.ToString(), UriKind.Absolute, out var uri) and keep the builder unchanged
+P:System.UriBuilder.Uri	partial,hidden(platform),hidden(global),effect		build the Uri once in the shell and pass it in, leaving the builder out of the core

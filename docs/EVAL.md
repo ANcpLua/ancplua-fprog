@@ -1114,10 +1114,11 @@ of 93 of the composite above is not recomputed. Open, each a question of the ana
    `Fp0105_CollectionSubclassChangesItself` is silent): FP0203 reads fields and properties, not the base list, so
    `Add` and `Clear` stay open to every caller. Since 2026-12-04 this is a boundary ([BOUNDARIES.md](BOUNDARIES.md)):
    reading the base type would be a new form of FP0203.
-4. FP0102 reports `new Uri(text)` for the platform and the registered schemes, and not `Uri.TryCreate`, which runs the
-   same parser and which FP0302's text for `new Uri(string)` names. The twin of `Fp0302_ThrowingConstructors` follows
-   that text, so its `Link` is silent and still reads the platform (`"/etc/hosts"` gives `file:///etc/hosts` on macOS):
-   `demo/KnownGaps/Fp0102_UriTryCreate.cs`, demo/FINDINGS.md. The review of this section found it after the runs.
+4. Closed on 2026-12-04: FP0102 now reports the three string-parsing overloads of `Uri.TryCreate` (`hidden(platform),hidden(global)`
+   on the two `string` overloads, `hidden(global)` on `(Uri, string, out Uri)`), excused only by `address(...)` for
+   constant ASCII built-in-scheme addresses or constant relative paths without leading slashes or backslashes, and the
+   `instead` texts on `Uri`, `UriBuilder` and `UriTypeConverter` direct parsing to the shell (`Fp0102_UriTryCreate`
+   became a demo pair, and the twin of `Fp0302_ThrowingConstructors` takes `Option<Uri>` from the shell).
 
 ## Full run
 

@@ -31,12 +31,12 @@ Generated from `python3 demo/count.py --json`.
 | Project | Errors | Warnings | Infos |
 | --- | --- | --- | --- |
 | HappyPath | 0 | 0 | 0 |
-| UnhappyPath | 232 | 19 | 0 |
+| UnhappyPath | 233 | 19 | 0 |
 | KnownGaps | 0 | 0 | 0 |
 
 | UnhappyPath by category | Errors | Warnings |
 | --- | --- | --- |
-| `Functional` (the other rules) | 232 | 0 |
+| `Functional` (the other rules) | 233 | 0 |
 | `Unions` (FP0403, FP0404, FP0501, FP0502, FP0503) | 0 | 18 |
 | `Compiler` (CS8509) | 0 | 1 |
 

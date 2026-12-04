@@ -3,7 +3,8 @@ using Fprog;
 
 namespace Demo.Fp0302_ThrowingConstructors;
 
-// Correct: where the constructors threw, the result is None; every other input gives the same date or address.
+// Correct: the calendar check keeps DateTime total, and the shell parses the URI text so the core reads neither the
+// platform's path rules nor registered scheme parsers.
 [Fprog.FunctionalCore]
 public static class Parts
 {
@@ -12,6 +13,5 @@ public static class Parts
             ? new Some<DateTime>(DateTime.MinValue.AddYears(year - 1).AddMonths(month - 1).AddDays(day - 1))
             : new None();
 
-    public static Option<Uri> Link(string text)
-        => Uri.TryCreate(text, UriKind.Absolute, out var link) ? new Some<Uri>(link) : new None();
+    public static Option<Uri> Link(Option<Uri> link) => link;
 }

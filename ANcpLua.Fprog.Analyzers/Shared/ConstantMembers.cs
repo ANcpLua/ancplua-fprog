@@ -46,9 +46,9 @@ internal static class ConstantMembers
         ["M:System.TimeSpan.ParseExact(System.String,System.String,System.IFormatProvider,System.Globalization.TimeSpanStyles)"] =
             static a => Succeeds(() => TimeSpan.ParseExact(Text(a[0]), Text(a[1]), Invariant(a[2]), (TimeSpanStyles)Int(a[3]))),
 
-        // Uri: see Address for what keeps the result free of the platform and of registered schemes.
-        ["M:System.Uri.#ctor(System.String)"] = static a => Address(Text(a[0]), UriKind.Absolute),
-        ["M:System.Uri.#ctor(System.String,System.UriKind)"] = static a => Address(Text(a[0]), (UriKind)Int(a[1])),
+        // Uri: see IsSafeAddress for what keeps the result free of the platform and of registered schemes.
+        ["M:System.Uri.#ctor(System.String)"] = static a => IsSafeAddress(Text(a[0]), UriKind.Absolute),
+        ["M:System.Uri.#ctor(System.String,System.UriKind)"] = static a => IsSafeAddress(Text(a[0]), (UriKind)Int(a[1])),
 
         // Guid and Version: fixed text formats.
         ["M:System.Guid.#ctor(System.String)"] = static a => Succeeds(() => new Guid(Text(a[0]))),
@@ -138,7 +138,7 @@ internal static class ConstantMembers
     ///     no leading slash or backslash, which Unix reads as a file path and Windows rejects; and, when absolute, a
     ///     built-in scheme other than file, so neither a registered parser nor the file system's path rules apply.
     /// </summary>
-    private static bool Address(string text, UriKind kind)
+    internal static bool IsSafeAddress(string text, UriKind kind)
     {
         foreach (var character in text)
             if (character > '\u007f')

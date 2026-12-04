@@ -24,7 +24,9 @@ applied to every core type, closed C0, C8, E1 to E3 and G1 on 2026-12-01: `Fp020
 became a pair, and FP0901 now reports the marks of generated code over a declaration that carries
 `[Fprog.FunctionalCore]` (docs/rules/FP0901.md). FP0302 closed P1 and P2 on 2026-12-04, the day the audit of the pair
 `Fp0104_OutArgument` found them (docs/EVAL.md, "Ten pairs"): `Fp0302_PositionalElementWrite.cs` became a pair, and
-FP0302 now reports a positional element write as it reports the read (docs/rules/FP0302.md).
+FP0302 now reports a positional element write as it reports the read (docs/rules/FP0302.md). FP0102 closed U1 on
+2026-12-04: `Fp0102_UriTryCreate.cs` became a pair, and `Uri.TryCreate` over strings now carries `hidden` rows with
+`address(...)` in the member table (docs/rules/FP0102.md).
 
 ## Effects without an owner (FP0104, FP0105)
 
@@ -47,21 +49,3 @@ commit 64efc5e). 45 of the 219 write through a pointer or into a Shell type, whi
   `UriParser.Register`, `ClearCachedData`).
 - **Closes it:** FP0104 and FP0105 read the `effect` class of the member table and the parameter each effect writes,
   in place of the name list in `Mutators.cs`, and a rule reports a change of process-wide state inside the core.
-
-## The parser behind `Uri.TryCreate` (FP0102)
-
-Found on 2026-12-04 by the review of the pair `Fp0302_ThrowingConstructors` (docs/EVAL.md, "Ten pairs"), whose twin
-builds `Link` with `Uri.TryCreate` as FP0302's text for `new Uri(text)` says.
-
-### `Fp0102_UriTryCreate.cs` (U1)
-
-- **Happens:** `Uri.TryCreate(text, UriKind.Absolute, out _)` reads what `new Uri(text)` reads: measured on macOS with
-  SDK 11.0.100, `"/etc/hosts"`, `"C:\temp\a.txt"` and `"\\server\share"` give `file:` addresses, and a scheme that
-  `UriParser.Register` adds changes how its text parses. FP0102 reports `new Uri(text)` for `hidden(platform)` and
-  `hidden(global)`.
-- **Silent because:** `TryCreate` has no row in the member table: its type has no method `Create` to pair it with, and
-  its documentation names no exception, so it is no candidate (docs/model/purity.md, "The member table"). The row of
-  `new Uri(string)` names `TryCreate` as its instead, so the fix the message suggests keeps the hidden input.
-- **Closes it:** a row for `Uri.TryCreate` in `scripts/member_hand_candidates.tsv` with `hidden(platform)` and
-  `hidden(global)` and a hidden-unless condition for the addresses that read neither (the forms "Constant members"
-  lists), and an instead text for `new Uri(string)` that names a check of the scheme first.

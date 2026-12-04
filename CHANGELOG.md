@@ -5,6 +5,15 @@ file under [docs/rules](docs/rules).
 
 ## 0.12.0 (unreleased)
 
+* FP0102 reports the three string-parsing overloads of `Uri.TryCreate` (`(string, UriKind, out Uri)` and
+  `(string, in UriCreationOptions, out Uri)` for `platform` and `global`, and `(Uri, string, out Uri)` for `global`;
+  measured 2026-12-04 on osx-arm64 with SDK 11.0.100: `"/etc/hosts"`, `"C:\temp\a.txt"` and `"\\server\share"` produce
+  `file:` URIs and `UriParser.Register` changes parsing for custom schemes). Constant ASCII addresses without a leading
+  slash or backslash that use a built-in non-file scheme (`http`, `https`, `ws`, `wss`, `ftp`, `mailto`) or a constant
+  relative path stay silent via `address(...)`, and `Uri.TryCreate(Uri, Uri, out Uri)` stays silent. Existing `instead`
+  messages on `Uri`, `UriBuilder` and `UriTypeConverter` now direct string parsing to the shell instead of recommending
+  `Uri.TryCreate` inside the core. FP0102 is an error in the core, so a core parsing runtime URI strings fails to build
+  after the update (3,744 member-table rows).
 * The member table took 53 rows from the Mac measurement of the 518 platform-, zone-, culture- and ICU-dependent rows
   (1 added, 52 updated; 3,741 rows in total; measured 2026-12-04 with SDK 11.0.100 on osx-arm64 against the linux-x64
   audit, [docs/BOUNDARIES.md](docs/BOUNDARIES.md)). FP0102 is an error in the core, so a core with one of the newly

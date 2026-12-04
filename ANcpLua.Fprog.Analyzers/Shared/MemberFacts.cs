@@ -14,7 +14,7 @@ internal static class MemberFacts
 {
     public static readonly ImmutableHashSet<string> Names =
         ImmutableHashSet.Create("comparable", "nullable", "comparer", "nonempty", "format", "composite", "invariant", "distinct",
-            "zonefree", "zoned", "dated", "replacing", "empty");
+            "zonefree", "zoned", "dated", "replacing", "empty", "address");
 
     // The static encodings whose fallbacks replace invalid input. Each instance is read-only, so its fallbacks stay
     // replacement fallbacks (measured 2026-12-01 with SDK 11.0.100, docs/model/purity.md, "The member table").
@@ -55,6 +55,8 @@ internal static class MemberFacts
             case "dated":
                 return use.Argument(first) is { } dateFormat
                        && FormatFacts.DescribesDate(dateFormat, fact.Name, use.Member.Name == "ToString");
+            case "address":
+                return IsSafeAddress(use, fact.Arguments);
             default:
                 return false;
         }
@@ -220,6 +222,38 @@ internal static class MemberFacts
 
         return SymbolEqualityComparer.Default.Equals(type?.OriginalDefinition, collection.OriginalDefinition)
                && collection.ContainingNamespace?.ToDisplayString() is "System.Collections.Immutable" or "System.Collections.Frozen";
+    }
+
+    /// <summary>
+    ///     A constant URI string that reads neither the platform's path rules nor a registered scheme parser
+    ///     (<see cref="ConstantMembers.IsSafeAddress" />). With one argument, a <c>Uri</c>-base overload resolves with
+    ///     <see cref="UriKind.RelativeOrAbsolute" /> and <c>UriCreationOptions</c> overloads require
+    ///     <see cref="UriKind.Absolute" />.
+    /// </summary>
+    private static bool IsSafeAddress(MemberUse use, ImmutableArray<string> arguments)
+    {
+        if (use.Argument(arguments[0]) is not { } rawText
+            || FormatFacts.Text(rawText).ConstantValue is not { HasValue: true, Value: string text })
+            return false;
+
+        UriKind kind;
+        if (arguments.Length == 2)
+        {
+            if (use.Argument(arguments[1]) is not { } rawKind
+                || Strip(rawKind).ConstantValue is not { HasValue: true, Value: int numeric }
+                || numeric is < 0 or > 2)
+                return false;
+
+            kind = (UriKind)numeric;
+        }
+        else
+        {
+            var hasBaseUri = use.Member is IMethodSymbol { Parameters.Length: > 0 } method
+                             && SystemTypes.IsNamed(method.Parameters[0].Type, "System", "Uri");
+            kind = hasBaseUri ? UriKind.RelativeOrAbsolute : UriKind.Absolute;
+        }
+
+        return ConstantMembers.IsSafeAddress(text, kind);
     }
 
     /// <summary>The operand behind parentheses and conversions without an operator method.</summary>

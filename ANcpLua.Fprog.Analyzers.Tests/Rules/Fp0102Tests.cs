@@ -659,6 +659,76 @@ public sealed class Fp0102Tests(TestContext testContext)
     }
 
     [TestMethod]
+    public Task FP0102_UriTryCreateWithDynamicOrPlatformOrCustomScheme_Reports()
+    {
+        // Uri.TryCreate runs the same parser as new Uri(text). Measured 2026-12-04 on osx-arm64 with SDK 11.0.100:
+        // "/etc/hosts", "C:\temp\a.txt" and "\\server\share" produced file: URIs, and UriParser.Register changed
+        // parsing for both TryCreate(string, UriKind, out Uri) and TryCreate(Uri, string, out Uri).
+        return VerifyAsync("""
+                           using System;
+
+                           [Fprog.FunctionalCore]
+                           public static class Links
+                           {
+                               public static bool Dynamic(string text) => Uri.{|FP0102:TryCreate|}(text, UriKind.Absolute, out _);
+
+                               public static bool DynamicOptions(string text)
+                               {
+                                   var options = new UriCreationOptions();
+                                   return Uri.{|FP0102:TryCreate|}(text, in options, out _);
+                               }
+
+                               public static bool UnixPath() => Uri.{|FP0102:TryCreate|}("/etc/hosts", UriKind.Absolute, out _);
+
+                               public static bool WindowsPath() => Uri.{|FP0102:TryCreate|}(@"C:\temp\a.txt", UriKind.Absolute, out _);
+
+                               public static bool UncPath() => Uri.{|FP0102:TryCreate|}(@"\\server\share", UriKind.Absolute, out _);
+
+                               public static bool CustomScheme() => Uri.{|FP0102:TryCreate|}("myapp://open", UriKind.Absolute, out _);
+
+                               public static bool NonAsciiHost() => Uri.{|FP0102:TryCreate|}("https://bücher.de/a", UriKind.Absolute, out _);
+
+                               public static bool UndefinedKind() => Uri.{|FP0102:TryCreate|}("https://example.com", (UriKind)99, out _);
+
+                               public static bool RelativeDynamic(Uri baseUri, string relative) => Uri.{|FP0102:TryCreate|}(baseUri, relative, out _);
+
+                               public static bool RelativeCustomScheme(Uri baseUri) => Uri.{|FP0102:TryCreate|}(baseUri, "myapp://open", out _);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0102_UriTryCreateWithConstantBuiltInSchemeOrParsedUris_NoReport()
+    {
+        // Constant ASCII addresses with a built-in non-file scheme (or relative path without a leading slash or
+        // backslash) read neither the platform nor registered scheme parsers, and combining two parsed Uri instances
+        // invokes no string parser.
+        return FpAnalyzerTestHost.VerifyAllAsync("""
+                                                 using System;
+
+                                                 [Fprog.FunctionalCore]
+                                                 public static class Links
+                                                 {
+                                                     public static bool ConstantHttps() => Uri.TryCreate("https://example.com/a", UriKind.Absolute, out _);
+
+                                                     public static bool ConstantRelative() => Uri.TryCreate("sub/path", UriKind.Relative, out _);
+
+                                                     public static bool ConstantOptions()
+                                                     {
+                                                         var options = new UriCreationOptions();
+                                                         return Uri.TryCreate("https://example.com/a", in options, out _);
+                                                     }
+
+                                                     public static bool ConstantRelativeToBase(Uri baseUri) => Uri.TryCreate(baseUri, "sub/path", out _);
+
+                                                     public static bool ConstantBuiltInToBase(Uri baseUri) => Uri.TryCreate(baseUri, "https://example.com/b", out _);
+
+                                                     public static bool ParsedRelativeToBase(Uri baseUri, Uri relative) => Uri.TryCreate(baseUri, relative, out _);
+                                                 }
+                                                 """, testContext.CancellationToken);
+    }
+
+    [TestMethod]
     public Task FP0102_DateFormatsWithoutZoneOrClock_NoReport()
     {
         // The fifth column of the member table: formatting with a constant format without z, K or U reads no zone,
