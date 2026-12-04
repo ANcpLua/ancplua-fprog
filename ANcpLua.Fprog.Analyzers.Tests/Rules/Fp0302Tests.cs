@@ -2214,8 +2214,7 @@ public sealed class Fp0302Tests(TestContext testContext)
     [TestMethod]
     public Task FP0302_ChangeBetweenTestAndPositionalWrite_Reports()
     {
-        // A write is guarded as a read is: a change between the test and the write takes the guard away, and a
-        // positional write is such a change for a collection whose size is not fixed.
+        // A write is guarded as a read is: a mutating change between the test and the write takes the guard away.
         return VerifyAsync("""
                            using System.Collections.Generic;
 
@@ -2237,14 +2236,14 @@ public sealed class Fp0302Tests(TestContext testContext)
                                {
                                    if (slots.Count >= 2)
                                    {
-                                       slots[0] = 1;
+                                       slots[0] = slots.Remove(0) ? 1 : 0;
                                        {|FP0302:slots[1]|} = 2;
                                    }
 
                                    return slots;
                                }
 
-                               public static int ArrayHandedToACall(List<int> values)
+                               public static int ArrayHandedToACall(IReadOnlyList<int> values)
                                {
                                    var seen = new bool[1];
                                    Keep(seen);
@@ -2267,6 +2266,329 @@ public sealed class Fp0302Tests(TestContext testContext)
                                }
 
                                private static bool Keep(bool[] seen) => seen.Length > 0;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_SizePreservingPositionalWrites_NoReport()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections;
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+                           using System.Collections.Specialized;
+                           using System.Text;
+
+                           [Fprog.FunctionalCore]
+                           public static class SizePreservingWrites
+                           {
+                               public static List<int> SequentialListWrites(List<int> slots, int a, int b)
+                               {
+                                   if (slots.Count >= 2)
+                                   {
+                                       slots[0] = a;
+                                       slots[1] = b;
+                                   }
+
+                                   return slots;
+                               }
+
+                               public static List<int> CompoundIncrementAndFromEnd(List<int> slots)
+                               {
+                                   if (slots.Count >= 3)
+                                   {
+                                       slots[0] += 1;
+                                       slots[1]++;
+                                       slots[^1] = 3;
+                                   }
+
+                                   return slots;
+                               }
+
+                               public static List<string?> CoalesceWrite(List<string?> slots)
+                               {
+                                   if (slots.Count >= 2)
+                                   {
+                                       slots[0] ??= "a";
+                                       slots[1] = "b";
+                                   }
+
+                                   return slots;
+                               }
+
+                               public static List<int> TupleDeconstructionThenWrite(List<int> slots, int a, int b, int c)
+                               {
+                                   if (slots.Count >= 3)
+                                   {
+                                       (slots[0], slots[1]) = (a, b);
+                                       slots[2] = c;
+                                   }
+
+                                   return slots;
+                               }
+
+                               public static List<int> LoopOverList(List<int> slots)
+                               {
+                                   for (var i = 0; i < slots.Count; i++)
+                                       slots[i] *= 2;
+
+                                   return slots;
+                               }
+
+                               public static void CopyListToParameterArray(List<int> source, int[] destination)
+                               {
+                                   for (var i = 0; i < source.Count && i < destination.Length; i++)
+                                       destination[i] = source[i];
+                               }
+
+                               public static void CopyListToSpan(List<int> source, Span<int> destination)
+                               {
+                                   for (var i = 0; i < source.Count && i < destination.Length; i++)
+                                       destination[i] = source[i];
+                               }
+
+                               public static void CopyAcrossLists(List<int> source, List<int> destination)
+                               {
+                                   for (var i = 0; i < source.Count && i < destination.Count; i++)
+                                       destination[i] = source[i];
+                               }
+
+                               public static int WriteListThenIndexByOtherListCount(List<int> slots, List<int> other)
+                               {
+                                   if (other.Count < slots.Count && slots.Count > 0)
+                                   {
+                                       slots[0] = 1;
+                                       return slots[other.Count];
+                                   }
+
+                                   return 0;
+                               }
+
+                               public static void ArrayBuilder(ImmutableArray<int>.Builder builder)
+                               {
+                                   if (builder.Count >= 2)
+                                   {
+                                       builder[0] = 1;
+                                       builder[1] = 2;
+                                   }
+                               }
+
+                               public static void ListBuilder(ImmutableList<int>.Builder builder)
+                               {
+                                   if (builder.Count >= 2)
+                                   {
+                                       builder[0] = 1;
+                                       builder[1] = 2;
+                                   }
+                               }
+
+                               public static void Bits(BitArray bits)
+                               {
+                                   if (bits.Length >= 2)
+                                   {
+                                       bits[0] = true;
+                                       bits[1] = false;
+                                   }
+                               }
+
+                               public static void Strings(StringCollection strings)
+                               {
+                                   if (strings.Count >= 2)
+                                   {
+                                       strings[0] = "a";
+                                       strings[1] = "b";
+                                   }
+                               }
+
+                               public static int StringBuilderWrite(StringBuilder text, List<int> slots)
+                               {
+                                   if (text.Length > 0 && slots.Count > 0)
+                                   {
+                                       text[0] = 'x';
+                                       return slots[0];
+                                   }
+
+                                   return 0;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_PositionalWriteThatMayChangeSize_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Collections;
+                           using System.Collections.Generic;
+                           using System.Collections.ObjectModel;
+                           using System.Collections.Specialized;
+
+                           public sealed class SubList : List<int>
+                           {
+                               public new int this[int index]
+                               {
+                                   get => base[index];
+                                   set => Clear();
+                               }
+                           }
+
+                           public sealed class Holder
+                           {
+                               private readonly List<int> _items = [1, 2];
+                               public int Flag;
+                               public List<int> Computed => _items.Count > 0 && _items[0] == 1 ? _items : [];
+                           }
+
+                           public readonly struct Counter(int value)
+                           {
+                               public int Value { get; } = value;
+                               public static Counter operator +(Counter left, Counter right) => new(left.Value + right.Value);
+                           }
+
+                           public sealed class ByKey : KeyedCollection<char, string>
+                           {
+                               protected override char GetKeyForItem(string item) => item.Length > 0 ? item[0] : '\0';
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public static class MayChangeSize
+                           {
+                               public static void InterfaceList(IList<int> slots)
+                               {
+                                   if (slots.Count >= 2)
+                                   {
+                                       slots[0] = 1;
+                                       {|FP0302:slots[1]|} = 2;
+                                   }
+                               }
+
+                               public static void UntypedInterfaceList(IList slots)
+                               {
+                                   if (slots.Count >= 2)
+                                   {
+                                       slots[0] = 1;
+                                       {|FP0302:slots[1]|} = 2;
+                                   }
+                               }
+
+                               public static void CollectionWrapper(Collection<int> slots)
+                               {
+                                   if (slots.Count >= 2)
+                                   {
+                                       slots[0] = 1;
+                                       {|FP0302:slots[1]|} = 2;
+                                   }
+                               }
+
+                               public static void Observable(ObservableCollection<int> slots)
+                               {
+                                   if (slots.Count >= 2)
+                                   {
+                                       slots[0] = 1;
+                                       {|FP0302:slots[1]|} = 2;
+                                   }
+                               }
+
+                               public static void Keyed(ByKey slots)
+                               {
+                                   if (slots.Count >= 2)
+                                   {
+                                       slots[0] = "a";
+                                       {|FP0302:slots[1]|} = "b";
+                                   }
+                               }
+
+                               public static void UntypedArrayList(ArrayList slots)
+                               {
+                                   if (slots.Count >= 2)
+                                   {
+                                       slots[0] = 1;
+                                       {|FP0302:slots[1]|} = 2;
+                                   }
+                               }
+
+                               public static void Ordered(OrderedDictionary slots)
+                               {
+                                   if (slots.Count >= 2)
+                                   {
+                                       slots[0] = 1;
+                                       {|FP0302:slots[1]|} = 2;
+                                   }
+                               }
+
+                               public static int ReadOnlyInterfaceAfterListWrite(IReadOnlyList<int> view, List<int> list)
+                               {
+                                   if (view.Count > 0 && list.Count > 0)
+                                   {
+                                       list[0] = 1;
+                                       return {|FP0302:view[0]|};
+                                   }
+
+                                   return 0;
+                               }
+
+                               public static int ShadowedIndexer(SubList slots)
+                               {
+                                   List<int> baseView = slots;
+                                   if (baseView.Count >= 2)
+                                   {
+                                       slots[0] = 1;
+                                       return {|FP0302:baseView[1]|};
+                                   }
+
+                                   return 0;
+                               }
+
+                               public static void ComputedGetter(Holder holder)
+                               {
+                                   if (holder.Computed.Count >= 2)
+                                   {
+                                       holder.Computed[0] = 9;
+                                       {|FP0302:holder.Computed[1]|} = 2;
+                                   }
+                               }
+
+                               public static void DictionaryWrite(Dictionary<int, string> map, List<int> slots)
+                               {
+                                   if (slots.Count > 0)
+                                   {
+                                       map[0] = "a";
+                                       {|FP0302:slots[0]|} = 1;
+                                   }
+                               }
+
+                               public static void CustomCompoundOperator(List<Counter> slots)
+                               {
+                                   if (slots.Count >= 2)
+                                   {
+                                       slots[0] += new Counter(1);
+                                       {|FP0302:slots[1]|} = new Counter(2);
+                                   }
+                               }
+
+                               public static void MixedDeconstruction(List<int> slots, Holder holder)
+                               {
+                                   if (slots.Count >= 2)
+                                   {
+                                       (slots[0], holder.Flag) = (1, 2);
+                                       {|FP0302:slots[1]|} = 3;
+                                   }
+                               }
+
+                               public static int RefArrayElement(int[] buffer, List<int> slots)
+                               {
+                                   if (buffer.Length > 0 && slots.Count > 0)
+                                   {
+                                       Bump(ref buffer[0]);
+                                       return {|FP0302:slots[0]|};
+                                   }
+
+                                   return 0;
+                               }
+
+                               private static void Bump(ref int value) => value++;
                            }
                            """);
     }
@@ -4168,7 +4490,7 @@ public sealed class Fp0302Tests(TestContext testContext)
                                    return {|FP0302:values[0]|};
                                }
 
-                               public static int AnyStorageWrite(List<int> values, int[] marks)
+                               public static int AnyStorageWrite(IReadOnlyList<int> values, int[] marks)
                                {
                                    if (values.Count == 0)
                                        return 0;

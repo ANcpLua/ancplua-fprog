@@ -44,10 +44,13 @@ internal static partial class PartialUseGuards
                 return false;
 
             // Shared storage and storage behind a getter can change while control is outside the member.
-            if ((storage.Shared || storage.Dynamic) && (!sameFunction || Left(test)))
+            if ((storage.Shared || storage.Dynamic || storage.DirectSize) && (!sameFunction || Left(test)))
                 return false;
 
-            return !storage.Dynamic || !Changed(test, path);
+            if (storage.Dynamic)
+                return !Changed(test, path);
+
+            return !storage.DirectSize || !Changed(test, path, true);
         }
 
         /// <summary>True when the size of the collection is the same at the test and at the use.</summary>
@@ -56,7 +59,8 @@ internal static partial class PartialUseGuards
             if (_collectionPath is not { } path || !Stable(path, test))
                 return false;
 
-            return _fixedSize || _registering || SameFunction(test, _use) && !Left(test) && !Changed(test, path);
+            return _fixedSize || _registering
+                   || SameFunction(test, _use) && !Left(test) && !Changed(test, path, HasDirectSize(_collection?.Type));
         }
 
         // The symbols whose writes change the path: its own, and for storage of a struct instance, this. That is a
@@ -87,13 +91,14 @@ internal static partial class PartialUseGuards
         ///     time. A write to a fresh local other than the path's root, or to the own storage of a value-type local or
         ///     parameter, reaches nothing the path reads.
         /// </summary>
-        private bool Changed(IOperation test, Path path)
+        private bool Changed(IOperation test, Path path, bool preserveDirectSize = false)
         {
             var own = FunctionOf(_use);
             return _body.Events.All.Any(e => e.Kind == EventKind.Change
                                              && (e.Anytime || !SymbolEqualityComparer.Default.Equals(e.Function, own))
-                                             && !_body.Independent(e, path.Root))
-                   || Between(_body.Events, test).Any(e => e.Kind == EventKind.Change && !_body.Independent(e, path.Root));
+                                             && !_body.Independent(e, path.Root, preserveDirectSize))
+                   || Between(_body.Events, test).Any(e => e.Kind == EventKind.Change
+                                                           && !_body.Independent(e, path.Root, preserveDirectSize));
         }
 
         /// <summary>The kinds of storage on <paramref name="path" /> that a write to its own symbols does not show.</summary>
@@ -125,7 +130,13 @@ internal static partial class PartialUseGuards
                         if (property.IsStatic)
                             storage.Volatile = true;
                         else if (!IsFixedSize(receiverType) && receiverType is not { IsValueType: true, TypeKind: not TypeKind.TypeParameter })
-                            storage.Dynamic = true;
+                        {
+                            if (property is { Name: "Count" or "Length", IsVirtual: false, IsOverride: false, IsAbstract: false, Parameters.IsEmpty: true }
+                                && HasDirectSize(receiverType))
+                                storage.DirectSize = true;
+                            else
+                                storage.Dynamic = true;
+                        }
                         break;
                     case IPropertySymbol property when !_body.IsAutomatic(property):
                         storage.Dynamic = true;
@@ -272,6 +283,10 @@ internal static partial class PartialUseGuards
         // state that a write or a mutating call elsewhere can change.
         public bool Dynamic { get; set; }
 
+        // A non-virtual Count or Length on a direct-size System collection (List<T>, builders, BitArray,
+        // StringCollection, StringBuilder): unchanged by plain positional element writes.
+        public bool DirectSize { get; set; }
+
         // A static property of a System type, such as DateTime.Now.
         public bool Volatile { get; set; }
     }
@@ -291,5 +306,21 @@ internal static partial class PartialUseGuards
                 return true;
 
         return false;
+    }
+
+    // Concrete System collections whose Count/Length and int indexer are non-virtual direct storage operations:
+    // an in-range positional write replaces an element without running user code or changing any collection's size.
+    private static bool HasDirectSize(ITypeSymbol? type)
+    {
+        if (type is null)
+            return false;
+
+        return SystemTypes.IsNamed(type, "System.Collections.Generic", "List", 1)
+               || SystemTypes.IsNamed(type, "System.Collections", "BitArray")
+               || SystemTypes.IsNamed(type, "System.Collections.Specialized", "StringCollection")
+               || Mutators.IsStringBuilder(type)
+               || type is INamedTypeSymbol { Name: "Builder", ContainingType: { } owner }
+                  && (SystemTypes.IsNamed(owner, "System.Collections.Immutable", "ImmutableArray", 1)
+                      || SystemTypes.IsNamed(owner, "System.Collections.Immutable", "ImmutableList", 1));
     }
 }

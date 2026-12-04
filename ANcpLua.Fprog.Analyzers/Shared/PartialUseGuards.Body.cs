@@ -367,19 +367,66 @@ internal static partial class PartialUseGuards
         /// <summary>
         ///     True when the change lands only in storage that nothing else can hold and that the subject does not read: a
         ///     fresh local other than the subject's root, or the own storage of a value-type local or parameter, whose
-        ///     writes are writes of that subject. Freshness separates a local from other objects; a change to the subject's
-        ///     own object changes the subject whatever the object's origin.
+        ///     writes are writes of that subject. When <paramref name="preserveDirectSize" /> is true (the caller checks
+        ///     the non-virtual <c>Count</c>/<c>Length</c> of a concrete <see cref="HasDirectSize" /> collection), plain
+        ///     positional element writes to arrays, spans and direct-size collections also leave that size unchanged.
         /// </summary>
-        public bool Independent(Event change, ISymbol? subjectRoot)
+        public bool Independent(Event change, ISymbol? subjectRoot, bool preserveDirectSize = false)
         {
             if (change.Targets.IsEmpty)
                 return false;
 
+            var canPreserveSize = preserveDirectSize && change.WritesStorage && !change.Anytime
+                                  && IsPlainElementWrite(change.Operation);
             foreach (var target in change.Targets)
-                if (!(change.WritesStorage ? OwnOrFreshStorage(target, subjectRoot) : IsFreshReference(target, subjectRoot)))
+                if (change.WritesStorage)
+                {
+                    if (!OwnOrFreshStorage(target, subjectRoot) && !(canPreserveSize && IsSizePreservingElement(target)))
+                        return false;
+                }
+                else if (!IsFreshReference(target, subjectRoot))
+                {
                     return false;
+                }
 
             return true;
+        }
+
+        private static bool IsPlainElementWrite(IOperation operation)
+        {
+            return operation is ISimpleAssignmentOperation
+                                or ICoalesceAssignmentOperation
+                                or ICompoundAssignmentOperation { OperatorMethod: null }
+                                or IIncrementOrDecrementOperation { OperatorMethod: null }
+                   || operation is IDeconstructionAssignmentOperation { Value: var value }
+                      && StripTupleConversion(value) is ITupleOperation;
+        }
+
+        private static IOperation? StripTupleConversion(IOperation? operation)
+        {
+            while (operation is IParenthesizedOperation or IConversionOperation { OperatorMethod: null })
+                operation = operation is IParenthesizedOperation p ? p.Operand : ((IConversionOperation)operation).Operand;
+
+            return operation;
+        }
+
+        private static bool IsSizePreservingElement(IOperation target)
+        {
+            return Unwrap(target) switch
+            {
+                IArrayElementReferenceOperation => true,
+                IPropertyReferenceOperation { Property: var property } => IsDirectPositionalIndexer(property),
+                IImplicitIndexerReferenceOperation { Instance.Type: IArrayTypeSymbol } => true,
+                IImplicitIndexerReferenceOperation { IndexerSymbol: IPropertySymbol property } => IsDirectPositionalIndexer(property),
+                _ => false
+            };
+        }
+
+        private static bool IsDirectPositionalIndexer(IPropertySymbol property)
+        {
+            return property is { IsIndexer: true, IsVirtual: false, IsOverride: false, IsAbstract: false, Parameters.Length: 1 }
+                   && property.Parameters[0].Type.SpecialType == SpecialType.System_Int32
+                   && (HasDirectSize(property.ContainingType) || Mutators.IsSystemType(property.ContainingType, "Span", 1));
         }
 
         private bool OwnOrFreshStorage(IOperation target, ISymbol? subjectRoot)

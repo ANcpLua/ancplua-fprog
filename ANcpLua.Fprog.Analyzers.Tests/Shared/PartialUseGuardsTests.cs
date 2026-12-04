@@ -410,6 +410,23 @@ public sealed class PartialUseGuardsTests(TestContext testContext)
         Assert.ThrowsExactly<ArgumentException>(() => twoKeys[0] = "b");
         Assert.AreEqual("a", twoKeys[0]);
 
+        // Virtual/eventing setters CAN shrink Count on an in-range positional write (a single subscriber skips CheckReentrancy).
+        var clearingObservable = new ObservableCollection<int> { 1, 2 };
+        clearingObservable.CollectionChanged += (_, _) =>
+        {
+            if (clearingObservable.Count > 0)
+                clearingObservable.Clear();
+        };
+        clearingObservable[0] = 9;
+        Assert.IsEmpty(clearingObservable);
+
+        var clearingCollection = new ClearingCollection { 1, 2 };
+        clearingCollection[0] = 9;
+        Assert.IsEmpty(clearingCollection);
+
+        var builder = new StringBuilder("a");
+        Positional<ArgumentOutOfRangeException>(index => builder[index] = 'b', () => builder.Length);
+
         void Set(out int slot)
         {
             calls++;
@@ -515,6 +532,14 @@ public sealed class PartialUseGuardsTests(TestContext testContext)
         Assert.ThrowsExactly<TException>(() => write(-1));
         write(0);
         Assert.AreEqual(before, size());
+    }
+
+    private sealed class ClearingCollection : Collection<int>
+    {
+        protected override void SetItem(int index, int item)
+        {
+            ClearItems();
+        }
     }
 
     private sealed class ByFirstLetter : KeyedCollection<char, string>

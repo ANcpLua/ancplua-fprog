@@ -79,10 +79,15 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   and an in-range write of an item with the key of another item to a `KeyedCollection<TKey, TItem>` threw
   `ArgumentException` (measured 2026-12-04 with SDK 11.0.100). The member table's rows for the setters of `IList<T>`,
   `IList`, `Collection<T>` and `ArrayList` carry no precondition for that reason, and the positional form decides
-  before them, so a guarded write through one of these types passes. A positional write is a change like every other
-  write to storage: after `list[0] = a`, a test on `list.Count` made before it guards no later use of the list, so
-  `list[1] = b` reports; write both in one deconstruction, `(list[0], list[1]) = (a, b)`, or write to an array,
-  whose size is fixed. The size of an array is known without a test only where a local holds it from its creation
+  before them, so a guarded write through one of these types passes. A plain positional write to an array, a `Span<T>`,
+  `List<T>`, `ImmutableArray<T>.Builder`, `ImmutableList<T>.Builder`, `BitArray`, `StringCollection` or `StringBuilder`
+  leaves a prior size test on one of those six direct-size collections standing (so after `list[0] = a`, `list[1] = b`
+  stays guarded under `list.Count >= 2`, measured 2026-12-04 with SDK 11.0.100); interfaces (`IList<T>`, `IList`,
+  `IReadOnlyList<T>`), virtual/eventing setters (`Collection<T>`, `ObservableCollection<T>`, `KeyedCollection<TKey, TItem>`,
+  `ArrayList`), `OrderedDictionary`, keyed indexers, user-defined compound operators, `ref`/`out` element arguments and
+  dynamic getters still invalidate the guard (measured 2026-12-04: `ObservableCollection<int>` and a `Collection<int>`
+  subclass can clear themselves inside an in-range `set_Item`). Write two elements of such a collection in one
+  deconstruction, `(list[0], list[1]) = (a, b)`, or copy into an array or `List<T>`. The size of an array is known without a test only where a local holds it from its creation
   (`new T[size]`, an array initializer, a collection expression without a spread). A `stackalloc` span, an array in a
   field and an array from a call need a test of their own size: after `var slots = values.ToArray();`, test
   `slots.Length`, since a test on `values` says nothing about `slots`. A write into a multidimensional array or into
