@@ -74,6 +74,35 @@ internal static class FpAnalyzerTestHost
         return VerifyRuleCoreAsync(ruleId, source, analyzerConfig, expected, cancellationToken);
     }
 
+    /// <summary>
+    ///     Runs a rule over several source files with the names given, such as <c>Shares.g.cs</c>, under an optional
+    ///     <c>.editorconfig</c> or <c>.globalconfig</c>, the way <see cref="VerifyRuleAsync(string, string, string, CancellationToken, DiagnosticResult[])" />
+    ///     runs it over one file named <c>Test0.cs</c>.
+    /// </summary>
+    public static Task VerifyRuleInFilesAsync(
+        string ruleId,
+        IReadOnlyList<(string Name, string Source)> files,
+        string? analyzerConfig,
+        CancellationToken cancellationToken)
+    {
+        return VerifyRuleCoreAsync(ruleId, null, analyzerConfig, [], cancellationToken, files: files);
+    }
+
+    /// <summary>
+    ///     Runs exactly <paramref name="analyzers" /> over named source files, for analyzers that a test compiles itself
+    ///     (<see cref="ProbeAnalyzers" />), and compares every diagnostic they report with the markup.
+    /// </summary>
+    public static Task VerifyAnalyzersInFilesAsync(
+        ImmutableArray<DiagnosticAnalyzer> analyzers,
+        IReadOnlyList<(string Name, string Source)> files,
+        string? analyzerConfig,
+        CancellationToken cancellationToken)
+    {
+        var test = CreateTest(new RuleTest(analyzers), null, [], files: files);
+        AddAnalyzerConfig(test, analyzerConfig);
+        return test.RunAsync(cancellationToken);
+    }
+
     public static Task VerifyRuleWithMemorySafetyPreviewAsync(
         string ruleId, string source, CancellationToken cancellationToken)
     {
@@ -107,8 +136,9 @@ internal static class FpAnalyzerTestHost
     }
 
     private static Task VerifyRuleCoreAsync(
-        string ruleId, string source, string? analyzerConfig, DiagnosticResult[] expected,
-        CancellationToken cancellationToken, CSharpParseOptions? parseOptions = null, MetadataReference? reference = null)
+        string ruleId, string? source, string? analyzerConfig, DiagnosticResult[] expected,
+        CancellationToken cancellationToken, CSharpParseOptions? parseOptions = null, MetadataReference? reference = null,
+        IReadOnlyList<(string Name, string Source)>? files = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(ruleId);
         if (!AllAnalyzers.Value.SelectMany(SupportedIds).Contains(ruleId, StringComparer.Ordinal))
@@ -121,16 +151,20 @@ internal static class FpAnalyzerTestHost
                                || !analyzer.SupportedDiagnostics.All(IsNotConfigurable))
             .ToImmutableArray();
         var reported = analyzers.SelectMany(SupportedIds).ToImmutableHashSet(StringComparer.Ordinal);
-        var test = CreateTest(new RuleTest(analyzers, parseOptions), source, expected, reference);
+        var test = CreateTest(new RuleTest(analyzers, parseOptions), source, expected, reference, files);
         test.DisabledDiagnostics.AddRange(reported.Where(id => id != ruleId));
-        if (analyzerConfig is not null)
-        {
-            var global = analyzerConfig.Split('\n')
-                .Any(line => line.TrimStart().StartsWith("is_global", StringComparison.Ordinal));
-            test.TestState.AnalyzerConfigFiles.Add((global ? "/.globalconfig" : "/.editorconfig", analyzerConfig));
-        }
-
+        AddAnalyzerConfig(test, analyzerConfig);
         return test.RunAsync(cancellationToken);
+    }
+
+    private static void AddAnalyzerConfig(RuleTest test, string? analyzerConfig)
+    {
+        if (analyzerConfig is null)
+            return;
+
+        var global = analyzerConfig.Split('\n')
+            .Any(line => line.TrimStart().StartsWith("is_global", StringComparison.Ordinal));
+        test.TestState.AnalyzerConfigFiles.Add((global ? "/.globalconfig" : "/.editorconfig", analyzerConfig));
     }
 
     public static Task VerifyCompilerAsync(string source, CancellationToken cancellationToken,
@@ -175,10 +209,13 @@ internal static class FpAnalyzerTestHost
         return CreateTest(new RuleTest([new TAnalyzer()]), source, expected).RunAsync(cancellationToken);
     }
 
-    private static RuleTest CreateTest(RuleTest test, string source, DiagnosticResult[] expected,
-        MetadataReference? reference = null)
+    private static RuleTest CreateTest(RuleTest test, string? source, DiagnosticResult[] expected,
+        MetadataReference? reference = null, IReadOnlyList<(string Name, string Source)>? files = null)
     {
-        test.TestCode = source;
+        if (source is not null)
+            test.TestCode = source;
+        foreach (var (name, text) in files ?? [])
+            test.TestState.Sources.Add(($"/0/{name}", text));
         test.ReferenceAssemblies = NoResolvedReferences;
         // Parse documentation comments without requesting CS1591 for public members.
         test.TestState.DocumentationMode = DocumentationMode.Parse;
