@@ -5974,6 +5974,401 @@ public sealed class Fp0302Tests(TestContext testContext)
     }
 
     [TestMethod]
+    public Task FP0302_OrderingByKeysWithoutOrder_Reports()
+    {
+        // Order, OrderBy, ThenBy and their Descending forms sort with Comparer<T>.Default unless a comparer orders the
+        // keys, and that comparer throws for two values without IComparable when the sequence is enumerated. Measured
+        // 2026-12-04 with SDK 11.0.100 on linux-x64 and osx-arm64: over two plain objects each of the twelve overloads
+        // threw InvalidOperationException from ToList; the call alone, which sorts nothing yet, did not throw.
+        // An orderby clause of a query reports at its key, a method group at its name.
+        return VerifyAsync("""
+                           #nullable enable
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+                           using System.Linq;
+
+                           public sealed class Shape;
+
+                           [Fprog.FunctionalCore]
+                           public static class Unordered
+                           {
+                               public static ImmutableArray<Shape> Plain(IEnumerable<Shape> shapes) => [.. shapes.{|FP0302:Order|}()];
+
+                               public static ImmutableArray<Shape> PlainDescending(IEnumerable<Shape> shapes) => [.. shapes.{|FP0302:OrderDescending|}()];
+
+                               public static ImmutableArray<Shape> Defaulted(IEnumerable<Shape> shapes) => [.. shapes.{|FP0302:Order|}(Comparer<Shape>.Default)];
+
+                               public static ImmutableArray<Shape> Maybe(IEnumerable<Shape> shapes, IComparer<Shape>? order)
+                                   => [.. shapes.{|FP0302:OrderDescending|}(order)];
+
+                               public static ImmutableArray<string> ByShape(IEnumerable<string> names, Func<string, Shape> shape)
+                                   => [.. names.{|FP0302:OrderBy|}(shape)];
+
+                               public static ImmutableArray<string> ByShapeDescending(IEnumerable<string> names, Func<string, Shape> shape)
+                                   => [.. names.{|FP0302:OrderByDescending|}(shape)];
+
+                               public static ImmutableArray<string> ByObject(IEnumerable<string> names, Func<string, object> key)
+                                   => [.. names.{|FP0302:OrderBy|}(key, null)];
+
+                               public static ImmutableArray<string> ByMaybe(IEnumerable<string> names, Func<string, Shape> shape, IComparer<Shape>? order)
+                                   => [.. names.{|FP0302:OrderByDescending|}(shape, order)];
+
+                               public static ImmutableArray<string> Then(IEnumerable<string> names, Func<string, Shape> shape)
+                                   => [.. names.OrderBy(name => name.Length).{|FP0302:ThenBy|}(shape)];
+
+                               public static ImmutableArray<string> ThenDescending(IEnumerable<string> names, Func<string, Shape> shape)
+                                   => [.. names.OrderBy(name => name.Length).{|FP0302:ThenByDescending|}(shape)];
+
+                               public static ImmutableArray<string> ThenDefaulted(IEnumerable<string> names, Func<string, Shape> shape)
+                                   => [.. names.OrderBy(name => name.Length).{|FP0302:ThenBy|}(shape, Comparer<Shape>.Default)];
+
+                               public static ImmutableArray<string> ThenInterface(IEnumerable<string> names, Func<string, IComparable> key)
+                                   => [.. names.OrderBy(name => name.Length).{|FP0302:ThenByDescending|}(key, null)];
+
+                               public static ImmutableArray<T> Any<T>(IEnumerable<T> values) => [.. values.{|FP0302:Order|}()];
+
+                               public static ImmutableArray<(int, Shape)> Tuples(IEnumerable<(int, Shape)> pairs) => [.. pairs.{|FP0302:OrderDescending|}()];
+
+                               public static ImmutableArray<Shape> Query(IEnumerable<Shape> shapes) => [.. from shape in shapes orderby {|FP0302:shape|} select shape];
+
+                               public static ImmutableArray<string> QueryThen(IEnumerable<string> names, Func<string, Shape> shape)
+                                   => [.. from name in names orderby name.Length, {|FP0302:shape(name)|} descending select name];
+
+                               public static Func<IEnumerable<Shape>, IOrderedEnumerable<Shape>> Group() => Enumerable.{|FP0302:Order|};
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_OrderingByComparableKeysOrWithAComparer_NoReport()
+    {
+        // comparable(TKey) holds for the key type, or comparer(comparer) for a comparer that is not null and not the
+        // default one: the twelve ordering overloads of Enumerable then compare without failing.
+        return VerifyAsync("""
+                           #nullable enable
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+                           using System.Linq;
+
+                           public sealed class Shape;
+
+                           public sealed record Entry(string Name, int Rank, DateTime Day, DayOfWeek Weekday);
+
+                           [Fprog.FunctionalCore]
+                           public static class Ordered
+                           {
+                               public static ImmutableArray<int> Numbers(IEnumerable<int> values) => [.. values.Order()];
+
+                               public static ImmutableArray<DateTime> Days(IEnumerable<DateTime> days) => [.. days.OrderDescending()];
+
+                               public static ImmutableArray<string> Names(IEnumerable<string> names) => [.. names.Order(StringComparer.Ordinal)];
+
+                               public static ImmutableArray<Shape> Shapes(IEnumerable<Shape> shapes, IComparer<Shape> order) => [.. shapes.OrderDescending(order)];
+
+                               public static ImmutableArray<Entry> ByRank(IEnumerable<Entry> entries) => [.. entries.OrderBy(entry => entry.Rank)];
+
+                               public static ImmutableArray<Entry> ByDay(IEnumerable<Entry> entries) => [.. entries.OrderByDescending(entry => entry.Day)];
+
+                               public static ImmutableArray<Entry> ByName(IEnumerable<Entry> entries)
+                                   => [.. entries.OrderBy(entry => entry.Name, StringComparer.Ordinal)];
+
+                               public static ImmutableArray<string> ByShape(IEnumerable<string> names, Func<string, Shape> shape, IComparer<Shape> order)
+                                   => [.. names.OrderByDescending(shape, order)];
+
+                               public static ImmutableArray<Entry> ByRankThenDay(IEnumerable<Entry> entries)
+                                   => [.. entries.OrderBy(entry => entry.Rank).ThenBy(entry => entry.Day).ThenByDescending(entry => entry.Weekday)];
+
+                               public static ImmutableArray<Entry> ByRankThenPair(IEnumerable<Entry> entries)
+                                   => [.. entries.OrderBy(entry => entry.Rank).ThenByDescending(entry => (entry.Day, entry.Rank))];
+
+                               public static ImmutableArray<Entry> ByRankThenName(IEnumerable<Entry> entries)
+                                   => [.. entries.OrderBy(entry => entry.Rank).ThenBy(entry => entry.Name, StringComparer.Ordinal)];
+
+                               public static ImmutableArray<string> ByLengthThenShape(IEnumerable<string> names, Func<string, Shape> shape, IComparer<Shape> order)
+                                   => [.. names.OrderBy(name => name.Length).ThenByDescending(shape, order)];
+
+                               public static ImmutableArray<T> Any<T>(IEnumerable<T> values) where T : IComparable<T> => [.. values.Order()];
+
+                               public static ImmutableArray<int?> Optional(IEnumerable<int?> values) => [.. values.OrderDescending()];
+
+                               public static ImmutableArray<Entry> Query(IEnumerable<Entry> entries)
+                                   => [.. from entry in entries orderby entry.Rank, entry.Day descending select entry];
+
+                               public static Func<IEnumerable<int>, IOrderedEnumerable<int>> Group() => Enumerable.Order;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_SpanBinarySearchWithAComparerThatNeedsComparableValues_Reports()
+    {
+        // BinarySearch<T, TComparer> of a span calls the comparer it gets. Comparer<T>.Default throws for values
+        // without IComparable. Measured 2026-12-04 with SDK 11.0.100 on osx-arm64: over three plain objects both the
+        // Span and the ReadOnlySpan overload threw ArgumentException; with a comparer that orders them they gave 1.
+        return VerifyAsync("""
+                           #nullable enable
+                           using System;
+                           using System.Collections.Generic;
+
+                           public sealed class Shape;
+
+                           [Fprog.FunctionalCore]
+                           public static class Unordered
+                           {
+                               public static int Find(Span<Shape> sorted, Shape value) => sorted.{|FP0302:BinarySearch|}(value, Comparer<Shape>.Default);
+
+                               public static int FindReadOnly(ReadOnlySpan<Shape> sorted, Shape value) => sorted.{|FP0302:BinarySearch|}(value, Comparer<Shape>.Default);
+
+                               public static int FindObject(ReadOnlySpan<object> sorted, object value) => sorted.{|FP0302:BinarySearch|}(value, Comparer<object>.Default);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_SpanBinarySearchOverComparableValuesOrWithAComparer_NoReport()
+    {
+        // comparable(T) || comparer(comparer): the element type compares, or the comparer orders the values itself.
+        return VerifyAsync("""
+                           #nullable enable
+                           using System;
+                           using System.Collections.Generic;
+
+                           public sealed class Shape;
+
+                           [Fprog.FunctionalCore]
+                           public static class Ordered
+                           {
+                               public static int Find(Span<int> sorted, int value) => sorted.BinarySearch(value, Comparer<int>.Default);
+
+                               public static int FindReadOnly(ReadOnlySpan<DateTime> sorted, DateTime day) => sorted.BinarySearch(day, Comparer<DateTime>.Default);
+
+                               public static int FindShape(Span<Shape> sorted, Shape value, IComparer<Shape> order) => sorted.BinarySearch(value, order);
+
+                               public static int FindName(ReadOnlySpan<string> sorted, string name) => sorted.BinarySearch(name, StringComparer.Ordinal);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ToFourDigitYearOutsideTheCalendarsYears_Reports()
+    {
+        // ToFourDigitYear throws ArgumentOutOfRangeException for a year the calendar does not have. Measured 2026-12-04
+        // with SDK 11.0.100 on linux-x64 and osx-arm64, every year from -3 to 13006: GregorianCalendar and
+        // JulianCalendar accept 0..9999, KoreanCalendar 0..99 and 2334..12332, ThaiBuddhistCalendar 0..99 and
+        // 544..10542. Year -1 is an ordinary int, so the rows are partial with these ranges as preconditions.
+        return VerifyAsync("""
+                           using System.Globalization;
+
+                           [Fprog.FunctionalCore]
+                           public static class Years
+                           {
+                               public static int Gregorian(GregorianCalendar calendar, int year) => calendar.{|FP0302:ToFourDigitYear|}(year);
+
+                               public static int GregorianFromZero(GregorianCalendar calendar, int year) => year >= 0 ? calendar.{|FP0302:ToFourDigitYear|}(year) : 0;
+
+                               public static int Julian(JulianCalendar calendar, int year) => calendar.{|FP0302:ToFourDigitYear|}(year);
+
+                               public static int JulianBeyond(JulianCalendar calendar) => calendar.{|FP0302:ToFourDigitYear|}(10000);
+
+                               public static int Korean(KoreanCalendar calendar, int year) => year >= 0 && year <= 12332 ? calendar.{|FP0302:ToFourDigitYear|}(year) : 0;
+
+                               public static int KoreanGregorianYear(KoreanCalendar calendar) => calendar.{|FP0302:ToFourDigitYear|}(2000);
+
+                               public static int Thai(ThaiBuddhistCalendar calendar, int year) => calendar.{|FP0302:ToFourDigitYear|}(year);
+
+                               public static int ThaiBetween(ThaiBuddhistCalendar calendar) => calendar.{|FP0302:ToFourDigitYear|}(500);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ToFourDigitYearInsideTheCalendarsYears_NoReport()
+    {
+        // A constant year or a test that keeps the year inside the calendar's range meets the precondition.
+        return VerifyAsync("""
+                           using System.Globalization;
+
+                           [Fprog.FunctionalCore]
+                           public static class Years
+                           {
+                               public static int Gregorian(GregorianCalendar calendar, int year) => year >= 0 && year <= 9999 ? calendar.ToFourDigitYear(year) : 0;
+
+                               public static int GregorianShort(GregorianCalendar calendar) => calendar.ToFourDigitYear(99);
+
+                               public static int Julian(JulianCalendar calendar, int year) => year is >= 0 and <= 9999 ? calendar.ToFourDigitYear(year) : 0;
+
+                               public static int Korean(KoreanCalendar calendar, int year) => year >= 2334 && year <= 12332 ? calendar.ToFourDigitYear(year) : 0;
+
+                               public static int KoreanShort(KoreanCalendar calendar, int year) => year >= 0 && year <= 99 ? calendar.ToFourDigitYear(year) : 0;
+
+                               public static int Thai(ThaiBuddhistCalendar calendar) => calendar.ToFourDigitYear(2543);
+
+                               public static int ThaiLong(ThaiBuddhistCalendar calendar, int year) => year >= 544 && year <= 10542 ? calendar.ToFourDigitYear(year) : 0;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_PinningAReadOnlyMemory_Reports()
+    {
+        // ReadOnlyMemory<T>.Pin throws ArgumentException for an element type that holds references, as Memory<T>.Pin
+        // does. Measured 2026-12-04 with SDK 11.0.100 on linux-x64 and osx-arm64: new ReadOnlyMemory<string>(new
+        // string[4]).Pin() threw, the same call over int[] pinned.
+        return VerifyAsync("""
+                           using System;
+
+                           [Fprog.FunctionalCore]
+                           public static class Pinned
+                           {
+                               public static int Length(ReadOnlyMemory<string> names)
+                               {
+                                   using var handle = names.{|FP0302:Pin|}();
+                                   return names.Length;
+                               }
+
+                               public static int LengthOfAny<T>(ReadOnlyMemory<T> values)
+                               {
+                                   using var handle = values.{|FP0302:Pin|}();
+                                   return values.Length;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ReadingAReadOnlyMemoryThroughItsSpan_NoReport()
+    {
+        // The span of a ReadOnlyMemory<T> reads the same elements without pinning them.
+        return VerifyAsync("""
+                           using System;
+
+                           [Fprog.FunctionalCore]
+                           public static class Read
+                           {
+                               public static int Length(ReadOnlyMemory<string> names) => names.Span.Length;
+
+                               public static bool Any(ReadOnlyMemory<string> names) => !names.IsEmpty;
+
+                               public static string[] Copy(ReadOnlyMemory<string> names) => names.ToArray();
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ArgumentsInsideAMeasuredRange_NoReport()
+    {
+        // Rows that had no precondition, or one that left a failing argument out, state the measured range since
+        // 2026-12-04 (SDK 11.0.100, linux-x64 and osx-arm64): the range of an index and a count, the defined values of
+        // an options enum, the years of a calendar, the number styles of a hexadecimal float, the range of a checked
+        // conversion and a divisor other than zero. A constant or a tested argument inside the range stays silent.
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+                           using System.Globalization;
+                           using System.Numerics;
+                           using System.Text.Unicode;
+
+                           [Fprog.FunctionalCore]
+                           public static class InRange
+                           {
+                               public static int Whole(int[] values, int value) => Array.IndexOf(values, value, 0, values.Length);
+
+                               public static int Head(List<int> values, int value) => values.Count >= 2 ? values.IndexOf(value, 0, 2) : -1;
+
+                               public static ImmutableArray<int> Pair(ImmutableArray<int> values) => values.Length >= 2 ? ImmutableArray.Create(values, 0, 2) : values;
+
+                               public static char[] Prefix(string text) => text.Length >= 3 ? text.ToCharArray(0, 3) : [];
+
+                               public static string Encoded(byte[] bytes) => Convert.ToBase64String(bytes, 0, bytes.Length);
+
+                               public static int Scheme(string address) => address.IndexOf("://", 0, address.Length, StringComparison.Ordinal);
+
+                               public static bool Starts(CompareInfo compare, string text, string prefix) => compare.IsPrefix(text, prefix, CompareOptions.IgnoreCase);
+
+                               public static int Days(GregorianCalendar calendar, int year) => year >= 1 && year <= 9999 ? calendar.GetDaysInYear(year, 0) : 0;
+
+                               public static bool Leap(ThaiBuddhistCalendar calendar) => calendar.IsLeapYear(2567, 0);
+
+                               public static bool Half(string text) => System.Half.TryParse(text, NumberStyles.HexFloat, CultureInfo.InvariantCulture, out _);
+
+                               public static bool Double(string text) => double.TryParse(text, NumberStyles.HexFloat, CultureInfo.InvariantCulture, out _);
+
+                               public static short Narrow(int value) => value >= short.MinValue && value <= short.MaxValue ? short.CreateChecked(value) : (short)0;
+
+                               public static int Whole(long value) => value > int.MinValue && value < int.MaxValue ? int.CreateChecked(value) : 0;
+
+                               public static Vector<int> Halves(Vector<int> values) => Vector.Divide(values, 2);
+
+                               public static Vector<int> Parts(Vector<int> values, int parts) => parts != 0 ? values / parts : values;
+
+                               public static string Short(Version version) => version.ToString(2);
+
+                               public static UnicodeRange Latin() => new UnicodeRange(0, 128);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ArgumentsOutsideAMeasuredRange_Reports()
+    {
+        // The same members with an argument that no constant and no test keeps inside the range. The calendar rows
+        // reported no year before: GregorianCalendar.GetDaysInYear(0, 0) and ThaiBuddhistCalendar.IsLeapYear(500, 0)
+        // throw ArgumentOutOfRangeException, since the calendars' years start at 1 and at 544.
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+                           using System.Globalization;
+                           using System.Numerics;
+                           using System.Text.Unicode;
+
+                           [Fprog.FunctionalCore]
+                           public static class OutOfRange
+                           {
+                               public static int From(int[] values, int value, int start, int count) => Array.{|FP0302:IndexOf|}(values, value, start, count);
+
+                               public static int Head(List<int> values, int value) => values.{|FP0302:IndexOf|}(value, 0, 2);
+
+                               public static ImmutableArray<int> Pair(ImmutableArray<int> values) => ImmutableArray.{|FP0302:Create|}(values, 0, 2);
+
+                               public static char[] Prefix(string text) => text.{|FP0302:ToCharArray|}(0, 3);
+
+                               public static string Encoded(byte[] bytes, int length) => Convert.{|FP0302:ToBase64String|}(bytes, 0, length);
+
+                               public static int Scheme(string address, StringComparison comparison)
+                                   => address.{|FP0302:IndexOf|}("://", 0, address.Length, comparison);
+
+                               public static bool Starts(CompareInfo compare, string text, string prefix, CompareOptions options)
+                                   => compare.{|FP0302:IsPrefix|}(text, prefix, options);
+
+                               public static bool StartsSorted(CompareInfo compare, string text, string prefix)
+                                   => compare.{|FP0302:IsPrefix|}(text, prefix, CompareOptions.StringSort);
+
+                               public static int Days(GregorianCalendar calendar, int year) => calendar.{|FP0302:GetDaysInYear|}(year, 0);
+
+                               public static bool Leap(ThaiBuddhistCalendar calendar) => calendar.{|FP0302:IsLeapYear|}(500, 0);
+
+                               public static bool Half(string text) => System.Half.{|FP0302:TryParse|}(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _);
+
+                               public static short Narrow(int value) => short.{|FP0302:CreateChecked|}(value);
+
+                               public static short Wide() => short.{|FP0302:CreateChecked|}(40000);
+
+                               public static Vector<int> Parts(Vector<int> values, int parts) => Vector.{|FP0302:Divide|}(values, parts);
+
+                               public static Vector<int> PartsByOperator(Vector<int> values, int parts) => values {|FP0302:/|} parts;
+
+                               public static string Long(Version version) => version.{|FP0302:ToString|}(3);
+
+                               public static UnicodeRange Beyond() => new {|FP0302:UnicodeRange|}(65535, 2);
+                           }
+                           """);
+    }
+
+    [TestMethod]
     public Task FP0302_ConstantFormatsTheTypeAccepts_NoReport()
     {
         // format(format): the constant format succeeds on a sample of the type with the invariant culture. composite:
@@ -6540,6 +6935,64 @@ public sealed class Fp0302Tests(TestContext testContext)
                                public static bool AsciiDecode(ASCIIEncoding encoding, ReadOnlySpan<byte> bytes, Span<char> chars) => encoding.{|FP0302:TryGetChars|}(bytes, chars, out _);
                            }
                            """);
+    }
+
+    [TestMethod]
+    public Task FP0302_EncodingBufferWriterFormsOnStaticEncodings_NoReport()
+    {
+        // replacing(encoding) on the IBufferWriter forms of EncodingExtensions: measured 2026-12-04 with SDK 11.0.100 on
+        // linux-x64 and osx-arm64, no exception in 342,656 calls on each of the six static encodings, over spans and
+        // sequences of 85,536 char arrays and 85,792 byte arrays. A writer grows, so no destination size can fail.
+        return VerifyAsync("""
+                           using System;
+                           using System.Buffers;
+                           using System.Text;
+
+                           [Fprog.FunctionalCore]
+                           public static class Texts
+                           {
+                               public static long Encode(ReadOnlySpan<char> chars, IBufferWriter<byte> writer) => Encoding.UTF8.GetBytes(chars, writer);
+
+                               public static long EncodeSequence(ReadOnlySequence<char> chars, IBufferWriter<byte> writer) => Encoding.Unicode.GetBytes(chars, writer);
+
+                               public static long Decode(ReadOnlySpan<byte> bytes, IBufferWriter<char> writer) => Encoding.UTF8.GetChars(bytes, writer);
+
+                               public static long DecodeSequence(ReadOnlySequence<byte> bytes, IBufferWriter<char> writer) => Encoding.Latin1.GetChars(bytes, writer);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_EncodingBufferWriterFormsWithThrowingEncoding_Reports()
+    {
+        // With an exception fallback the same four forms throw: measured 2026-12-04, new UTF8Encoding(false, true) threw
+        // in 164,754 of the 342,656 calls (33,960 EncoderFallbackException, 130,794 DecoderFallbackException). The
+        // message leads with validating the input, as on every row with a replacing precondition.
+        return VerifyAsync("""
+                           using System;
+                           using System.Buffers;
+                           using System.Text;
+
+                           [Fprog.FunctionalCore]
+                           public static class Texts
+                           {
+                               private static readonly Encoding Strict = new UTF8Encoding(false, throwOnInvalidBytes: true);
+
+                               public static long Encode(Encoding encoding, ReadOnlySpan<char> chars, IBufferWriter<byte> writer)
+                                   => encoding.{|#0:GetBytes|}(chars, writer);
+
+                               public static long EncodeSequence(ReadOnlySequence<char> chars, IBufferWriter<byte> writer) => Strict.{|FP0302:GetBytes|}(chars, writer);
+
+                               public static long Decode(ReadOnlySpan<byte> bytes, IBufferWriter<char> writer) => Strict.{|FP0302:GetChars|}(bytes, writer);
+
+                               public static long DecodeSequence(Encoding encoding, ReadOnlySequence<byte> bytes, IBufferWriter<char> writer)
+                                   => encoding.{|FP0302:GetChars|}(bytes, writer);
+                           }
+                           """,
+            new DiagnosticResult("FP0302", DiagnosticSeverity.Error)
+                .WithLocation(0)
+                .WithMessage(
+                    "'GetBytes' fails for some inputs; instead of 'GetBytes': validate the input first, as Utf8.IsValid does for bytes, Utf16.IsValid for text and Ascii.IsValid for ASCII, return the failure for invalid input and convert valid input with a static encoding such as Encoding.UTF8; where a replacement character is the result you want, call the static encoding without the check, since it replaces invalid input. Return the failure as Fprog.Option<T> or Fprog.Result<T, TError> (which the package compiles into the project that defines FPROG_TYPES) rather than a stand-in value such as 0, \"\" or an empty collection, and fail the whole result, not each element, when a batch fails on any bad element."));
     }
 
     [TestMethod]

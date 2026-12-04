@@ -363,6 +363,48 @@ public sealed class Fp0102Tests(TestContext testContext)
     }
 
     [TestMethod]
+    public Task FP0102_UriFromABaseAndRelativeText_Reports()
+    {
+        // The text of new Uri(baseUri, relativeUri) can be an absolute address of its own, and its scheme's parser comes
+        // from the process-wide UriParser registry. Measured 2026-12-04 with SDK 11.0.100 on linux-x64 and osx-arm64:
+        // with a parser registered for probe-reg (DontCompressPath | NoFragment), "probe-reg://h/a/../b#frag" became
+        // probe-reg://h/a/../b%23frag; the same text under an unregistered scheme became probe-unreg://h/b#frag.
+        return VerifyAsync("""
+                           using System;
+
+                           [Fprog.FunctionalCore]
+                           public static class Links
+                           {
+                               public static Uri Resolve(Uri site, string path) => new {|FP0102:Uri|}(site, path);
+
+                               public static Uri ResolveUnescaped(Uri site, string path) => new {|FP0102:Uri|}(site, path, true);
+
+                               public static Uri ResolveTargetTyped(Uri site, string path)
+                               {
+                                   Uri page = {|FP0102:new|}(site, path);
+                                   return page;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0102_UriFromABaseAndAParsedUri_NoReport()
+    {
+        // new Uri(baseUri, relativeUri) over two Uri values parses no text, so it reads no registered parser: the
+        // probe got the relative Uri's own address back for both schemes. FP0302 reports the constructor as partial.
+        return VerifyAsync("""
+                           using System;
+
+                           [Fprog.FunctionalCore]
+                           public static class Links
+                           {
+                               public static Uri Resolve(Uri site, Uri path) => new Uri(site, path);
+                           }
+                           """);
+    }
+
+    [TestMethod]
     public Task FP0102_DateFormatsWithoutZoneOrClock_NoReport()
     {
         // The fifth column of the member table: formatting with a constant format without z, K or U reads no zone,

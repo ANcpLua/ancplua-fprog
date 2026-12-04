@@ -156,8 +156,32 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   row with edge inputs in three such processes. The sweep could not call 494 rows whose parameters are spans,
   pointers or byref-like types; those rows rest on the two passes. Three blind samples, each measured afresh, found
   a wrong class or precondition in 3 of 120 rows (2.5 %), 4 of 100 (4 %) and 3 of 100 (3.0 %), 10 of 320 in all;
-  each pattern behind an error was then corrected across the table. A remaining error reports correct code or
-  leaves a failing use silent; correct its row, and `make member-table` checks the format.
+  each pattern behind an error was then corrected across the table. On 2026-12-04 an audit checked all 3,740 rows
+  again, each with a probe on SDK 11.0.100 (linux-x64, ICU 74.2, invariant culture, UTC): 3,044 rows stood, 178
+  differed, and 518 depend on the platform, the time zone, the culture or ICU data, which one Linux machine does not
+  decide. Of the 178, 164 differed in their class or precondition (4.4 % of the table) and 14 in their instead alone.
+  The probes behind the 178 ran again the same day on osx-arm64, under the audit's conditions and under the Mac's own
+  culture and zone (en-AT, Europe/Vienna): each member failed and succeeded where the audit recorded it, and 161 rows
+  went into the table, six of them with an instead that differs from the proposal. Seventeen stay as they were. Five describe an indexer that the positional or the dictionary form
+  decides before the table: `((IList)new int[2, 1])[0]` and `ArrayList.Adapter(new int[2, 1])[0]` threw
+  `ArgumentException` with a `Count` of 2, and the second key without `IComparable` written through the indexer of a
+  `SortedDictionary<TKey, TValue>`, a `SortedList<TKey, TValue>` or the builder of an
+  `ImmutableSortedDictionary<TKey, TValue>` threw, so a read through a non-generic list that a test on `Count` guards
+  and such a write pass. Two would report every `TSelf.CreateSaturating(value)` and `TSelf.CreateTruncating(value)`
+  through `INumberBase<TSelf>`: 22 of the 576 pairs of System number types threw `NotSupportedException`, all among
+  `BigInteger`, `NFloat`, `BFloat16`, `Decimal32`, `Decimal64` and `Decimal128`, and none of the 432 pairs with a
+  source from `byte` to `Complex`; which pair a call converts is a matter of its type arguments, which are trusted.
+  Five would report every `GetInterfaces`, `GetGenericArguments`, `FindInterfaces`, `GetMember` and `TypeHandle` of a
+  `Type`, also `typeof(Order).GetInterfaces()`, which cannot fail: they threw on the modified type of a field, and all
+  but `GetGenericArguments` on a signature type from `Type.MakeGenericMethodParameter`. One would report `SetItems`
+  of an `ImmutableSortedDictionary<TKey, TValue>` by its key type, also on a dictionary created with a comparer that
+  orders the keys, where it cannot fail and which its instead names as the way out. Four the audit itself rated low. The two rows of
+  `string.Join(separator, value, startIndex, count)` went in with both: the test of the range that the audit asked
+  for, since `Skip` and `Take` alone give fewer elements in place of a failure, and then `Skip` and `Take`, since the
+  rows have no precondition and the test alone would leave the finding in place. Still undecided are the 518
+  platform-dependent rows and, with them, the `hidden` kinds of the rows that changed, which went in as the audit
+  left them. A remaining error reports correct code or leaves a failing use silent; correct its row, and
+  `make member-table` checks the format.
 - A value returned in place of a failure, such as `-1`, `0m` or `""`, looks like any other value. No rule tells
   it from a real result.
 - FP0901 reports switches in source. `[assembly: SuppressMessage("…", "FP0901")]` or `[module: …]` without a target

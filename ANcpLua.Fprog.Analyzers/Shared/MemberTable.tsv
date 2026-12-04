@@ -42,9 +42,9 @@ M:System.Array.CreateInstance(System.Type,System.Int64[])	partial		a typed array
 M:System.Array.CreateInstanceFromArrayType(System.Type,System.Int32)	partial		new T[length] after checking length >= 0
 M:System.Array.CreateInstanceFromArrayType(System.Type,System.Int32[])	partial		a typed array creation with checked lengths
 M:System.Array.CreateInstanceFromArrayType(System.Type,System.Int32[],System.Int32[])	partial		a zero-based typed array with checked lengths
-M:System.Array.FindIndex``1(``0[],System.Int32,System.Int32,System.Predicate{``0})	partial		check startIndex and count against array.Length first
+M:System.Array.FindIndex``1(``0[],System.Int32,System.Int32,System.Predicate{``0})	partial	startIndex >= 0 && count >= 0 && startIndex + count <= n	check startIndex and count against array.Length first
 M:System.Array.FindIndex``1(``0[],System.Int32,System.Predicate{``0})	partial	0 <= startIndex && startIndex <= n	check 0 <= startIndex <= array.Length first
-M:System.Array.FindLastIndex``1(``0[],System.Int32,System.Int32,System.Predicate{``0})	partial		check startIndex and count against array.Length first
+M:System.Array.FindLastIndex``1(``0[],System.Int32,System.Int32,System.Predicate{``0})	partial	(n == 0 && startIndex == -1 && count == 0) || (startIndex >= 0 && startIndex < n && count >= 0 && count <= startIndex + 1)	check startIndex and count against array.Length first
 M:System.Array.FindLastIndex``1(``0[],System.Int32,System.Predicate{``0})	partial	startIndex >= -1 && startIndex <= n - 1 && !(n > 0 && startIndex == -1)	check startIndex first: 0 to array.Length - 1, or -1 for an empty array
 M:System.Array.GetLength(System.Int32)	partial		check dimension < array.Rank first, or use Length for a one-dimensional array
 M:System.Array.GetLongLength(System.Int32)	partial		check dimension < array.Rank first, or use LongLength for a one-dimensional array
@@ -62,17 +62,17 @@ M:System.Array.IndexOf(System.Array,System.Object)	partial		Array.IndexOf<T>(T[]
 M:System.Array.IndexOf(System.Array,System.Object,System.Int32)	partial		Array.IndexOf<T> on a one-dimensional typed array after checking startIndex
 M:System.Array.IndexOf(System.Array,System.Object,System.Int32,System.Int32)	partial		Array.IndexOf<T> on a one-dimensional typed array after checking startIndex and count
 M:System.Array.IndexOf``1(``0[],``0,System.Int32)	partial	0 <= startIndex && startIndex <= n	check 0 <= startIndex <= array.Length first
-M:System.Array.IndexOf``1(``0[],``0,System.Int32,System.Int32)	partial		check startIndex and count against array.Length first
+M:System.Array.IndexOf``1(``0[],``0,System.Int32,System.Int32)	partial	startIndex >= 0 && count >= 0 && startIndex + count <= n	check startIndex and count against array.Length first
 M:System.Array.LastIndexOf(System.Array,System.Object)	partial		Array.LastIndexOf<T>(T[] array, T value) on a one-dimensional typed array
 M:System.Array.LastIndexOf(System.Array,System.Object,System.Int32)	partial		Array.LastIndexOf<T> on a one-dimensional typed array after checking startIndex
 M:System.Array.LastIndexOf(System.Array,System.Object,System.Int32,System.Int32)	partial		Array.LastIndexOf<T> on a one-dimensional typed array after checking startIndex and count
 M:System.Array.LastIndexOf``1(``0[],``0,System.Int32)	partial	startIndex >= -1 && !(startIndex == -1 && n > 0) && !(startIndex > n - 1 && startIndex > 0)	check startIndex first: 0 to array.Length - 1, or -1 or 0 for an empty array
-M:System.Array.LastIndexOf``1(``0[],``0,System.Int32,System.Int32)	partial		check startIndex and count against array.Length first
+M:System.Array.LastIndexOf``1(``0[],``0,System.Int32,System.Int32)	partial	(n == 0 && startIndex >= -1 && startIndex <= 0 && count == 0) || (startIndex >= 0 && startIndex < n && count >= 0 && count <= startIndex + 1)	check startIndex and count against array.Length first
 M:System.Array.Resize``1(``0[]@,System.Int32)	partial,effect	newSize >= 0	copy into a new array of the wanted size instead of resizing through ref
 M:System.Array.Reverse(System.Array)	partial,effect		a reversed copy with Enumerable.Reverse on a one-dimensional typed array
 M:System.Array.Reverse(System.Array,System.Int32,System.Int32)	partial,effect		a reversed copy of the checked range with Enumerable.Reverse
 M:System.Array.Reverse``1(``0[])	effect		a reversed copy with Enumerable.Reverse(array).ToArray()
-M:System.Array.Reverse``1(``0[],System.Int32,System.Int32)	partial,effect		a reversed copy of the checked range with Enumerable.Reverse
+M:System.Array.Reverse``1(``0[],System.Int32,System.Int32)	partial,effect	index >= 0 && length >= 0 && index + length <= n	a reversed copy of the checked range with Enumerable.Reverse
 M:System.Array.SetValue(System.Object,System.Int32)	partial,effect		a new array with the changed element (ImmutableArray.SetItem or a collection expression)
 M:System.Array.SetValue(System.Object,System.Int32,System.Int32)	partial,effect		a new array with the changed element instead of writing in place
 M:System.Array.SetValue(System.Object,System.Int32,System.Int32,System.Int32)	partial,effect		a new array with the changed element instead of writing in place
@@ -98,7 +98,7 @@ M:System.Array.Sort``2(``0[],``1[])	partial,effect		a sorted copy of the pairs w
 M:System.Array.Sort``2(``0[],``1[],System.Collections.Generic.IComparer{``0})	partial,effect		zip keys and items and OrderBy the key with an explicit comparer into new arrays
 M:System.Array.Sort``2(``0[],``1[],System.Int32,System.Int32)	partial,effect		a sorted copy of the checked range of pairs with OrderBy and an explicit comparer
 M:System.Array.Sort``2(``0[],``1[],System.Int32,System.Int32,System.Collections.Generic.IComparer{``0})	partial,effect		zip keys and items and OrderBy the key with an explicit comparer into new arrays after checking index and length
-M:System.ArraySegment`1.#ctor(`0[],System.Int32,System.Int32)	partial		check offset >= 0, count >= 0 and offset <= array.Length - count first
+M:System.ArraySegment`1.#ctor(`0[],System.Int32,System.Int32)	partial	offset >= 0 && count >= 0 && offset + count <= n	check offset >= 0, count >= 0 and offset <= array.Length - count first
 M:System.ArraySegment`1.CopyTo(System.ArraySegment{`0})	partial,effect		a fresh array from AsSpan().ToArray() instead of writing into destination
 M:System.ArraySegment`1.CopyTo(`0[])	partial,effect		a fresh array from AsSpan().ToArray() instead of writing into destination
 M:System.ArraySegment`1.CopyTo(`0[],System.Int32)	partial,effect		a fresh array from AsSpan().ToArray() instead of writing into destination
@@ -171,7 +171,7 @@ M:System.BitConverter.ToInt64(System.ReadOnlySpan{System.Byte})	partial,hidden(p
 M:System.BitConverter.ToSingle(System.Byte[],System.Int32)	partial,hidden(platform)	0 <= startIndex && startIndex <= n - 4	check 0 <= startIndex <= value.Length, then BinaryPrimitives.TryReadSingleLittleEndian(value.AsSpan(startIndex), out var x)
 M:System.BitConverter.ToSingle(System.ReadOnlySpan{System.Byte})	partial,hidden(platform)	n >= 4	BinaryPrimitives.TryReadSingleLittleEndian(value, out var x)
 M:System.BitConverter.ToString(System.Byte[],System.Int32)	partial	startIndex >= 0 && !(startIndex >= n && startIndex > 0)	check startIndex >= 0 and (startIndex < value.Length or startIndex == 0) first
-M:System.BitConverter.ToString(System.Byte[],System.Int32,System.Int32)	partial		check startIndex and length against value.Length first
+M:System.BitConverter.ToString(System.Byte[],System.Int32,System.Int32)	partial	startIndex >= 0 && length >= 0 && startIndex + length <= n && !(startIndex >= n && startIndex > 0)	check startIndex and length against value.Length first
 M:System.BitConverter.ToUInt128(System.Byte[],System.Int32)	partial,hidden(platform)	0 <= startIndex && startIndex <= n - 16	check 0 <= startIndex <= value.Length, then BinaryPrimitives.TryReadUInt128LittleEndian(value.AsSpan(startIndex), out var x)
 M:System.BitConverter.ToUInt128(System.ReadOnlySpan{System.Byte})	partial,hidden(platform)	n >= 16	BinaryPrimitives.TryReadUInt128LittleEndian(value, out var x)
 M:System.BitConverter.ToUInt16(System.Byte[],System.Int32)	partial,hidden(platform)	0 <= startIndex && startIndex <= n - 2	check 0 <= startIndex <= value.Length, then BinaryPrimitives.TryReadUInt16LittleEndian(value.AsSpan(startIndex), out var x)
@@ -261,11 +261,11 @@ M:System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(System.Span{Sys
 M:System.Buffers.Binary.BinaryPrimitives.WriteUIntPtrBigEndian(System.Span{System.Byte},System.UIntPtr)	partial,hidden(platform),effect		write a fixed-width ulong with TryWriteUInt64BigEndian into a buffer the method creates
 M:System.Buffers.Binary.BinaryPrimitives.WriteUIntPtrLittleEndian(System.Span{System.Byte},System.UIntPtr)	partial,hidden(platform),effect		write a fixed-width ulong with TryWriteUInt64LittleEndian into a buffer the method creates
 M:System.Buffers.Text.Base64.DecodeFromChars(System.ReadOnlySpan{System.Char})	partial		check Base64.IsValid(source) first
-M:System.Buffers.Text.Base64.DecodeFromChars(System.ReadOnlySpan{System.Char},System.Span{System.Byte})	partial,effect		Base64.TryDecodeFromChars(source, a buffer created here, out var written)
+M:System.Buffers.Text.Base64.DecodeFromChars(System.ReadOnlySpan{System.Char},System.Span{System.Byte})	partial,effect		Base64.DecodeFromChars(source) returning a new array after Base64.IsValid(source)
 M:System.Buffers.Text.Base64.DecodeFromChars(System.ReadOnlySpan{System.Char},System.Span{System.Byte},System.Int32@,System.Int32@,System.Boolean)	effect		Base64.DecodeFromChars(source) returning a new array after Base64.IsValid(source)
 M:System.Buffers.Text.Base64.DecodeFromUtf8(System.ReadOnlySpan{System.Byte})	partial		check Base64.IsValid(source) first
 M:System.Buffers.Text.Base64.DecodeFromUtf8(System.ReadOnlySpan{System.Byte},System.Span{System.Byte})	partial,effect		Base64.DecodeFromUtf8(source) returning a new array after Base64.IsValid(source)
-M:System.Buffers.Text.Base64.DecodeFromUtf8(System.ReadOnlySpan{System.Byte},System.Span{System.Byte},System.Int32@,System.Int32@,System.Boolean)	effect		decode into a buffer created in this function (Base64.TryDecodeFromUtf8(utf8, buffer, out var written))
+M:System.Buffers.Text.Base64.DecodeFromUtf8(System.ReadOnlySpan{System.Byte},System.Span{System.Byte},System.Int32@,System.Int32@,System.Boolean)	effect		Base64.DecodeFromUtf8(source) returning a new array after Base64.IsValid(source)
 M:System.Buffers.Text.Base64.EncodeToChars(System.ReadOnlySpan{System.Byte})	limit		
 M:System.Buffers.Text.Base64.EncodeToChars(System.ReadOnlySpan{System.Byte},System.Span{System.Char})	partial,effect		Base64.EncodeToChars(source) returning a new array
 M:System.Buffers.Text.Base64.EncodeToChars(System.ReadOnlySpan{System.Byte},System.Span{System.Char},System.Int32@,System.Int32@,System.Boolean)	effect		Base64.EncodeToChars(source) returning a new array
@@ -345,9 +345,9 @@ M:System.Collections.ArrayList.Clear	partial,effect		use ImmutableList<object>.E
 M:System.Collections.ArrayList.CopyTo(System.Array)	partial,effect		ToArray() returning a new array
 M:System.Collections.ArrayList.CopyTo(System.Array,System.Int32)	partial,effect		ToArray() returning a new array
 M:System.Collections.ArrayList.CopyTo(System.Int32,System.Array,System.Int32,System.Int32)	partial,effect		Cast<object>().Skip(index).Take(count).ToArray()
-M:System.Collections.ArrayList.GetEnumerator(System.Int32,System.Int32)	partial		Cast<object>().Skip(index).Take(count)
-M:System.Collections.ArrayList.GetRange(System.Int32,System.Int32)	partial		Cast<object>().Skip(index).Take(count)
-M:System.Collections.ArrayList.IndexOf(System.Object,System.Int32)	partial	startIndex >= 0 && startIndex <= n	check 0 <= startIndex <= Count first
+M:System.Collections.ArrayList.GetEnumerator(System.Int32,System.Int32)	partial	index >= 0 && count >= 0 && index + count <= n	Cast<object>().Skip(index).Take(count)
+M:System.Collections.ArrayList.GetRange(System.Int32,System.Int32)	partial	index >= 0 && count >= 0 && index + count <= n	Cast<object>().Skip(index).Take(count)
+M:System.Collections.ArrayList.IndexOf(System.Object,System.Int32)	partial		List<T>.IndexOf(item, startIndex) on a typed list after checking 0 <= startIndex <= Count; an ArrayList can wrap a multi-dimensional array
 M:System.Collections.ArrayList.IndexOf(System.Object,System.Int32,System.Int32)	partial		check the range first
 M:System.Collections.ArrayList.Insert(System.Int32,System.Object)	partial,effect		ImmutableList<object>.Insert, which returns a new list; check 0 <= index && index <= Count first
 M:System.Collections.ArrayList.InsertRange(System.Int32,System.Collections.ICollection)	partial,effect		ImmutableList<object>.InsertRange, which returns a new list; check 0 <= index && index <= Count first
@@ -467,21 +467,21 @@ M:System.Collections.Generic.List`1.CopyTo(System.Int32,`0[],System.Int32,System
 M:System.Collections.Generic.List`1.CopyTo(`0[])	partial,effect		list.ToArray()
 M:System.Collections.Generic.List`1.CopyTo(`0[],System.Int32)	partial,effect		list.ToArray()
 M:System.Collections.Generic.List`1.Enumerator.MoveNext	effect		foreach or LINQ over the list
-M:System.Collections.Generic.List`1.FindIndex(System.Int32,System.Int32,System.Predicate{`0})	partial		check startIndex and count against Count first
+M:System.Collections.Generic.List`1.FindIndex(System.Int32,System.Int32,System.Predicate{`0})	partial	startIndex >= 0 && count >= 0 && startIndex + count <= n	check startIndex and count against Count first
 M:System.Collections.Generic.List`1.FindIndex(System.Int32,System.Predicate{`0})	partial	startIndex >= 0 && startIndex <= n	check startIndex <= Count first
 M:System.Collections.Generic.List`1.FindLastIndex(System.Int32,System.Int32,System.Predicate{`0})	partial	startIndex >= -1 && startIndex < n && count >= 0 && count <= startIndex + 1 && !(startIndex == -1 && n > 0)	check the precondition first, or use FindLastIndex(match) on the whole list
 M:System.Collections.Generic.List`1.FindLastIndex(System.Int32,System.Predicate{`0})	partial	(n == 0 && startIndex == -1) || (0 <= startIndex && startIndex < n)	check the precondition first, or use FindLastIndex(match)
 M:System.Collections.Generic.List`1.ForEach(System.Action{`0})	total		
 M:System.Collections.Generic.List`1.GetRange(System.Int32,System.Int32)	partial	index >= 0 && count >= 0 && index + count <= n	list.Skip(index).Take(count) or check the range first
 M:System.Collections.Generic.List`1.IndexOf(`0,System.Int32)	partial	index >= 0 && index <= n	check index <= Count first
-M:System.Collections.Generic.List`1.IndexOf(`0,System.Int32,System.Int32)	partial		check index and count against Count first
+M:System.Collections.Generic.List`1.IndexOf(`0,System.Int32,System.Int32)	partial	index >= 0 && count >= 0 && index + count <= n	check index and count against Count first
 M:System.Collections.Generic.List`1.Insert(System.Int32,`0)	partial,effect	index >= 0 && index <= n	ImmutableList.Insert(index, item) after checking the index
 M:System.Collections.Generic.List`1.InsertRange(System.Int32,System.Collections.Generic.IEnumerable{`0})	partial,effect	index >= 0 && index <= n	ImmutableList.InsertRange(index, items) after checking the index
 M:System.Collections.Generic.List`1.LastIndexOf(`0,System.Int32)	partial	(n == 0 && index < 0) || (0 <= index && index < n)	check the precondition first, or use LastIndexOf(item)
 M:System.Collections.Generic.List`1.LastIndexOf(`0,System.Int32,System.Int32)	partial	n == 0 || (0 <= index && index < n && 0 <= count && count <= index + 1)	check the precondition first, or use LastIndexOf(item)
 M:System.Collections.Generic.List`1.RemoveAt(System.Int32)	partial,effect	index >= 0 && index < n	ImmutableList.RemoveAt(index) after checking the index
 M:System.Collections.Generic.List`1.RemoveRange(System.Int32,System.Int32)	partial,effect	index >= 0 && count >= 0 && index + count <= n	ImmutableList.RemoveRange(index, count) after checking the range
-M:System.Collections.Generic.List`1.Reverse(System.Int32,System.Int32)	partial,effect		build a new list with the range reversed (Skip, Take, Reverse)
+M:System.Collections.Generic.List`1.Reverse(System.Int32,System.Int32)	partial,effect	index >= 0 && count >= 0 && index + count <= n	build a new list with the range reversed (Skip, Take, Reverse)
 M:System.Collections.Generic.List`1.Slice(System.Int32,System.Int32)	partial	start >= 0 && length >= 0 && start + length <= n	list.Skip(start).Take(length) or check the range first
 M:System.Collections.Generic.List`1.Sort	partial,effect	comparable(T)	sort a copy with an explicit comparer: list.Order(StringComparer.Ordinal).ToImmutableList()
 M:System.Collections.Generic.List`1.Sort(System.Collections.Generic.IComparer{`0})	partial,effect	comparable(T) || comparer(comparer)	sort a copy with a non-null comparer: list.Order(comparer).ToImmutableList()
@@ -598,12 +598,12 @@ M:System.Collections.IStructuralEquatable.GetHashCode(System.Collections.IEquali
 M:System.Collections.Immutable.IImmutableDictionary`2.Add(`0,`1)	partial		SetItem(key, value), or check ContainsKey first
 M:System.Collections.Immutable.IImmutableDictionary`2.AddRange(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{`0,`1}})	partial		SetItems(pairs) when the last value may win, or check the keys first
 M:System.Collections.Immutable.IImmutableDictionary`2.SetItems(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{`0,`1}})	total		
-M:System.Collections.Immutable.IImmutableList`1.IndexOf(`0,System.Int32,System.Int32,System.Collections.Generic.IEqualityComparer{`0})	partial		check index and count against Count first
+M:System.Collections.Immutable.IImmutableList`1.IndexOf(`0,System.Int32,System.Int32,System.Collections.Generic.IEqualityComparer{`0})	partial	index >= 0 && count >= 0 && index + count <= n	check index and count against Count first
 M:System.Collections.Immutable.IImmutableList`1.Insert(System.Int32,`0)	partial	index >= 0 && index <= n	check index <= Count first
 M:System.Collections.Immutable.IImmutableList`1.InsertRange(System.Int32,System.Collections.Generic.IEnumerable{`0})	partial	index >= 0 && index <= n	check index <= Count first
-M:System.Collections.Immutable.IImmutableList`1.LastIndexOf(`0,System.Int32,System.Int32,System.Collections.Generic.IEqualityComparer{`0})	partial		check index and count against Count first
+M:System.Collections.Immutable.IImmutableList`1.LastIndexOf(`0,System.Int32,System.Int32,System.Collections.Generic.IEqualityComparer{`0})	partial	(index == 0 && count == 0) || (index >= 0 && index < n && count >= 0 && count <= index + 1)	check index and count against Count first
 M:System.Collections.Immutable.IImmutableList`1.RemoveAt(System.Int32)	partial	index >= 0 && index < n	check index < Count first
-M:System.Collections.Immutable.IImmutableList`1.RemoveRange(System.Int32,System.Int32)	partial		check index and count against Count first
+M:System.Collections.Immutable.IImmutableList`1.RemoveRange(System.Int32,System.Int32)	partial	index >= 0 && count >= 0 && index + count <= n	check index and count against Count first
 M:System.Collections.Immutable.IImmutableList`1.Replace(`0,`0,System.Collections.Generic.IEqualityComparer{`0})	partial		find the index with IndexOf and call SetItem when it is >= 0
 M:System.Collections.Immutable.IImmutableList`1.SetItem(System.Int32,`0)	partial	index >= 0 && index < n	check index < Count first
 M:System.Collections.Immutable.IImmutableQueue`1.Dequeue	partial	n > 0	check IsEmpty first
@@ -615,13 +615,13 @@ M:System.Collections.Immutable.ImmutableArray.BinarySearch``1(System.Collections
 M:System.Collections.Immutable.ImmutableArray.BinarySearch``1(System.Collections.Immutable.ImmutableArray{``0},``0)	partial	comparable(T)	ImmutableArray.BinarySearch(array, value, comparer) with an explicit comparer, over values of one comparable type
 M:System.Collections.Immutable.ImmutableArray.BinarySearch``1(System.Collections.Immutable.ImmutableArray{``0},``0,System.Collections.Generic.IComparer{``0})	partial	comparable(T) || comparer(comparer)	pass a non-null comparer for the element type
 M:System.Collections.Immutable.ImmutableArray.CreateBuilder``1(System.Int32)	partial	initialCapacity >= 0	check initialCapacity >= 0 first
-M:System.Collections.Immutable.ImmutableArray.CreateRange``2(System.Collections.Immutable.ImmutableArray{``0},System.Int32,System.Int32,System.Func{``0,``1})	partial		items.Skip(start).Take(length).Select(selector) or check the range first
-M:System.Collections.Immutable.ImmutableArray.CreateRange``3(System.Collections.Immutable.ImmutableArray{``0},System.Int32,System.Int32,System.Func{``0,``1,``2},``1)	partial		items.Skip(start).Take(length).Select(x => selector(x, arg)) or check the range first
-M:System.Collections.Immutable.ImmutableArray.Create``1(System.Collections.Immutable.ImmutableArray{``0},System.Int32,System.Int32)	partial		items.Skip(start).Take(length) or check the range first
-M:System.Collections.Immutable.ImmutableArray.Create``1(``0[],System.Int32,System.Int32)	partial		check start and length against items.Length first
+M:System.Collections.Immutable.ImmutableArray.CreateRange``2(System.Collections.Immutable.ImmutableArray{``0},System.Int32,System.Int32,System.Func{``0,``1})	partial	start >= 0 && length >= 0 && start + length <= n	items.Skip(start).Take(length).Select(selector) or check the range first
+M:System.Collections.Immutable.ImmutableArray.CreateRange``3(System.Collections.Immutable.ImmutableArray{``0},System.Int32,System.Int32,System.Func{``0,``1,``2},``1)	partial	start >= 0 && length >= 0 && start + length <= n	items.Skip(start).Take(length).Select(x => selector(x, arg)) or check the range first
+M:System.Collections.Immutable.ImmutableArray.Create``1(System.Collections.Immutable.ImmutableArray{``0},System.Int32,System.Int32)	partial	start >= 0 && length >= 0 && start + length <= n	items.Skip(start).Take(length) or check the range first
+M:System.Collections.Immutable.ImmutableArray.Create``1(``0[],System.Int32,System.Int32)	partial	start >= 0 && length >= 0 && start + length <= n	check start and length against items.Length first
 M:System.Collections.Immutable.ImmutableArray`1.AddRange(System.Collections.Immutable.ImmutableArray{`0},System.Int32)	partial		check 0 <= length <= items.Length first
 M:System.Collections.Immutable.ImmutableArray`1.AddRange(`0[],System.Int32)	partial		check 0 <= length <= items.Length first
-M:System.Collections.Immutable.ImmutableArray`1.AsSpan(System.Int32,System.Int32)	partial		check start and length against Length first
+M:System.Collections.Immutable.ImmutableArray`1.AsSpan(System.Int32,System.Int32)	partial	start >= 0 && length >= 0 && start + length <= n	check start and length against Length first
 M:System.Collections.Immutable.ImmutableArray`1.As``1	total		
 M:System.Collections.Immutable.ImmutableArray`1.Builder.AddRange(System.Collections.Immutable.ImmutableArray{`0},System.Int32)	partial,effect		ImmutableArray.AddRange after checking 0 <= length <= items.Length
 M:System.Collections.Immutable.ImmutableArray`1.Builder.AddRange(`0[],System.Int32)	partial,effect		ImmutableArray.AddRange after checking 0 <= length <= items.Length
@@ -629,8 +629,8 @@ M:System.Collections.Immutable.ImmutableArray`1.Builder.CopyTo(System.Int32,`0[]
 M:System.Collections.Immutable.ImmutableArray`1.Builder.CopyTo(`0[],System.Int32)	partial,effect		builder.ToArray()
 M:System.Collections.Immutable.ImmutableArray`1.Builder.IndexOf(`0,System.Int32)	partial	0 <= startIndex && startIndex <= n	check 0 <= startIndex && startIndex <= Count first, or use IndexOf(item)
 M:System.Collections.Immutable.ImmutableArray`1.Builder.IndexOf(`0,System.Int32,System.Collections.Generic.IEqualityComparer{`0})	partial	0 <= startIndex && startIndex <= n	check 0 <= startIndex && startIndex <= Count first, or use IndexOf(item)
-M:System.Collections.Immutable.ImmutableArray`1.Builder.IndexOf(`0,System.Int32,System.Int32)	partial		check startIndex and count against Count first
-M:System.Collections.Immutable.ImmutableArray`1.Builder.IndexOf(`0,System.Int32,System.Int32,System.Collections.Generic.IEqualityComparer{`0})	partial		check startIndex and count against Count first
+M:System.Collections.Immutable.ImmutableArray`1.Builder.IndexOf(`0,System.Int32,System.Int32)	partial	startIndex >= 0 && count >= 0 && startIndex + count <= n	check startIndex and count against Count first
+M:System.Collections.Immutable.ImmutableArray`1.Builder.IndexOf(`0,System.Int32,System.Int32,System.Collections.Generic.IEqualityComparer{`0})	partial	startIndex >= 0 && count >= 0 && startIndex + count <= n	check startIndex and count against Count first
 M:System.Collections.Immutable.ImmutableArray`1.Builder.Insert(System.Int32,`0)	partial,effect	index >= 0 && index <= n	ImmutableArray.Insert(index, item) after checking the index
 M:System.Collections.Immutable.ImmutableArray`1.Builder.InsertRange(System.Int32,System.Collections.Generic.IEnumerable{`0})	partial,effect	index >= 0 && index <= n	ImmutableArray.InsertRange(index, items) after checking the index
 M:System.Collections.Immutable.ImmutableArray`1.Builder.InsertRange(System.Int32,System.Collections.Immutable.ImmutableArray{`0})	partial,effect	index >= 0 && index <= n	ImmutableArray.InsertRange(index, items) after checking the index
@@ -640,7 +640,7 @@ M:System.Collections.Immutable.ImmutableArray`1.Builder.LastIndexOf(`0,System.In
 M:System.Collections.Immutable.ImmutableArray`1.Builder.LastIndexOf(`0,System.Int32,System.Int32,System.Collections.Generic.IEqualityComparer{`0})	partial	startIndex >= 0 && count >= 0 && count <= startIndex + 1 && !(startIndex >= n && !(startIndex == 0 && count == 0))	check the bounds first, or use LastIndexOf(item)
 M:System.Collections.Immutable.ImmutableArray`1.Builder.MoveToImmutable	partial,effect		ToImmutable(), which copies and leaves the builder as it is
 M:System.Collections.Immutable.ImmutableArray`1.Builder.RemoveAt(System.Int32)	partial,effect	index >= 0 && index < n	ImmutableArray.RemoveAt(index) after checking the index
-M:System.Collections.Immutable.ImmutableArray`1.Builder.RemoveRange(System.Int32,System.Int32)	partial,effect		ImmutableArray.RemoveRange(index, length) after checking the range
+M:System.Collections.Immutable.ImmutableArray`1.Builder.RemoveRange(System.Int32,System.Int32)	partial,effect	index >= 0 && length >= 0 && index + length <= n	ImmutableArray.RemoveRange(index, length) after checking the range
 M:System.Collections.Immutable.ImmutableArray`1.Builder.Replace(`0,`0)	effect		work on an ImmutableArray<T> and return a new array instead of changing the builder
 M:System.Collections.Immutable.ImmutableArray`1.Builder.Replace(`0,`0,System.Collections.Generic.IEqualityComparer{`0})	effect		work on an ImmutableArray<T> and return a new array instead of changing the builder
 M:System.Collections.Immutable.ImmutableArray`1.Builder.Sort	partial,effect	comparable(T)	ImmutableArray<T>.Sort(comparer) with an explicit comparer, returning a new array
@@ -659,8 +659,8 @@ M:System.Collections.Immutable.ImmutableArray`1.CopyTo(`0[],System.Int32)	partia
 M:System.Collections.Immutable.ImmutableArray`1.GetHashCode	hidden(hash)		compare contents with SequenceEqual instead of hashing
 M:System.Collections.Immutable.ImmutableArray`1.IndexOf(`0,System.Int32)	partial	0 <= startIndex && startIndex <= n	check 0 <= startIndex && startIndex <= Length first, or use IndexOf(item)
 M:System.Collections.Immutable.ImmutableArray`1.IndexOf(`0,System.Int32,System.Collections.Generic.IEqualityComparer{`0})	partial	0 <= startIndex && startIndex <= n	check 0 <= startIndex && startIndex <= Length first, or use IndexOf(item)
-M:System.Collections.Immutable.ImmutableArray`1.IndexOf(`0,System.Int32,System.Int32)	partial		check startIndex and count against Length first
-M:System.Collections.Immutable.ImmutableArray`1.IndexOf(`0,System.Int32,System.Int32,System.Collections.Generic.IEqualityComparer{`0})	partial		check startIndex >= 0, count >= 0 and startIndex + count <= Length first
+M:System.Collections.Immutable.ImmutableArray`1.IndexOf(`0,System.Int32,System.Int32)	partial	startIndex >= 0 && count >= 0 && startIndex + count <= n	check startIndex and count against Length first
+M:System.Collections.Immutable.ImmutableArray`1.IndexOf(`0,System.Int32,System.Int32,System.Collections.Generic.IEqualityComparer{`0})	partial	startIndex >= 0 && count >= 0 && startIndex + count <= n	check startIndex >= 0, count >= 0 and startIndex + count <= Length first
 M:System.Collections.Immutable.ImmutableArray`1.Insert(System.Int32,`0)	partial	index >= 0 && index <= n	check index <= Length first
 M:System.Collections.Immutable.ImmutableArray`1.InsertRange(System.Int32,System.Collections.Generic.IEnumerable{`0})	partial	index >= 0 && index <= n	check index <= Length first
 M:System.Collections.Immutable.ImmutableArray`1.InsertRange(System.Int32,System.Collections.Immutable.ImmutableArray{`0})	partial	index >= 0 && index <= n	check index <= Length first
@@ -718,9 +718,9 @@ M:System.Collections.Immutable.ImmutableInterlocked.Update``1(``0@,System.Func{`
 M:System.Collections.Immutable.ImmutableInterlocked.Update``2(System.Collections.Immutable.ImmutableArray{``0}@,System.Func{System.Collections.Immutable.ImmutableArray{``0},``1,System.Collections.Immutable.ImmutableArray{``0}},``1)	effect		return transformer(value, transformerArgument) instead of updating shared storage
 M:System.Collections.Immutable.ImmutableInterlocked.Update``2(``0@,System.Func{``0,``1,``0},``1)	effect		return transformer(value, transformerArgument) instead of updating shared storage
 M:System.Collections.Immutable.ImmutableList.IndexOf``1(System.Collections.Immutable.IImmutableList{``0},``0,System.Int32)	partial	0 <= startIndex && startIndex <= n	check 0 <= startIndex && startIndex <= list.Count first, or use IndexOf(item)
-M:System.Collections.Immutable.ImmutableList.IndexOf``1(System.Collections.Immutable.IImmutableList{``0},``0,System.Int32,System.Int32)	partial		check startIndex and count against Count first
+M:System.Collections.Immutable.ImmutableList.IndexOf``1(System.Collections.Immutable.IImmutableList{``0},``0,System.Int32,System.Int32)	partial	startIndex >= 0 && count >= 0 && startIndex + count <= n	check startIndex and count against Count first
 M:System.Collections.Immutable.ImmutableList.LastIndexOf``1(System.Collections.Immutable.IImmutableList{``0},``0,System.Int32)	partial	(n == 0 && startIndex == 0) || (0 <= startIndex && startIndex < n)	check the bound first, or use LastIndexOf(item)
-M:System.Collections.Immutable.ImmutableList.LastIndexOf``1(System.Collections.Immutable.IImmutableList{``0},``0,System.Int32,System.Int32)	partial		check startIndex and count against Count first
+M:System.Collections.Immutable.ImmutableList.LastIndexOf``1(System.Collections.Immutable.IImmutableList{``0},``0,System.Int32,System.Int32)	partial	(startIndex == 0 && count == 0) || (startIndex >= 0 && startIndex < n && count >= 0 && count <= startIndex + 1)	check startIndex and count against Count first
 M:System.Collections.Immutable.ImmutableList.Replace``1(System.Collections.Immutable.IImmutableList{``0},``0,``0)	partial		find the index with IndexOf and call SetItem when it is >= 0
 M:System.Collections.Immutable.ImmutableList`1.BinarySearch(System.Int32,System.Int32,`0,System.Collections.Generic.IComparer{`0})	partial	(comparable(T) || comparer(comparer)) && index >= 0 && count >= 0	pass a non-null comparer and check index >= 0 && count >= 0 first
 M:System.Collections.Immutable.ImmutableList`1.BinarySearch(`0)	partial	comparable(T)	BinarySearch(item, comparer) with an explicit comparer, over values of one comparable type
@@ -730,14 +730,14 @@ M:System.Collections.Immutable.ImmutableList`1.Builder.BinarySearch(`0)	partial	
 M:System.Collections.Immutable.ImmutableList`1.Builder.BinarySearch(`0,System.Collections.Generic.IComparer{`0})	partial	comparable(T) || comparer(comparer)	pass a non-null comparer
 M:System.Collections.Immutable.ImmutableList`1.Builder.CopyTo(System.Int32,`0[],System.Int32,System.Int32)	partial,effect		builder.ToImmutable().GetRange(index, count).ToArray() after checking the range
 M:System.Collections.Immutable.ImmutableList`1.Builder.CopyTo(`0[],System.Int32)	partial,effect		builder.ToImmutable().ToArray()
-M:System.Collections.Immutable.ImmutableList`1.Builder.FindIndex(System.Int32,System.Int32,System.Predicate{`0})	partial		check startIndex and count against Count first
+M:System.Collections.Immutable.ImmutableList`1.Builder.FindIndex(System.Int32,System.Int32,System.Predicate{`0})	partial	startIndex >= 0 && count >= 0 && startIndex + count <= n	check startIndex and count against Count first
 M:System.Collections.Immutable.ImmutableList`1.Builder.FindIndex(System.Int32,System.Predicate{`0})	partial	0 <= startIndex && startIndex <= n	check 0 <= startIndex && startIndex <= Count first, or use FindIndex(match)
 M:System.Collections.Immutable.ImmutableList`1.Builder.FindLastIndex(System.Int32,System.Int32,System.Predicate{`0})	partial	startIndex >= 0 && count >= 0 && count <= startIndex + 1 && !(startIndex >= n && !(startIndex == 0 && count == 0))	check the bounds first, or use FindLastIndex(match)
 M:System.Collections.Immutable.ImmutableList`1.Builder.FindLastIndex(System.Int32,System.Predicate{`0})	partial	(n == 0 && startIndex == 0) || (0 <= startIndex && startIndex < n)	check the bound first, or use FindLastIndex(match)
-M:System.Collections.Immutable.ImmutableList`1.Builder.GetRange(System.Int32,System.Int32)	partial		builder.ToImmutable().Skip(index).Take(count) or check the range first
+M:System.Collections.Immutable.ImmutableList`1.Builder.GetRange(System.Int32,System.Int32)	partial	index >= 0 && count >= 0 && index + count <= n	builder.ToImmutable().Skip(index).Take(count) or check the range first
 M:System.Collections.Immutable.ImmutableList`1.Builder.IndexOf(`0,System.Int32)	partial	0 <= index && index <= n	check 0 <= index && index <= Count first, or use IndexOf(item)
-M:System.Collections.Immutable.ImmutableList`1.Builder.IndexOf(`0,System.Int32,System.Int32)	partial		check index and count against Count first
-M:System.Collections.Immutable.ImmutableList`1.Builder.IndexOf(`0,System.Int32,System.Int32,System.Collections.Generic.IEqualityComparer{`0})	partial		check index and count against Count first
+M:System.Collections.Immutable.ImmutableList`1.Builder.IndexOf(`0,System.Int32,System.Int32)	partial	index >= 0 && count >= 0 && index + count <= n	check index and count against Count first
+M:System.Collections.Immutable.ImmutableList`1.Builder.IndexOf(`0,System.Int32,System.Int32,System.Collections.Generic.IEqualityComparer{`0})	partial	index >= 0 && count >= 0 && index + count <= n	check index and count against Count first
 M:System.Collections.Immutable.ImmutableList`1.Builder.Insert(System.Int32,`0)	partial,effect	0 <= index && index <= n	check index <= Count first; ImmutableList<T>.Insert for a new list
 M:System.Collections.Immutable.ImmutableList`1.Builder.InsertRange(System.Int32,System.Collections.Generic.IEnumerable{`0})	partial,effect	index >= 0 && index <= n	ImmutableList.InsertRange(index, items) after checking the index
 M:System.Collections.Immutable.ImmutableList`1.Builder.ItemRef(System.Int32)	partial	index >= 0 && index < n	check index < Count first
@@ -745,10 +745,10 @@ M:System.Collections.Immutable.ImmutableList`1.Builder.LastIndexOf(`0,System.Int
 M:System.Collections.Immutable.ImmutableList`1.Builder.LastIndexOf(`0,System.Int32,System.Int32)	partial	startIndex >= 0 && count >= 0 && count <= startIndex + 1 && !(startIndex >= n && !(startIndex == 0 && count == 0))	check the bounds first, or use LastIndexOf(item)
 M:System.Collections.Immutable.ImmutableList`1.Builder.LastIndexOf(`0,System.Int32,System.Int32,System.Collections.Generic.IEqualityComparer{`0})	partial	startIndex >= 0 && count >= 0 && count <= startIndex + 1 && !(startIndex >= n && !(startIndex == 0 && count == 0))	check the bounds first, or use LastIndexOf(item)
 M:System.Collections.Immutable.ImmutableList`1.Builder.RemoveAt(System.Int32)	partial,effect	index >= 0 && index < n	ImmutableList.RemoveAt(index) after checking the index
-M:System.Collections.Immutable.ImmutableList`1.Builder.RemoveRange(System.Int32,System.Int32)	partial,effect		ImmutableList.RemoveRange(index, count) after checking the range
+M:System.Collections.Immutable.ImmutableList`1.Builder.RemoveRange(System.Int32,System.Int32)	partial,effect	index >= 0 && count >= 0 && index + count <= n	ImmutableList.RemoveRange(index, count) after checking the range
 M:System.Collections.Immutable.ImmutableList`1.Builder.Replace(`0,`0)	partial,effect		check IndexOf(oldValue) >= 0 first, and work on an ImmutableList<T> (SetItem) instead of the builder
 M:System.Collections.Immutable.ImmutableList`1.Builder.Replace(`0,`0,System.Collections.Generic.IEqualityComparer{`0})	partial,effect		check IndexOf(oldValue) >= 0 first, and work on an ImmutableList<T> (SetItem) instead of the builder
-M:System.Collections.Immutable.ImmutableList`1.Builder.Reverse(System.Int32,System.Int32)	partial,effect		ImmutableList.Reverse(index, count) on an immutable value after checking the range
+M:System.Collections.Immutable.ImmutableList`1.Builder.Reverse(System.Int32,System.Int32)	partial,effect	index >= 0 && count >= 0 && index + count <= n	ImmutableList.Reverse(index, count) on an immutable value after checking the range
 M:System.Collections.Immutable.ImmutableList`1.Builder.Sort	partial,effect	comparable(T)	ImmutableList<T>.Sort(comparer) with an explicit comparer, returning a new list
 M:System.Collections.Immutable.ImmutableList`1.Builder.Sort(System.Collections.Generic.IComparer{`0})	partial,effect	comparable(T) || comparer(comparer)	ImmutableList<T>.Sort with a non-null comparer, returning a new list
 M:System.Collections.Immutable.ImmutableList`1.Builder.Sort(System.Comparison{`0})	effect		ImmutableList.Sort(comparison)
@@ -757,21 +757,21 @@ M:System.Collections.Immutable.ImmutableList`1.Builder.get_Item(System.Int32)	pa
 M:System.Collections.Immutable.ImmutableList`1.Builder.set_Item(System.Int32,`0)	partial,effect	index >= 0 && index <= n - 1	check 0 <= index < Count first; use ImmutableList<T>.SetItem instead of the setter
 M:System.Collections.Immutable.ImmutableList`1.CopyTo(System.Int32,`0[],System.Int32,System.Int32)	partial,effect		list.GetRange(index, count).ToArray() after checking the range
 M:System.Collections.Immutable.ImmutableList`1.CopyTo(`0[],System.Int32)	partial,effect		list.ToArray()
-M:System.Collections.Immutable.ImmutableList`1.FindIndex(System.Int32,System.Int32,System.Predicate{`0})	partial		check startIndex and count against Count first
+M:System.Collections.Immutable.ImmutableList`1.FindIndex(System.Int32,System.Int32,System.Predicate{`0})	partial	startIndex >= 0 && count >= 0 && startIndex + count <= n	check startIndex and count against Count first
 M:System.Collections.Immutable.ImmutableList`1.FindIndex(System.Int32,System.Predicate{`0})	partial	0 <= startIndex && startIndex <= n	check 0 <= startIndex && startIndex <= Count first, or use FindIndex(match)
 M:System.Collections.Immutable.ImmutableList`1.FindLastIndex(System.Int32,System.Int32,System.Predicate{`0})	partial	startIndex >= 0 && count >= 0 && count <= startIndex + 1 && !(startIndex >= n && !(startIndex == 0 && count == 0))	check the bounds first, or use FindLastIndex(match)
 M:System.Collections.Immutable.ImmutableList`1.FindLastIndex(System.Int32,System.Predicate{`0})	partial	(n == 0 && startIndex == 0) || (0 <= startIndex && startIndex < n)	check the bound first, or use FindLastIndex(match)
-M:System.Collections.Immutable.ImmutableList`1.GetRange(System.Int32,System.Int32)	partial		list.Skip(index).Take(count) or check the range first
-M:System.Collections.Immutable.ImmutableList`1.IndexOf(`0,System.Int32,System.Int32,System.Collections.Generic.IEqualityComparer{`0})	partial		check index and count against Count first
+M:System.Collections.Immutable.ImmutableList`1.GetRange(System.Int32,System.Int32)	partial	index >= 0 && count >= 0 && index + count <= n	list.Skip(index).Take(count) or check the range first
+M:System.Collections.Immutable.ImmutableList`1.IndexOf(`0,System.Int32,System.Int32,System.Collections.Generic.IEqualityComparer{`0})	partial	index >= 0 && count >= 0 && index + count <= n	check index and count against Count first
 M:System.Collections.Immutable.ImmutableList`1.Insert(System.Int32,`0)	partial	index >= 0 && index <= n	check index <= Count first
 M:System.Collections.Immutable.ImmutableList`1.InsertRange(System.Int32,System.Collections.Generic.IEnumerable{`0})	partial	index >= 0 && index <= n	check index <= Count first
 M:System.Collections.Immutable.ImmutableList`1.ItemRef(System.Int32)	partial	index >= 0 && index < n	check index < Count first
 M:System.Collections.Immutable.ImmutableList`1.LastIndexOf(`0,System.Int32,System.Int32,System.Collections.Generic.IEqualityComparer{`0})	partial	index >= 0 && count >= 0 && count <= index + 1 && !(index >= n && !(index == 0 && count == 0))	check the bounds first, or use LastIndexOf(item)
 M:System.Collections.Immutable.ImmutableList`1.RemoveAt(System.Int32)	partial	index >= 0 && index < n	check index < Count first
-M:System.Collections.Immutable.ImmutableList`1.RemoveRange(System.Int32,System.Int32)	partial		check index and count against Count first
+M:System.Collections.Immutable.ImmutableList`1.RemoveRange(System.Int32,System.Int32)	partial	index >= 0 && count >= 0 && index + count <= n	check index and count against Count first
 M:System.Collections.Immutable.ImmutableList`1.Replace(`0,`0)	partial		find the index with IndexOf and call SetItem when it is >= 0
 M:System.Collections.Immutable.ImmutableList`1.Replace(`0,`0,System.Collections.Generic.IEqualityComparer{`0})	partial		find the index with IndexOf(oldValue, 0, Count, equalityComparer) and call SetItem when it is >= 0
-M:System.Collections.Immutable.ImmutableList`1.Reverse(System.Int32,System.Int32)	partial		check index and count against Count first
+M:System.Collections.Immutable.ImmutableList`1.Reverse(System.Int32,System.Int32)	partial	index >= 0 && count >= 0 && index + count <= n	check index and count against Count first
 M:System.Collections.Immutable.ImmutableList`1.SetItem(System.Int32,`0)	partial	index >= 0 && index < n	check index < Count first
 M:System.Collections.Immutable.ImmutableList`1.Sort	partial	comparable(T)	Sort(comparer) with an explicit comparer, over values of one comparable type
 M:System.Collections.Immutable.ImmutableList`1.Sort(System.Collections.Generic.IComparer{`0})	partial	comparable(T) || comparer(comparer)	pass a non-null comparer
@@ -879,8 +879,8 @@ M:System.Convert.FromHexString(System.String,System.Span{System.Byte},System.Int
 M:System.Convert.ToBase64CharArray(System.Byte[],System.Int32,System.Int32,System.Char[],System.Int32)	partial,effect		Convert.ToBase64String(bytes.AsSpan(offsetIn, length)) after a range check; it returns a new string
 M:System.Convert.ToBase64CharArray(System.Byte[],System.Int32,System.Int32,System.Char[],System.Int32,System.Base64FormattingOptions)	partial,effect		Convert.ToBase64String(bytes.AsSpan(offsetIn, length)) after a range check; it returns a new string
 M:System.Convert.ToBase64String(System.Byte[],System.Base64FormattingOptions)	partial	options >= 0 && options <= 1	pass Base64FormattingOptions.None or InsertLineBreaks
-M:System.Convert.ToBase64String(System.Byte[],System.Int32,System.Int32)	partial		check offset >= 0, length >= 0 and offset + length <= inArray.Length first
-M:System.Convert.ToBase64String(System.Byte[],System.Int32,System.Int32,System.Base64FormattingOptions)	partial		check offset >= 0, length >= 0 and offset + length <= inArray.Length first and pass None or InsertLineBreaks
+M:System.Convert.ToBase64String(System.Byte[],System.Int32,System.Int32)	partial	offset >= 0 && length >= 0 && offset + length <= n	check offset >= 0, length >= 0 and offset + length <= inArray.Length first
+M:System.Convert.ToBase64String(System.Byte[],System.Int32,System.Int32,System.Base64FormattingOptions)	partial	offset >= 0 && length >= 0 && offset + length <= n && options >= 0 && options <= 1	check offset >= 0, length >= 0 and offset + length <= inArray.Length first and pass None or InsertLineBreaks
 M:System.Convert.ToBase64String(System.ReadOnlySpan{System.Byte},System.Base64FormattingOptions)	partial	options >= 0 && options <= 1	pass Base64FormattingOptions.None or InsertLineBreaks
 M:System.Convert.ToBoolean(System.Boolean)	total		
 M:System.Convert.ToBoolean(System.Byte)	total		
@@ -992,10 +992,10 @@ M:System.Convert.ToDouble(System.UInt16)	total
 M:System.Convert.ToDouble(System.UInt32)	total		
 M:System.Convert.ToDouble(System.UInt64)	total		
 M:System.Convert.ToHexString(System.Byte[])	limit		
-M:System.Convert.ToHexString(System.Byte[],System.Int32,System.Int32)	partial		check offset >= 0, length >= 0 and offset + length <= inArray.Length first
+M:System.Convert.ToHexString(System.Byte[],System.Int32,System.Int32)	partial	offset >= 0 && length >= 0 && offset + length <= n	check offset >= 0, length >= 0 and offset + length <= inArray.Length first
 M:System.Convert.ToHexString(System.ReadOnlySpan{System.Byte})	limit		
 M:System.Convert.ToHexStringLower(System.Byte[])	limit		
-M:System.Convert.ToHexStringLower(System.Byte[],System.Int32,System.Int32)	partial		check offset >= 0, length >= 0 and offset + length <= inArray.Length first
+M:System.Convert.ToHexStringLower(System.Byte[],System.Int32,System.Int32)	partial	offset >= 0 && length >= 0 && offset + length <= n	check offset >= 0, length >= 0 and offset + length <= inArray.Length first
 M:System.Convert.ToHexStringLower(System.ReadOnlySpan{System.Byte})	limit		
 M:System.Convert.ToInt16(System.Boolean)	total		
 M:System.Convert.ToInt16(System.Byte)	total		
@@ -1233,7 +1233,7 @@ M:System.DateTime.ToString(System.String,System.IFormatProvider)	partial,hidden(
 M:System.DateTime.ToUniversalTime	hidden(timezone)		TimeZoneInfo.ConvertTimeToUtc(dateTime, zone) with the zone passed in
 M:System.DateTime.TryParse(System.String,System.DateTime@)	hidden(clock),hidden(timezone),hidden(culture)		DateTime.TryParseExact(s, format, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal plus AdjustToUniversal, out var d)
 M:System.DateTime.TryParse(System.String,System.IFormatProvider,System.DateTime@)	hidden(clock),hidden(timezone)		DateTime.TryParseExact with a format that includes the date and DateTimeStyles.AssumeUniversal plus AdjustToUniversal
-M:System.DateTime.TryParse(System.String,System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTime@)	partial,hidden(clock),hidden(timezone)		TryParseExact with valid styles such as AssumeUniversal plus AdjustToUniversal and a format that includes the date
+M:System.DateTime.TryParse(System.String,System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTime@)	partial,hidden(clock),hidden(timezone)	(styles >= 0 && styles <= 95) || (styles >= 128 && styles <= 143)	TryParseExact with valid styles such as AssumeUniversal plus AdjustToUniversal and a format that includes the date
 M:System.DateTime.TryParseExact(System.ReadOnlySpan{System.Char},System.ReadOnlySpan{System.Char},System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTime@)	partial,hidden(clock),hidden(timezone)	format(format) && ((style >= 0 && style <= 95) || (style >= 128 && style <= 143))	pass valid styles such as AssumeUniversal plus AdjustToUniversal and a format that includes the date	dated(format) && ((style >= 80 && style <= 95) || zonefree(format) && ((style >= 0 && style <= 15) || (style >= 128 && style <= 143)))
 M:System.DateTime.TryParseExact(System.ReadOnlySpan{System.Char},System.String[],System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTime@)	partial,hidden(clock),hidden(timezone)	format(formats) && ((style >= 0 && style <= 95) || (style >= 128 && style <= 143))	pass valid styles such as AssumeUniversal plus AdjustToUniversal and formats that include the date	dated(formats) && ((style >= 80 && style <= 95) || zonefree(formats) && ((style >= 0 && style <= 15) || (style >= 128 && style <= 143)))
 M:System.DateTime.TryParseExact(System.String,System.String,System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTime@)	partial,hidden(clock),hidden(timezone)	format(format) && ((style >= 0 && style <= 95) || (style >= 128 && style <= 143))	pass a valid constant format that includes the date and valid styles such as AssumeUniversal plus AdjustToUniversal	dated(format) && ((style >= 80 && style <= 95) || zonefree(format) && ((style >= 0 && style <= 15) || (style >= 128 && style <= 143)))
@@ -1282,7 +1282,7 @@ M:System.DateTimeOffset.ToString(System.String)	partial,hidden(culture)		ToStrin
 M:System.DateTimeOffset.ToString(System.String,System.IFormatProvider)	partial	format(format) && invariant(formatProvider)	a valid format other than U with CultureInfo.InvariantCulture
 M:System.DateTimeOffset.TryParse(System.String,System.DateTimeOffset@)	hidden(clock),hidden(timezone),hidden(culture)		DateTimeOffset.TryParseExact(input, format, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var d)
 M:System.DateTimeOffset.TryParse(System.String,System.IFormatProvider,System.DateTimeOffset@)	hidden(clock),hidden(timezone)		DateTimeOffset.TryParseExact with a format that includes date and offset and DateTimeStyles.AssumeUniversal
-M:System.DateTimeOffset.TryParse(System.String,System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTimeOffset@)	partial,hidden(clock),hidden(timezone)		TryParseExact with DateTimeStyles.AssumeUniversal and a format that includes date and offset
+M:System.DateTimeOffset.TryParse(System.String,System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTimeOffset@)	partial,hidden(clock),hidden(timezone)	(styles >= 0 && styles <= 7) || (styles >= 16 && styles <= 23) || (styles >= 32 && styles <= 39) || (styles >= 48 && styles <= 55) || (styles >= 64 && styles <= 71) || (styles >= 80 && styles <= 87) || (styles >= 128 && styles <= 135) || (styles >= 144 && styles <= 151) || (styles >= 160 && styles <= 167) || (styles >= 176 && styles <= 183) || (styles >= 192 && styles <= 199) || (styles >= 208 && styles <= 215)	TryParseExact with DateTimeStyles.AssumeUniversal and a format that includes date and offset
 M:System.DateTimeOffset.TryParseExact(System.ReadOnlySpan{System.Char},System.ReadOnlySpan{System.Char},System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTimeOffset@)	partial,hidden(clock),hidden(timezone)	format(format) && ((styles >= 0 && styles <= 7) || (styles >= 16 && styles <= 23) || (styles >= 32 && styles <= 39) || (styles >= 48 && styles <= 55) || (styles >= 64 && styles <= 71) || (styles >= 80 && styles <= 87) || (styles >= 128 && styles <= 135) || (styles >= 144 && styles <= 151) || (styles >= 160 && styles <= 167) || (styles >= 176 && styles <= 183) || (styles >= 192 && styles <= 199) || (styles >= 208 && styles <= 215))	pass DateTimeStyles.AssumeUniversal and a format that includes date and offset	dated(format) && (zoned(format) || (styles >= 64 && styles <= 95) || (styles >= 192 && styles <= 223))
 M:System.DateTimeOffset.TryParseExact(System.ReadOnlySpan{System.Char},System.String[],System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTimeOffset@)	partial,hidden(clock),hidden(timezone)	format(formats) && ((styles >= 0 && styles <= 7) || (styles >= 16 && styles <= 23) || (styles >= 32 && styles <= 39) || (styles >= 48 && styles <= 55) || (styles >= 64 && styles <= 71) || (styles >= 80 && styles <= 87) || (styles >= 128 && styles <= 135) || (styles >= 144 && styles <= 151) || (styles >= 160 && styles <= 167) || (styles >= 176 && styles <= 183) || (styles >= 192 && styles <= 199) || (styles >= 208 && styles <= 215))	pass DateTimeStyles.AssumeUniversal and formats that include date and offset	dated(formats) && (zoned(formats) || (styles >= 64 && styles <= 95) || (styles >= 192 && styles <= 223))
 M:System.DateTimeOffset.TryParseExact(System.String,System.String,System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTimeOffset@)	partial,hidden(clock),hidden(timezone)	format(format) && ((styles >= 0 && styles <= 7) || (styles >= 16 && styles <= 23) || (styles >= 32 && styles <= 39) || (styles >= 48 && styles <= 55) || (styles >= 64 && styles <= 71) || (styles >= 80 && styles <= 87) || (styles >= 128 && styles <= 135) || (styles >= 144 && styles <= 151) || (styles >= 160 && styles <= 167) || (styles >= 176 && styles <= 183) || (styles >= 192 && styles <= 199) || (styles >= 208 && styles <= 215))	pass a valid constant format that includes date and offset, and DateTimeStyles.AssumeUniversal	dated(format) && (zoned(format) || (styles >= 64 && styles <= 95) || (styles >= 192 && styles <= 223))
@@ -1392,7 +1392,7 @@ M:System.Double.Round(System.Double,System.Int32,System.MidpointRounding)	partia
 M:System.Double.Round(System.Double,System.MidpointRounding)	partial	mode >= 0 && mode <= 4	pass a defined MidpointRounding
 M:System.Double.Sign(System.Double)	limit		
 M:System.Double.ToString(System.String)	partial,hidden(culture)	format(format)	ToString(format, CultureInfo.InvariantCulture) with a valid format
-M:System.Double.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.Double@)	partial	style >= 0 && style <= 511	pass a NumberStyles without AllowHexSpecifier, AllowBinarySpecifier or undefined bits
+M:System.Double.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.Double@)	partial	(style >= 0 && style <= 511) || (style >= 640 && style <= 647) || (style >= 672 && style <= 679)	pass NumberStyles.Float or NumberStyles.HexFloat
 M:System.Enum.CompareTo(System.Object)	partial		compare the typed enum values
 M:System.Enum.Format(System.Type,System.Object,System.String)	partial		value.ToString(format) on a typed enum with G, D, X or F
 M:System.Enum.GetHashCode	total		
@@ -1480,11 +1480,11 @@ M:System.Globalization.CompareInfo.GetCompareInfo(System.Int32,System.Reflection
 M:System.Globalization.CompareInfo.GetCompareInfo(System.String)	partial,hidden(platform)		use CultureInfo.InvariantCulture.CompareInfo or take the CompareInfo as a parameter
 M:System.Globalization.CompareInfo.GetCompareInfo(System.String,System.Reflection.Assembly)	partial,hidden(platform)		use CultureInfo.InvariantCulture.CompareInfo or take the CompareInfo as a parameter
 M:System.Globalization.CompareInfo.GetHashCode	hidden(hash)		do not depend on the hash value; compare Name ordinally
-M:System.Globalization.CompareInfo.GetHashCode(System.ReadOnlySpan{System.Char},System.Globalization.CompareOptions)	partial,hidden(hash)		do not persist or compare hash values; use Compare or an ordinal key
-M:System.Globalization.CompareInfo.GetHashCode(System.String,System.Globalization.CompareOptions)	partial,hidden(hash)		a stable hash of compareInfo.GetSortKey(source, options).KeyData with named options
+M:System.Globalization.CompareInfo.GetHashCode(System.ReadOnlySpan{System.Char},System.Globalization.CompareOptions)	partial,hidden(hash)	options >= 0 && options <= 1073741824 && !(options >= 64 && options <= 268435455) && !(options >= 268435457 && options <= 536870911) && !(options >= 536870976 && options <= 1073741823)	do not persist or compare hash values; use Compare or an ordinal key
+M:System.Globalization.CompareInfo.GetHashCode(System.String,System.Globalization.CompareOptions)	partial,hidden(hash)	options >= 0 && options <= 1073741824 && !(options >= 64 && options <= 268435455) && !(options >= 268435457 && options <= 536870911) && !(options >= 536870976 && options <= 1073741823)	a stable hash of compareInfo.GetSortKey(source, options).KeyData with named options
 M:System.Globalization.CompareInfo.GetSortKey(System.ReadOnlySpan{System.Char},System.Span{System.Byte},System.Globalization.CompareOptions)	partial,effect		size destination with GetSortKeyLength first, or use GetSortKey(string, options)
-M:System.Globalization.CompareInfo.GetSortKey(System.String,System.Globalization.CompareOptions)	partial		pass a linguistic CompareOptions value (None or the Ignore flags)
-M:System.Globalization.CompareInfo.GetSortKeyLength(System.ReadOnlySpan{System.Char},System.Globalization.CompareOptions)	partial		pass a linguistic CompareOptions value (None or the Ignore flags)
+M:System.Globalization.CompareInfo.GetSortKey(System.String,System.Globalization.CompareOptions)	partial	(options >= 0 && options <= 63) || (options >= 536870912 && options <= 536870975)	pass a linguistic CompareOptions value (None or the Ignore flags)
+M:System.Globalization.CompareInfo.GetSortKeyLength(System.ReadOnlySpan{System.Char},System.Globalization.CompareOptions)	partial	(options >= 0 && options <= 63) || (options >= 536870912 && options <= 536870975)	pass a linguistic CompareOptions value (None or the Ignore flags)
 M:System.Globalization.CompareInfo.IndexOf(System.ReadOnlySpan{System.Char},System.ReadOnlySpan{System.Char},System.Globalization.CompareOptions)	partial	options >= 0 && options <= 1073741824 && !(options >= 32 && options <= 268435455) && !(options >= 268435457 && options <= 1073741823)	pass IgnoreCase, IgnoreNonSpace, IgnoreSymbols, IgnoreKanaType, IgnoreWidth in any mix, or Ordinal or OrdinalIgnoreCase alone
 M:System.Globalization.CompareInfo.IndexOf(System.ReadOnlySpan{System.Char},System.ReadOnlySpan{System.Char},System.Globalization.CompareOptions,System.Int32@)	partial	options >= 0 && options <= 1073741824 && !(options >= 32 && options <= 268435455) && !(options >= 268435457 && options <= 1073741823)	pass IgnoreCase, IgnoreNonSpace, IgnoreSymbols, IgnoreKanaType, IgnoreWidth in any mix, or Ordinal or OrdinalIgnoreCase alone
 M:System.Globalization.CompareInfo.IndexOf(System.ReadOnlySpan{System.Char},System.Text.Rune,System.Globalization.CompareOptions)	partial	options >= 0 && options <= 1073741824 && !(options >= 32 && options <= 268435455) && !(options >= 268435457 && options <= 1073741823)	pass IgnoreCase, IgnoreNonSpace, IgnoreSymbols, IgnoreKanaType, IgnoreWidth in any mix, or Ordinal or OrdinalIgnoreCase alone
@@ -1498,12 +1498,12 @@ M:System.Globalization.CompareInfo.IndexOf(System.String,System.String,System.In
 M:System.Globalization.CompareInfo.IndexOf(System.String,System.String,System.Int32,System.Globalization.CompareOptions)	partial		check 0 <= startIndex <= source.Length first and pass a named CompareOptions value
 M:System.Globalization.CompareInfo.IndexOf(System.String,System.String,System.Int32,System.Int32)	partial		check startIndex and count against source.Length first
 M:System.Globalization.CompareInfo.IndexOf(System.String,System.String,System.Int32,System.Int32,System.Globalization.CompareOptions)	partial		check startIndex and count against source.Length and pass valid options
-M:System.Globalization.CompareInfo.IsPrefix(System.ReadOnlySpan{System.Char},System.ReadOnlySpan{System.Char},System.Globalization.CompareOptions)	partial		pass None, the Ignore flags, Ordinal or OrdinalIgnoreCase
-M:System.Globalization.CompareInfo.IsPrefix(System.ReadOnlySpan{System.Char},System.ReadOnlySpan{System.Char},System.Globalization.CompareOptions,System.Int32@)	partial		pass None, the Ignore flags, Ordinal or OrdinalIgnoreCase
-M:System.Globalization.CompareInfo.IsPrefix(System.String,System.String,System.Globalization.CompareOptions)	partial		pass None, the Ignore flags, Ordinal or OrdinalIgnoreCase
-M:System.Globalization.CompareInfo.IsSuffix(System.ReadOnlySpan{System.Char},System.ReadOnlySpan{System.Char},System.Globalization.CompareOptions)	partial		pass None, the Ignore flags, Ordinal or OrdinalIgnoreCase
-M:System.Globalization.CompareInfo.IsSuffix(System.ReadOnlySpan{System.Char},System.ReadOnlySpan{System.Char},System.Globalization.CompareOptions,System.Int32@)	partial		pass None, the Ignore flags, Ordinal or OrdinalIgnoreCase
-M:System.Globalization.CompareInfo.IsSuffix(System.String,System.String,System.Globalization.CompareOptions)	partial		pass None, the Ignore flags, Ordinal or OrdinalIgnoreCase
+M:System.Globalization.CompareInfo.IsPrefix(System.ReadOnlySpan{System.Char},System.ReadOnlySpan{System.Char},System.Globalization.CompareOptions)	partial	options >= 0 && options <= 1073741824 && !(options >= 32 && options <= 268435455) && !(options >= 268435457 && options <= 1073741823)	pass None, the Ignore flags, Ordinal or OrdinalIgnoreCase
+M:System.Globalization.CompareInfo.IsPrefix(System.ReadOnlySpan{System.Char},System.ReadOnlySpan{System.Char},System.Globalization.CompareOptions,System.Int32@)	partial	options >= 0 && options <= 1073741824 && !(options >= 32 && options <= 268435455) && !(options >= 268435457 && options <= 1073741823)	pass None, the Ignore flags, Ordinal or OrdinalIgnoreCase
+M:System.Globalization.CompareInfo.IsPrefix(System.String,System.String,System.Globalization.CompareOptions)	partial	options >= 0 && options <= 1073741824 && !(options >= 32 && options <= 268435455) && !(options >= 268435457 && options <= 1073741823)	pass None, the Ignore flags, Ordinal or OrdinalIgnoreCase
+M:System.Globalization.CompareInfo.IsSuffix(System.ReadOnlySpan{System.Char},System.ReadOnlySpan{System.Char},System.Globalization.CompareOptions)	partial	options >= 0 && options <= 1073741824 && !(options >= 32 && options <= 268435455) && !(options >= 268435457 && options <= 1073741823)	pass None, the Ignore flags, Ordinal or OrdinalIgnoreCase
+M:System.Globalization.CompareInfo.IsSuffix(System.ReadOnlySpan{System.Char},System.ReadOnlySpan{System.Char},System.Globalization.CompareOptions,System.Int32@)	partial	options >= 0 && options <= 1073741824 && !(options >= 32 && options <= 268435455) && !(options >= 268435457 && options <= 1073741823)	pass None, the Ignore flags, Ordinal or OrdinalIgnoreCase
+M:System.Globalization.CompareInfo.IsSuffix(System.String,System.String,System.Globalization.CompareOptions)	partial	options >= 0 && options <= 1073741824 && !(options >= 32 && options <= 268435455) && !(options >= 268435457 && options <= 1073741823)	pass None, the Ignore flags, Ordinal or OrdinalIgnoreCase
 M:System.Globalization.CompareInfo.LastIndexOf(System.ReadOnlySpan{System.Char},System.ReadOnlySpan{System.Char},System.Globalization.CompareOptions)	partial	options >= 0 && options <= 1073741824 && !(options >= 32 && options <= 268435455) && !(options >= 268435457 && options <= 1073741823)	pass IgnoreCase, IgnoreNonSpace, IgnoreSymbols, IgnoreKanaType, IgnoreWidth in any mix, or Ordinal or OrdinalIgnoreCase alone
 M:System.Globalization.CompareInfo.LastIndexOf(System.ReadOnlySpan{System.Char},System.ReadOnlySpan{System.Char},System.Globalization.CompareOptions,System.Int32@)	partial	options >= 0 && options <= 1073741824 && !(options >= 32 && options <= 268435455) && !(options >= 268435457 && options <= 1073741823)	pass IgnoreCase, IgnoreNonSpace, IgnoreSymbols, IgnoreKanaType, IgnoreWidth in any mix, or Ordinal or OrdinalIgnoreCase alone
 M:System.Globalization.CompareInfo.LastIndexOf(System.ReadOnlySpan{System.Char},System.Text.Rune,System.Globalization.CompareOptions)	partial	options >= 0 && options <= 1073741824 && !(options >= 32 && options <= 268435455) && !(options >= 268435457 && options <= 1073741823)	pass IgnoreCase, IgnoreNonSpace, IgnoreSymbols, IgnoreKanaType, IgnoreWidth in any mix, or Ordinal or OrdinalIgnoreCase alone
@@ -1612,15 +1612,15 @@ M:System.Globalization.GlobalizationExtensions.GetStringComparer(System.Globaliz
 M:System.Globalization.GregorianCalendar.#ctor(System.Globalization.GregorianCalendarTypes)	partial	type >= 1 && type <= 12	pass a defined GregorianCalendarTypes value
 M:System.Globalization.GregorianCalendar.AddMonths(System.DateTime,System.Int32)	limit		
 M:System.Globalization.GregorianCalendar.AddYears(System.DateTime,System.Int32)	limit		
-M:System.Globalization.GregorianCalendar.GetDaysInMonth(System.Int32,System.Int32,System.Int32)	partial	month >= 1 && month <= 12 && (era == 0 || era == 1)	check era is 0 or 1 and month is 1..12 first
-M:System.Globalization.GregorianCalendar.GetDaysInYear(System.Int32,System.Int32)	partial	era == 0 || era == 1	check era is 0 or 1 first
-M:System.Globalization.GregorianCalendar.GetLeapMonth(System.Int32,System.Int32)	partial	era == 0 || era == 1	check era is 0 or 1 first
-M:System.Globalization.GregorianCalendar.GetMonthsInYear(System.Int32,System.Int32)	partial	era == 0 || era == 1	check era is 0 or 1 first
+M:System.Globalization.GregorianCalendar.GetDaysInMonth(System.Int32,System.Int32,System.Int32)	partial	year >= 1 && year <= 9999 && month >= 1 && month <= 12 && (era == 0 || era == 1)	check year 1..9999, month 1..12 and era 0 or 1 first
+M:System.Globalization.GregorianCalendar.GetDaysInYear(System.Int32,System.Int32)	partial	year >= 1 && year <= 9999 && (era == 0 || era == 1)	check year 1..9999 and era 0 or 1 first
+M:System.Globalization.GregorianCalendar.GetLeapMonth(System.Int32,System.Int32)	partial	year >= 1 && year <= 9999 && (era == 0 || era == 1)	check year 1..9999 and era 0 or 1 first
+M:System.Globalization.GregorianCalendar.GetMonthsInYear(System.Int32,System.Int32)	partial	year >= 1 && year <= 9999 && (era == 0 || era == 1)	check year 1..9999 and era 0 or 1 first
 M:System.Globalization.GregorianCalendar.IsLeapDay(System.Int32,System.Int32,System.Int32,System.Int32)	partial		validate era, month and day first
-M:System.Globalization.GregorianCalendar.IsLeapMonth(System.Int32,System.Int32,System.Int32)	partial	month >= 1 && month <= 12 && (era == 0 || era == 1)	check era is 0 or 1 and month is 1..12 first
-M:System.Globalization.GregorianCalendar.IsLeapYear(System.Int32,System.Int32)	partial	era == 0 || era == 1	check era is 0 or 1 first
+M:System.Globalization.GregorianCalendar.IsLeapMonth(System.Int32,System.Int32,System.Int32)	partial	year >= 1 && year <= 9999 && month >= 1 && month <= 12 && (era == 0 || era == 1)	check year 1..9999, month 1..12 and era 0 or 1 first
+M:System.Globalization.GregorianCalendar.IsLeapYear(System.Int32,System.Int32)	partial	year >= 1 && year <= 9999 && (era == 0 || era == 1)	check year 1..9999 and era 0 or 1 first
 M:System.Globalization.GregorianCalendar.ToDateTime(System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)	partial		validate the date and time parts and era first
-M:System.Globalization.GregorianCalendar.ToFourDigitYear(System.Int32)	limit,hidden(platform)		set TwoDigitYearMax explicitly on the calendar, or pass four-digit years
+M:System.Globalization.GregorianCalendar.ToFourDigitYear(System.Int32)	partial,hidden(platform)	year >= 0 && year <= 9999	check 0 <= year <= 9999 first, and pass four-digit years or set TwoDigitYearMax explicitly on the calendar
 M:System.Globalization.GregorianCalendar.get_CalendarType	total		
 M:System.Globalization.GregorianCalendar.get_TwoDigitYearMax	hidden(platform)		set TwoDigitYearMax on a new writable calendar in the shell
 M:System.Globalization.GregorianCalendar.set_CalendarType(System.Globalization.GregorianCalendarTypes)	partial,effect		create the calendar with the type you need instead of setting it
@@ -1643,15 +1643,15 @@ M:System.Globalization.HebrewCalendar.get_TwoDigitYearMax	hidden(platform)		set 
 M:System.Globalization.HebrewCalendar.set_TwoDigitYearMax(System.Int32)	partial,effect		set TwoDigitYearMax on a new writable calendar in the shell
 M:System.Globalization.HijriCalendar.AddMonths(System.DateTime,System.Int32)	partial,hidden(platform)		check time and the result against MinSupportedDateTime first, and set HijriAdjustment explicitly on the calendar
 M:System.Globalization.HijriCalendar.AddYears(System.DateTime,System.Int32)	partial,hidden(platform)		check time and the result against MinSupportedDateTime first, and set HijriAdjustment explicitly on the calendar
-M:System.Globalization.HijriCalendar.GetDaysInMonth(System.Int32,System.Int32,System.Int32)	partial	era >= 0 && era <= 1 && year >= 1 && month >= 1 && month <= 12	check era is 0 or 1, year >= 1 and month is 1..12 first
-M:System.Globalization.HijriCalendar.GetDaysInYear(System.Int32,System.Int32)	partial	era >= 0 && era <= 1 && year >= 1	check era is 0 or 1 and year >= 1 first
-M:System.Globalization.HijriCalendar.GetLeapMonth(System.Int32,System.Int32)	partial	era >= 0 && era <= 1 && year >= 1	check era is 0 or 1 and year >= 1 first
-M:System.Globalization.HijriCalendar.GetMonthsInYear(System.Int32,System.Int32)	partial	era >= 0 && era <= 1 && year >= 1	check era is 0 or 1 and year >= 1 first
+M:System.Globalization.HijriCalendar.GetDaysInMonth(System.Int32,System.Int32,System.Int32)	partial	era >= 0 && era <= 1 && year >= 1 && year <= 9666 && month >= 1 && month <= 12 && (year <= 9665 || month <= 4)	check era is 0 or 1, year 1..9666 and month 1..12 (1..4 in 9666) first
+M:System.Globalization.HijriCalendar.GetDaysInYear(System.Int32,System.Int32)	partial	era >= 0 && era <= 1 && year >= 1 && year <= 9666	check era is 0 or 1 and year 1..9666 first
+M:System.Globalization.HijriCalendar.GetLeapMonth(System.Int32,System.Int32)	partial	era >= 0 && era <= 1 && year >= 1 && year <= 9666	check era is 0 or 1 and year 1..9666 first
+M:System.Globalization.HijriCalendar.GetMonthsInYear(System.Int32,System.Int32)	partial	era >= 0 && era <= 1 && year >= 1 && year <= 9666	check era is 0 or 1 and year 1..9666 first
 M:System.Globalization.HijriCalendar.IsLeapDay(System.Int32,System.Int32,System.Int32,System.Int32)	partial		validate era, year, month and day first
-M:System.Globalization.HijriCalendar.IsLeapMonth(System.Int32,System.Int32,System.Int32)	partial	era >= 0 && era <= 1 && year >= 1 && month >= 1 && month <= 12	check era is 0 or 1, year >= 1 and month is 1..12 first
-M:System.Globalization.HijriCalendar.IsLeapYear(System.Int32,System.Int32)	partial	era >= 0 && era <= 1 && year >= 1	check era is 0 or 1 and year >= 1 first
+M:System.Globalization.HijriCalendar.IsLeapMonth(System.Int32,System.Int32,System.Int32)	partial	era >= 0 && era <= 1 && year >= 1 && year <= 9666 && month >= 1 && month <= 12 && (year <= 9665 || month <= 4)	check era is 0 or 1, year 1..9666 and month 1..12 (1..4 in 9666) first
+M:System.Globalization.HijriCalendar.IsLeapYear(System.Int32,System.Int32)	partial	era >= 0 && era <= 1 && year >= 1 && year <= 9666	check era is 0 or 1 and year 1..9666 first
 M:System.Globalization.HijriCalendar.ToDateTime(System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)	partial,hidden(platform)		validate the date and time parts first and set HijriAdjustment explicitly on the calendar
-M:System.Globalization.HijriCalendar.ToFourDigitYear(System.Int32)	partial,hidden(platform)	year >= 0	pass a four-digit year, or set TwoDigitYearMax explicitly
+M:System.Globalization.HijriCalendar.ToFourDigitYear(System.Int32)	partial,hidden(platform)	year >= 0 && year <= 9666	pass a four-digit year, or set TwoDigitYearMax explicitly
 M:System.Globalization.HijriCalendar.get_HijriAdjustment	hidden(platform)		set HijriAdjustment on a new writable calendar in the shell
 M:System.Globalization.HijriCalendar.get_TwoDigitYearMax	hidden(platform)		set TwoDigitYearMax on a new writable calendar in the shell
 M:System.Globalization.HijriCalendar.set_HijriAdjustment(System.Int32)	partial,effect		set HijriAdjustment on a new writable calendar in the shell
@@ -1681,28 +1681,28 @@ M:System.Globalization.JapaneseCalendar.get_TwoDigitYearMax	hidden(platform)		se
 M:System.Globalization.JapaneseCalendar.set_TwoDigitYearMax(System.Int32)	partial,effect		set TwoDigitYearMax on a new writable calendar in the shell
 M:System.Globalization.JulianCalendar.AddMonths(System.DateTime,System.Int32)	limit		
 M:System.Globalization.JulianCalendar.AddYears(System.DateTime,System.Int32)	limit		
-M:System.Globalization.JulianCalendar.GetDaysInMonth(System.Int32,System.Int32,System.Int32)	partial	month >= 1 && month <= 12 && (era == 0 || era == 1)	check month in 1..12 and era 0 or 1 first
-M:System.Globalization.JulianCalendar.GetDaysInYear(System.Int32,System.Int32)	partial	era == 0 || era == 1	check era is 0 or 1 first
-M:System.Globalization.JulianCalendar.GetMonthsInYear(System.Int32,System.Int32)	partial	era == 0 || era == 1	check era is 0 or 1 first
+M:System.Globalization.JulianCalendar.GetDaysInMonth(System.Int32,System.Int32,System.Int32)	partial	year >= 1 && year <= 9999 && month >= 1 && month <= 12 && (era == 0 || era == 1)	check year 1..9999, month 1..12 and era 0 or 1 first
+M:System.Globalization.JulianCalendar.GetDaysInYear(System.Int32,System.Int32)	partial	year >= 1 && year <= 9999 && (era == 0 || era == 1)	check year 1..9999 and era 0 or 1 first
+M:System.Globalization.JulianCalendar.GetMonthsInYear(System.Int32,System.Int32)	partial	year >= 1 && year <= 9999 && (era == 0 || era == 1)	check year 1..9999 and era 0 or 1 first
 M:System.Globalization.JulianCalendar.IsLeapDay(System.Int32,System.Int32,System.Int32,System.Int32)	partial		check month 1..12, era 0 or 1 and day <= GetDaysInMonth(year, month, era) first
-M:System.Globalization.JulianCalendar.IsLeapMonth(System.Int32,System.Int32,System.Int32)	partial	month >= 1 && month <= 12 && (era == 0 || era == 1)	check month in 1..12 and era 0 or 1 first
-M:System.Globalization.JulianCalendar.IsLeapYear(System.Int32,System.Int32)	partial	era == 0 || era == 1	check era is 0 or 1 first
+M:System.Globalization.JulianCalendar.IsLeapMonth(System.Int32,System.Int32,System.Int32)	partial	year >= 1 && year <= 9999 && month >= 1 && month <= 12 && (era == 0 || era == 1)	check year 1..9999, month 1..12 and era 0 or 1 first
+M:System.Globalization.JulianCalendar.IsLeapYear(System.Int32,System.Int32)	partial	year >= 1 && year <= 9999 && (era == 0 || era == 1)	check year 1..9999 and era 0 or 1 first
 M:System.Globalization.JulianCalendar.ToDateTime(System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)	partial		validate the date and time parts first
-M:System.Globalization.JulianCalendar.ToFourDigitYear(System.Int32)	limit		
+M:System.Globalization.JulianCalendar.ToFourDigitYear(System.Int32)	partial	year >= 0 && year <= 9999	check 0 <= year <= 9999 first
 M:System.Globalization.JulianCalendar.get_TwoDigitYearMax	total		
 M:System.Globalization.JulianCalendar.set_TwoDigitYearMax(System.Int32)	partial,effect		set it on a new calendar in the shell, or pass four-digit years
 M:System.Globalization.KoreanCalendar.#ctor	hidden(platform)		build the calendar in the shell and pass it in, or use GregorianCalendar
 M:System.Globalization.KoreanCalendar.AddMonths(System.DateTime,System.Int32)	limit		
 M:System.Globalization.KoreanCalendar.AddYears(System.DateTime,System.Int32)	limit		
-M:System.Globalization.KoreanCalendar.GetDaysInMonth(System.Int32,System.Int32,System.Int32)	partial	month >= 1 && month <= 12 && (era == 0 || era == 1)	check month in 1..12 and era 0 or 1 first
-M:System.Globalization.KoreanCalendar.GetDaysInYear(System.Int32,System.Int32)	partial	era == 0 || era == 1	check era is 0 or 1 first
-M:System.Globalization.KoreanCalendar.GetMonthsInYear(System.Int32,System.Int32)	partial	era == 0 || era == 1	check era is 0 or 1 first
+M:System.Globalization.KoreanCalendar.GetDaysInMonth(System.Int32,System.Int32,System.Int32)	partial	year >= 2334 && year <= 12332 && month >= 1 && month <= 12 && (era == 0 || era == 1)	check year 2334..12332 (Korean years), month 1..12 and era 0 or 1 first
+M:System.Globalization.KoreanCalendar.GetDaysInYear(System.Int32,System.Int32)	partial	year >= 2334 && year <= 12332 && (era == 0 || era == 1)	check year 2334..12332 (Korean years) and era 0 or 1 first
+M:System.Globalization.KoreanCalendar.GetMonthsInYear(System.Int32,System.Int32)	partial	year >= 2334 && year <= 12332 && (era == 0 || era == 1)	check year 2334..12332 (Korean years) and era 0 or 1 first
 M:System.Globalization.KoreanCalendar.GetWeekOfYear(System.DateTime,System.Globalization.CalendarWeekRule,System.DayOfWeek)	partial	rule >= 0 && rule <= 2 && firstDayOfWeek >= 0 && firstDayOfWeek <= 6	pass a defined CalendarWeekRule and DayOfWeek constant
 M:System.Globalization.KoreanCalendar.IsLeapDay(System.Int32,System.Int32,System.Int32,System.Int32)	partial		check month 1..12, era 0 or 1 and day <= GetDaysInMonth(year, month, era) first
-M:System.Globalization.KoreanCalendar.IsLeapMonth(System.Int32,System.Int32,System.Int32)	partial	month >= 1 && month <= 12 && (era == 0 || era == 1)	check month in 1..12 and era 0 or 1 first
-M:System.Globalization.KoreanCalendar.IsLeapYear(System.Int32,System.Int32)	partial	era == 0 || era == 1	check era is 0 or 1 first
+M:System.Globalization.KoreanCalendar.IsLeapMonth(System.Int32,System.Int32,System.Int32)	partial	year >= 2334 && year <= 12332 && month >= 1 && month <= 12 && (era == 0 || era == 1)	check year 2334..12332 (Korean years), month 1..12 and era 0 or 1 first
+M:System.Globalization.KoreanCalendar.IsLeapYear(System.Int32,System.Int32)	partial	year >= 2334 && year <= 12332 && (era == 0 || era == 1)	check year 2334..12332 (Korean years) and era 0 or 1 first
 M:System.Globalization.KoreanCalendar.ToDateTime(System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)	partial		check month, day <= GetDaysInMonth, hour < 24, minute and second < 60, millisecond < 1000 and era first
-M:System.Globalization.KoreanCalendar.ToFourDigitYear(System.Int32)	limit,hidden(platform)		pass four-digit years, or set TwoDigitYearMax explicitly on a calendar built in the shell
+M:System.Globalization.KoreanCalendar.ToFourDigitYear(System.Int32)	partial,hidden(platform)	year >= 0 && year <= 12332 && !(year >= 100 && year <= 2333)	pass a Korean year 2334..12332, or a two-digit year with TwoDigitYearMax set explicitly on a calendar built in the shell
 M:System.Globalization.KoreanCalendar.get_TwoDigitYearMax	hidden(platform)		set TwoDigitYearMax explicitly on a calendar built in the shell, or pass four-digit years
 M:System.Globalization.KoreanCalendar.set_TwoDigitYearMax(System.Int32)	partial,effect		set TwoDigitYearMax explicitly on a calendar built in the shell, or pass four-digit years
 M:System.Globalization.KoreanLunisolarCalendar.GetEra(System.DateTime)	partial		check MinSupportedDateTime <= time <= MaxSupportedDateTime first
@@ -1764,18 +1764,18 @@ M:System.Globalization.PersianCalendar.AddMonths(System.DateTime,System.Int32)	p
 M:System.Globalization.PersianCalendar.AddYears(System.DateTime,System.Int32)	partial		check time >= cal.MinSupportedDateTime (0622-03-22) and that the result stays after it first
 M:System.Globalization.PersianCalendar.GetDayOfMonth(System.DateTime)	partial		check time >= cal.MinSupportedDateTime (0622-03-22) first
 M:System.Globalization.PersianCalendar.GetDayOfYear(System.DateTime)	partial		check time >= cal.MinSupportedDateTime (0622-03-22) first
-M:System.Globalization.PersianCalendar.GetDaysInMonth(System.Int32,System.Int32,System.Int32)	partial	year >= 1 && month >= 1 && month <= 12 && (era == 0 || era == 1)	check year >= 1, month in 1..12 and era 0 or 1 first
-M:System.Globalization.PersianCalendar.GetDaysInYear(System.Int32,System.Int32)	partial	year >= 1 && (era == 0 || era == 1)	check year >= 1 and era 0 or 1 first
+M:System.Globalization.PersianCalendar.GetDaysInMonth(System.Int32,System.Int32,System.Int32)	partial	year >= 1 && year <= 9378 && month >= 1 && month <= 12 && (year <= 9377 || month <= 10) && (era == 0 || era == 1)	check year 1..9378, month 1..12 (1..10 in 9378) and era 0 or 1 first
+M:System.Globalization.PersianCalendar.GetDaysInYear(System.Int32,System.Int32)	partial	year >= 1 && year <= 9378 && (era == 0 || era == 1)	check year 1..9378 and era 0 or 1 first
 M:System.Globalization.PersianCalendar.GetEra(System.DateTime)	partial		check time >= cal.MinSupportedDateTime (0622-03-22) first
-M:System.Globalization.PersianCalendar.GetLeapMonth(System.Int32,System.Int32)	partial	year >= 1 && (era == 0 || era == 1)	check year >= 1 and era 0 or 1 first
+M:System.Globalization.PersianCalendar.GetLeapMonth(System.Int32,System.Int32)	partial	year >= 1 && year <= 9378 && (era == 0 || era == 1)	check year 1..9378 and era 0 or 1 first
 M:System.Globalization.PersianCalendar.GetMonth(System.DateTime)	partial		check time >= cal.MinSupportedDateTime (0622-03-22) first
-M:System.Globalization.PersianCalendar.GetMonthsInYear(System.Int32,System.Int32)	partial	year >= 1 && (era == 0 || era == 1)	check year >= 1 and era 0 or 1 first
+M:System.Globalization.PersianCalendar.GetMonthsInYear(System.Int32,System.Int32)	partial	year >= 1 && year <= 9378 && (era == 0 || era == 1)	check year 1..9378 and era 0 or 1 first
 M:System.Globalization.PersianCalendar.GetYear(System.DateTime)	partial		check time >= cal.MinSupportedDateTime (0622-03-22) first
 M:System.Globalization.PersianCalendar.IsLeapDay(System.Int32,System.Int32,System.Int32,System.Int32)	partial		check month 1..12, era 0 or 1 and day <= GetDaysInMonth(year, month, era) first
-M:System.Globalization.PersianCalendar.IsLeapMonth(System.Int32,System.Int32,System.Int32)	partial	year >= 1 && month >= 1 && month <= 12 && (era == 0 || era == 1)	check year >= 1, month in 1..12 and era 0 or 1 first
-M:System.Globalization.PersianCalendar.IsLeapYear(System.Int32,System.Int32)	partial	year >= 1 && (era == 0 || era == 1)	check year >= 1 and era 0 or 1 first
+M:System.Globalization.PersianCalendar.IsLeapMonth(System.Int32,System.Int32,System.Int32)	partial	year >= 1 && year <= 9378 && month >= 1 && month <= 12 && (year <= 9377 || month <= 10) && (era == 0 || era == 1)	check year 1..9378, month 1..12 (1..10 in 9378) and era 0 or 1 first
+M:System.Globalization.PersianCalendar.IsLeapYear(System.Int32,System.Int32)	partial	year >= 1 && year <= 9378 && (era == 0 || era == 1)	check year 1..9378 and era 0 or 1 first
 M:System.Globalization.PersianCalendar.ToDateTime(System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)	partial		check month, day <= GetDaysInMonth, hour < 24, minute and second < 60, millisecond < 1000 and era first
-M:System.Globalization.PersianCalendar.ToFourDigitYear(System.Int32)	partial,hidden(platform)	year >= 0	pass four-digit years, or set TwoDigitYearMax explicitly on a calendar built in the shell
+M:System.Globalization.PersianCalendar.ToFourDigitYear(System.Int32)	partial,hidden(platform)	year >= 0 && year <= 9378	pass four-digit years, or set TwoDigitYearMax explicitly on a calendar built in the shell
 M:System.Globalization.PersianCalendar.get_TwoDigitYearMax	hidden(platform)		set TwoDigitYearMax explicitly on a calendar built in the shell, or pass four-digit years
 M:System.Globalization.PersianCalendar.set_TwoDigitYearMax(System.Int32)	partial,effect		set TwoDigitYearMax explicitly on a calendar built in the shell, or pass four-digit years
 M:System.Globalization.RegionInfo.#ctor(System.Int32)	partial,hidden(platform)		take the RegionInfo as a parameter from the shell
@@ -1792,15 +1792,15 @@ M:System.Globalization.StringInfo.SubstringByTextElements(System.Int32,System.In
 M:System.Globalization.TaiwanCalendar.#ctor	hidden(platform)		build the calendar in the shell and pass it in, or use GregorianCalendar
 M:System.Globalization.TaiwanCalendar.AddMonths(System.DateTime,System.Int32)	partial		check time >= 1912-01-01 and that the result stays after it first
 M:System.Globalization.TaiwanCalendar.AddYears(System.DateTime,System.Int32)	partial		check time >= 1912-01-01 and that the result stays after it first
-M:System.Globalization.TaiwanCalendar.GetDaysInMonth(System.Int32,System.Int32,System.Int32)	partial	year >= 1 && month >= 1 && month <= 12 && (era == 0 || era == 1)	check year >= 1, month in 1..12 and era 0 or 1 first
-M:System.Globalization.TaiwanCalendar.GetDaysInYear(System.Int32,System.Int32)	partial	year >= 1 && (era == 0 || era == 1)	check year >= 1 and era 0 or 1 first
-M:System.Globalization.TaiwanCalendar.GetMonthsInYear(System.Int32,System.Int32)	partial	year >= 1 && (era == 0 || era == 1)	check year >= 1 and era 0 or 1 first
+M:System.Globalization.TaiwanCalendar.GetDaysInMonth(System.Int32,System.Int32,System.Int32)	partial	year >= 1 && year <= 8088 && month >= 1 && month <= 12 && (era == 0 || era == 1)	check year 1..8088, month 1..12 and era 0 or 1 first
+M:System.Globalization.TaiwanCalendar.GetDaysInYear(System.Int32,System.Int32)	partial	year >= 1 && year <= 8088 && (era == 0 || era == 1)	check year 1..8088 and era 0 or 1 first
+M:System.Globalization.TaiwanCalendar.GetMonthsInYear(System.Int32,System.Int32)	partial	year >= 1 && year <= 8088 && (era == 0 || era == 1)	check year 1..8088 and era 0 or 1 first
 M:System.Globalization.TaiwanCalendar.GetWeekOfYear(System.DateTime,System.Globalization.CalendarWeekRule,System.DayOfWeek)	partial		check time >= 1912-01-01 and pass defined CalendarWeekRule and DayOfWeek constants
 M:System.Globalization.TaiwanCalendar.IsLeapDay(System.Int32,System.Int32,System.Int32,System.Int32)	partial		check month 1..12, era 0 or 1 and day <= GetDaysInMonth(year, month, era) first
-M:System.Globalization.TaiwanCalendar.IsLeapMonth(System.Int32,System.Int32,System.Int32)	partial	year >= 1 && month >= 1 && month <= 12 && (era == 0 || era == 1)	check year >= 1, month in 1..12 and era 0 or 1 first
-M:System.Globalization.TaiwanCalendar.IsLeapYear(System.Int32,System.Int32)	partial	year >= 1 && (era == 0 || era == 1)	check year >= 1 and era 0 or 1 first
+M:System.Globalization.TaiwanCalendar.IsLeapMonth(System.Int32,System.Int32,System.Int32)	partial	year >= 1 && year <= 8088 && month >= 1 && month <= 12 && (era == 0 || era == 1)	check year 1..8088, month 1..12 and era 0 or 1 first
+M:System.Globalization.TaiwanCalendar.IsLeapYear(System.Int32,System.Int32)	partial	year >= 1 && year <= 8088 && (era == 0 || era == 1)	check year 1..8088 and era 0 or 1 first
 M:System.Globalization.TaiwanCalendar.ToDateTime(System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)	partial		check month, day <= GetDaysInMonth, hour < 24, minute and second < 60, millisecond < 1000 and era first
-M:System.Globalization.TaiwanCalendar.ToFourDigitYear(System.Int32)	partial	year >= 1	check year >= 1 first (Taiwan years come back unchanged)
+M:System.Globalization.TaiwanCalendar.ToFourDigitYear(System.Int32)	partial	year >= 1 && year <= 8088	check 1 <= year <= 8088 first (Taiwan years come back unchanged)
 M:System.Globalization.TaiwanCalendar.get_TwoDigitYearMax	hidden(platform)		set TwoDigitYearMax explicitly on a calendar built in the shell, or pass four-digit years
 M:System.Globalization.TaiwanCalendar.set_TwoDigitYearMax(System.Int32)	partial,effect		set TwoDigitYearMax explicitly on a calendar built in the shell, or pass four-digit years
 M:System.Globalization.TextElementEnumerator.GetTextElement	partial		read it only after MoveNext() returned true
@@ -1809,15 +1809,15 @@ M:System.Globalization.TextInfo.get_ListSeparator	total
 M:System.Globalization.TextInfo.set_ListSeparator(System.String)	partial,effect		pass the separator explicitly; change a clone in the shell
 M:System.Globalization.ThaiBuddhistCalendar.AddMonths(System.DateTime,System.Int32)	limit		
 M:System.Globalization.ThaiBuddhistCalendar.AddYears(System.DateTime,System.Int32)	limit		
-M:System.Globalization.ThaiBuddhistCalendar.GetDaysInMonth(System.Int32,System.Int32,System.Int32)	partial	month >= 1 && month <= 12 && (era == 0 || era == 1)	check month in 1..12 and era 0 or 1 first
-M:System.Globalization.ThaiBuddhistCalendar.GetDaysInYear(System.Int32,System.Int32)	partial	era == 0 || era == 1	check era is 0 or 1 first
-M:System.Globalization.ThaiBuddhistCalendar.GetMonthsInYear(System.Int32,System.Int32)	partial	era == 0 || era == 1	check era is 0 or 1 first
+M:System.Globalization.ThaiBuddhistCalendar.GetDaysInMonth(System.Int32,System.Int32,System.Int32)	partial	year >= 544 && year <= 10542 && month >= 1 && month <= 12 && (era == 0 || era == 1)	check year 544..10542 (Buddhist years), month 1..12 and era 0 or 1 first
+M:System.Globalization.ThaiBuddhistCalendar.GetDaysInYear(System.Int32,System.Int32)	partial	year >= 544 && year <= 10542 && (era == 0 || era == 1)	check year 544..10542 (Buddhist years) and era 0 or 1 first
+M:System.Globalization.ThaiBuddhistCalendar.GetMonthsInYear(System.Int32,System.Int32)	partial	year >= 544 && year <= 10542 && (era == 0 || era == 1)	check year 544..10542 (Buddhist years) and era 0 or 1 first
 M:System.Globalization.ThaiBuddhistCalendar.GetWeekOfYear(System.DateTime,System.Globalization.CalendarWeekRule,System.DayOfWeek)	partial	rule >= 0 && rule <= 2 && firstDayOfWeek >= 0 && firstDayOfWeek <= 6	pass defined CalendarWeekRule and DayOfWeek constants
 M:System.Globalization.ThaiBuddhistCalendar.IsLeapDay(System.Int32,System.Int32,System.Int32,System.Int32)	partial		check day against GetDaysInMonth(year, month, era) first
-M:System.Globalization.ThaiBuddhistCalendar.IsLeapMonth(System.Int32,System.Int32,System.Int32)	partial	month >= 1 && month <= 12 && (era == 0 || era == 1)	check month in 1..12 and era 0 or 1 first
-M:System.Globalization.ThaiBuddhistCalendar.IsLeapYear(System.Int32,System.Int32)	partial	era == 0 || era == 1	check era is 0 or 1 first
+M:System.Globalization.ThaiBuddhistCalendar.IsLeapMonth(System.Int32,System.Int32,System.Int32)	partial	year >= 544 && year <= 10542 && month >= 1 && month <= 12 && (era == 0 || era == 1)	check year 544..10542 (Buddhist years), month 1..12 and era 0 or 1 first
+M:System.Globalization.ThaiBuddhistCalendar.IsLeapYear(System.Int32,System.Int32)	partial	year >= 544 && year <= 10542 && (era == 0 || era == 1)	check year 544..10542 (Buddhist years) and era 0 or 1 first
 M:System.Globalization.ThaiBuddhistCalendar.ToDateTime(System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)	partial		validate the fields first (day against GetDaysInMonth, time parts in range)
-M:System.Globalization.ThaiBuddhistCalendar.ToFourDigitYear(System.Int32)	limit,hidden(platform)		pass four-digit years, or set TwoDigitYearMax explicitly on a calendar built in the shell
+M:System.Globalization.ThaiBuddhistCalendar.ToFourDigitYear(System.Int32)	partial,hidden(platform)	year >= 0 && year <= 10542 && !(year >= 100 && year <= 543)	pass a Buddhist year 544..10542, or a two-digit year with TwoDigitYearMax set explicitly on a calendar built in the shell
 M:System.Globalization.ThaiBuddhistCalendar.get_TwoDigitYearMax	hidden(platform)		set TwoDigitYearMax explicitly on a calendar built in the shell, or pass four-digit years
 M:System.Globalization.ThaiBuddhistCalendar.set_TwoDigitYearMax(System.Int32)	partial,effect		set TwoDigitYearMax explicitly on a calendar built in the shell, or pass four-digit years
 M:System.Globalization.UmAlQuraCalendar.AddMonths(System.DateTime,System.Int32)	partial		check time and the result against MinSupportedDateTime and MaxSupportedDateTime first
@@ -1877,8 +1877,8 @@ M:System.Half.Round(System.Half,System.Int32,System.MidpointRounding)	partial	di
 M:System.Half.Round(System.Half,System.MidpointRounding)	partial	mode >= 0 && mode <= 4	pass a defined MidpointRounding
 M:System.Half.Sign(System.Half)	limit		
 M:System.Half.ToString(System.String)	partial,hidden(culture)		ToString(format, CultureInfo.InvariantCulture) with a valid format
-M:System.Half.TryParse(System.ReadOnlySpan{System.Char},System.Globalization.NumberStyles,System.IFormatProvider,System.Half@)	partial	style >= 0 && style <= 511	pass a NumberStyles without AllowHexSpecifier, AllowBinarySpecifier or undefined bits
-M:System.Half.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.Half@)	partial	style >= 0 && style <= 511	pass a NumberStyles without AllowHexSpecifier, AllowBinarySpecifier or undefined bits
+M:System.Half.TryParse(System.ReadOnlySpan{System.Char},System.Globalization.NumberStyles,System.IFormatProvider,System.Half@)	partial	(style >= 0 && style <= 511) || (style >= 640 && style <= 647) || (style >= 672 && style <= 679)	pass NumberStyles.Float or NumberStyles.HexFloat
+M:System.Half.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.Half@)	partial	(style >= 0 && style <= 511) || (style >= 640 && style <= 647) || (style >= 672 && style <= 679)	pass NumberStyles.Float or NumberStyles.HexFloat
 M:System.Half.op_Division(System.Half,System.Half)	total		
 M:System.Half.op_Modulus(System.Half,System.Half)	total		
 M:System.HashCode.AddBytes(System.ReadOnlySpan{System.Byte})	hidden(hash),effect		compute a hash with a fixed seed in core, for example FNV-1a
@@ -1920,7 +1920,7 @@ M:System.Int128.op_Modulus(System.Int128,System.Int128)	partial	right != 0	check
 M:System.Int16.Abs(System.Int16)	limit		
 M:System.Int16.Clamp(System.Int16,System.Int16,System.Int16)	partial	min <= max	check min <= max first
 M:System.Int16.CompareTo(System.Object)	partial		CompareTo(short) with a typed value
-M:System.Int16.CreateChecked``1(``0)	partial		check the range first, or short.CreateSaturating(value)
+M:System.Int16.CreateChecked``1(``0)	partial	value > -32769 && value < 32768	check the range first, or short.CreateSaturating(value)
 M:System.Int16.DivRem(System.Int16,System.Int16)	partial	right != 0	check right != 0 first
 M:System.Int16.GetHashCode	total		
 M:System.Int16.Parse(System.ReadOnlySpan{System.Byte},System.Globalization.NumberStyles,System.IFormatProvider)	partial		short.TryParse(utf8Text, style, provider, out var value)
@@ -1936,7 +1936,7 @@ M:System.Int16.TryParse(System.String,System.Globalization.NumberStyles,System.I
 M:System.Int32.Abs(System.Int32)	limit		
 M:System.Int32.Clamp(System.Int32,System.Int32,System.Int32)	partial	min <= max	check min <= max first
 M:System.Int32.CompareTo(System.Object)	partial		CompareTo(int) with a typed value
-M:System.Int32.CreateChecked``1(``0)	partial		check the range first, or int.CreateSaturating(value)
+M:System.Int32.CreateChecked``1(``0)	partial	value > -2147483649 && value < 2147483648	check the range first, or int.CreateSaturating(value)
 M:System.Int32.DivRem(System.Int32,System.Int32)	partial	right != 0	check right != 0 first
 M:System.Int32.GetHashCode	total		
 M:System.Int32.Parse(System.ReadOnlySpan{System.Byte},System.Globalization.NumberStyles,System.IFormatProvider)	partial		int.TryParse(utf8Text, style, provider, out var value)
@@ -2076,14 +2076,14 @@ M:System.Linq.Enumerable.Min``1(System.Collections.Generic.IEnumerable{``0},Syst
 M:System.Linq.Enumerable.Min``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Nullable{System.Single}})	total		
 M:System.Linq.Enumerable.Min``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Single})	partial	n > 0	check n > 0 first, or a selector returning float? which gives null when empty
 M:System.Linq.Enumerable.Min``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1})	partial	comparable(TResult) && (nullable(TResult) || n > 0)	check the source is non-empty first, or select a nullable result
-M:System.Linq.Enumerable.OrderByDescending``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1})	total		
-M:System.Linq.Enumerable.OrderByDescending``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Collections.Generic.IComparer{``1})	total		
-M:System.Linq.Enumerable.OrderBy``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1})	total		
-M:System.Linq.Enumerable.OrderBy``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Collections.Generic.IComparer{``1})	total		
-M:System.Linq.Enumerable.OrderDescending``1(System.Collections.Generic.IEnumerable{``0})	total		
-M:System.Linq.Enumerable.OrderDescending``1(System.Collections.Generic.IEnumerable{``0},System.Collections.Generic.IComparer{``0})	total		
-M:System.Linq.Enumerable.Order``1(System.Collections.Generic.IEnumerable{``0})	total		
-M:System.Linq.Enumerable.Order``1(System.Collections.Generic.IEnumerable{``0},System.Collections.Generic.IComparer{``0})	total		
+M:System.Linq.Enumerable.OrderByDescending``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1})	partial	comparable(TKey)	a key type that implements IComparable<TKey>, or OrderByDescending(keySelector, comparer) with a comparer that orders the keys
+M:System.Linq.Enumerable.OrderByDescending``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Collections.Generic.IComparer{``1})	partial	comparable(TKey) || comparer(comparer)	pass a non-null comparer that orders the keys, or a key type that implements IComparable<TKey>
+M:System.Linq.Enumerable.OrderBy``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1})	partial	comparable(TKey)	a key type that implements IComparable<TKey>, or OrderBy(keySelector, comparer) with a comparer that orders the keys
+M:System.Linq.Enumerable.OrderBy``2(System.Collections.Generic.IEnumerable{``0},System.Func{``0,``1},System.Collections.Generic.IComparer{``1})	partial	comparable(TKey) || comparer(comparer)	pass a non-null comparer that orders the keys, or a key type that implements IComparable<TKey>
+M:System.Linq.Enumerable.OrderDescending``1(System.Collections.Generic.IEnumerable{``0})	partial	comparable(T)	an element type that implements IComparable<T>, or OrderDescending(comparer) with a comparer that orders the elements
+M:System.Linq.Enumerable.OrderDescending``1(System.Collections.Generic.IEnumerable{``0},System.Collections.Generic.IComparer{``0})	partial	comparable(T) || comparer(comparer)	pass a non-null comparer that orders the elements, or an element type that implements IComparable<T>
+M:System.Linq.Enumerable.Order``1(System.Collections.Generic.IEnumerable{``0})	partial	comparable(T)	an element type that implements IComparable<T>, or Order(comparer) with a comparer that orders the elements
+M:System.Linq.Enumerable.Order``1(System.Collections.Generic.IEnumerable{``0},System.Collections.Generic.IComparer{``0})	partial	comparable(T) || comparer(comparer)	pass a non-null comparer that orders the elements, or an element type that implements IComparable<T>
 M:System.Linq.Enumerable.Range(System.Int32,System.Int32)	partial	count >= 0	check count >= 0 first
 M:System.Linq.Enumerable.Repeat``1(``0,System.Int32)	partial	count >= 0	check count >= 0 first
 M:System.Linq.Enumerable.Sequence``1(``0,``0,``0)	partial	(step > 0 && endInclusive >= start) || (step < 0 && endInclusive <= start) || (step == 0 && endInclusive == start)	check that step moves start toward endInclusive first
@@ -2109,10 +2109,10 @@ M:System.Linq.Enumerable.Sum``1(System.Collections.Generic.IEnumerable{``0},Syst
 M:System.Linq.Enumerable.Sum``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Nullable{System.Double}})	total		
 M:System.Linq.Enumerable.Sum``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Nullable{System.Int32}})	limit		
 M:System.Linq.Enumerable.Sum``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.Nullable{System.Int64}})	limit		
-M:System.Linq.Enumerable.ThenByDescending``2(System.Linq.IOrderedEnumerable{``0},System.Func{``0,``1})	total		
-M:System.Linq.Enumerable.ThenByDescending``2(System.Linq.IOrderedEnumerable{``0},System.Func{``0,``1},System.Collections.Generic.IComparer{``1})	total		
-M:System.Linq.Enumerable.ThenBy``2(System.Linq.IOrderedEnumerable{``0},System.Func{``0,``1})	total		
-M:System.Linq.Enumerable.ThenBy``2(System.Linq.IOrderedEnumerable{``0},System.Func{``0,``1},System.Collections.Generic.IComparer{``1})	total		
+M:System.Linq.Enumerable.ThenByDescending``2(System.Linq.IOrderedEnumerable{``0},System.Func{``0,``1})	partial	comparable(TKey)	a key type that implements IComparable<TKey>, or ThenByDescending(keySelector, comparer) with a comparer that orders the keys
+M:System.Linq.Enumerable.ThenByDescending``2(System.Linq.IOrderedEnumerable{``0},System.Func{``0,``1},System.Collections.Generic.IComparer{``1})	partial	comparable(TKey) || comparer(comparer)	pass a non-null comparer that orders the keys, or a key type that implements IComparable<TKey>
+M:System.Linq.Enumerable.ThenBy``2(System.Linq.IOrderedEnumerable{``0},System.Func{``0,``1})	partial	comparable(TKey)	a key type that implements IComparable<TKey>, or ThenBy(keySelector, comparer) with a comparer that orders the keys
+M:System.Linq.Enumerable.ThenBy``2(System.Linq.IOrderedEnumerable{``0},System.Func{``0,``1},System.Collections.Generic.IComparer{``1})	partial	comparable(TKey) || comparer(comparer)	pass a non-null comparer that orders the keys, or a key type that implements IComparable<TKey>
 M:System.Linq.Enumerable.ToDictionary``2(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}})	partial	distinct(source)	GroupBy the key first to resolve duplicates, or ToLookup
 M:System.Linq.Enumerable.ToDictionary``2(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{``0,``1}},System.Collections.Generic.IEqualityComparer{``0})	partial	distinct(source, comparer)	GroupBy the key first to resolve duplicates, or ToLookup
 M:System.Linq.Enumerable.ToDictionary``2(System.Collections.Generic.IEnumerable{System.ValueTuple{``0,``1}})	partial	distinct(source)	GroupBy the key first to resolve duplicates, or ToLookup
@@ -2210,9 +2210,9 @@ M:System.MemoryExtensions.AsSpan``1(``0[],System.Int32)	partial		check 0 <= star
 M:System.MemoryExtensions.AsSpan``1(``0[],System.Int32,System.Int32)	partial		check start and length against array.Length first and use an exactly typed array
 M:System.MemoryExtensions.BinarySearch``1(System.ReadOnlySpan{``0},System.IComparable{``0})	total		
 M:System.MemoryExtensions.BinarySearch``1(System.Span{``0},System.IComparable{``0})	total		
-M:System.MemoryExtensions.BinarySearch``2(System.ReadOnlySpan{``0},``0,``1)	total		
+M:System.MemoryExtensions.BinarySearch``2(System.ReadOnlySpan{``0},``0,``1)	partial	comparable(T) || comparer(comparer)	pass a comparer that orders the elements (not Comparer<T>.Default over a type without IComparable<T>)
 M:System.MemoryExtensions.BinarySearch``2(System.ReadOnlySpan{``0},``1)	total		
-M:System.MemoryExtensions.BinarySearch``2(System.Span{``0},``0,``1)	total		
+M:System.MemoryExtensions.BinarySearch``2(System.Span{``0},``0,``1)	partial	comparable(T) || comparer(comparer)	pass a comparer that orders the elements (not Comparer<T>.Default over a type without IComparable<T>)
 M:System.MemoryExtensions.BinarySearch``2(System.Span{``0},``1)	total		
 M:System.MemoryExtensions.CopyTo``1(``0[],System.Memory{``0})	partial,effect		source.ToArray() or an immutable copy instead of writing into a destination
 M:System.MemoryExtensions.CopyTo``1(``0[],System.Span{``0})	partial,effect		source.ToArray() or an immutable copy instead of writing into a destination
@@ -2512,7 +2512,7 @@ M:System.Numerics.Decimal64.Abs(System.Numerics.Decimal64)	total
 M:System.Numerics.Decimal64.Clamp(System.Numerics.Decimal64,System.Numerics.Decimal64,System.Numerics.Decimal64)	partial	!(min > max)	check !(min > max) first or order the bounds before the call
 M:System.Numerics.Decimal64.CompareTo(System.Numerics.Decimal64)	total		
 M:System.Numerics.Decimal64.CompareTo(System.Object)	partial		CompareTo(Decimal64) on a typed value
-M:System.Numerics.Decimal64.CreateChecked``1(``0)	partial		Decimal64.CreateSaturating(value), which keeps the real part of a Complex
+M:System.Numerics.Decimal64.CreateChecked``1(``0)	partial		check the imaginary part of a Complex is zero, then convert the real part; convert a BigInteger, NFloat or BFloat16 through double
 M:System.Numerics.Decimal64.GetHashCode	hidden(hash)		derive a stable hash from the value yourself (for example from EncodeDecimal of a normalized value) or keep hashing in the shell
 M:System.Numerics.Decimal64.Parse(System.ReadOnlySpan{System.Byte},System.Globalization.NumberStyles,System.IFormatProvider)	partial		Decimal64.TryParse(utf8Text, style, provider, out var value)
 M:System.Numerics.Decimal64.Parse(System.ReadOnlySpan{System.Byte},System.IFormatProvider)	partial		Decimal64.TryParse(utf8Text, provider, out var value)
@@ -2595,7 +2595,7 @@ M:System.Numerics.IDecrementOperators`1.op_CheckedDecrement(`0)	limit
 M:System.Numerics.IDivisionOperators`3.op_CheckedDivision(`0,`1)	partial		check that an integer or decimal divisor is nonzero before dividing
 M:System.Numerics.IDivisionOperators`3.op_Division(`0,`1)	partial		check that an integer or decimal divisor is nonzero before dividing
 M:System.Numerics.IFloatingPoint`1.Round(`0)	total		
-M:System.Numerics.IFloatingPoint`1.Round(`0,System.Int32)	partial		check digits against the type's limit first (0 to 15 for double, 0 to 6 for float, 0 to 28 for decimal)
+M:System.Numerics.IFloatingPoint`1.Round(`0,System.Int32)	partial		check digits >= 0 first, and digits <= 28 for decimal
 M:System.Numerics.IFloatingPoint`1.Round(`0,System.Int32,System.MidpointRounding)	partial		check digits against the type's limit and pass a named MidpointRounding member
 M:System.Numerics.IFloatingPoint`1.Round(`0,System.MidpointRounding)	partial	mode >= 0 && mode <= 4	pass a defined MidpointRounding value
 M:System.Numerics.IFloatingPoint`1.WriteExponentBigEndian(System.Byte[])	partial,effect		TryWriteExponentBigEndian into a fresh array of GetExponentByteCount() bytes
@@ -2683,7 +2683,7 @@ M:System.Numerics.Vector.CreateScalar``1(``0)	hidden(platform)		Vector128.Create
 M:System.Numerics.Vector.Create``1(System.ReadOnlySpan{``0})	partial,hidden(platform)		Vector128.Create(values) after checking values.Length >= Vector128<T>.Count
 M:System.Numerics.Vector.Create``1(``0)	hidden(platform)		Vector128.Create(value) or another fixed-width vector
 M:System.Numerics.Vector.Divide``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial		check that no divisor lane is zero for an integer element type
-M:System.Numerics.Vector.Divide``1(System.Numerics.Vector{``0},``0)	partial		check right != 0 first for an integer element type
+M:System.Numerics.Vector.Divide``1(System.Numerics.Vector{``0},``0)	partial	right != 0	check right != 0 first for an integer element type
 M:System.Numerics.Vector.Dot``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	total		
 M:System.Numerics.Vector.GetElement(System.Numerics.Vector2,System.Int32)	partial	index >= 0 && index <= 1	check 0 <= index <= 1 first or read the named field
 M:System.Numerics.Vector.GetElement(System.Numerics.Vector3,System.Int32)	partial	index >= 0 && index <= 2	check 0 <= index <= 2 first or read the named field
@@ -2798,7 +2798,7 @@ M:System.Numerics.Vector`1.op_Addition(System.Numerics.Vector{`0},System.Numeric
 M:System.Numerics.Vector`1.op_BitwiseAnd(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	total		
 M:System.Numerics.Vector`1.op_BitwiseOr(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	total		
 M:System.Numerics.Vector`1.op_Division(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	partial		check that no divisor lane is zero (Vector.EqualsAny(right, Vector<T>.Zero)) first
-M:System.Numerics.Vector`1.op_Division(System.Numerics.Vector{`0},`0)	partial		check right != 0 first for an integer T
+M:System.Numerics.Vector`1.op_Division(System.Numerics.Vector{`0},`0)	partial	right != 0	check right != 0 first for an integer T
 M:System.Numerics.Vector`1.op_Equality(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	total		
 M:System.Numerics.Vector`1.op_ExclusiveOr(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	total		
 M:System.Numerics.Vector`1.op_Explicit(System.Numerics.Vector{`0})~System.Numerics.Vector{System.Byte}	hidden(platform)		keep the lanes in their own element type, or convert each element with BinaryPrimitives and an explicit byte order
@@ -2828,10 +2828,10 @@ M:System.ReadOnlyMemory`1.#ctor(`0[])	total
 M:System.ReadOnlyMemory`1.#ctor(`0[],System.Int32,System.Int32)	partial		check start and length against array.Length first
 M:System.ReadOnlyMemory`1.CopyTo(System.Memory{`0})	partial,effect		ToArray() for a copy instead of writing into a destination
 M:System.ReadOnlyMemory`1.GetHashCode	hidden(hash)		compare contents with Span.SequenceEqual instead of hashing
-M:System.ReadOnlyMemory`1.Pin	hidden(hash),effect		pin in the shell and pass a span or indexes into core
+M:System.ReadOnlyMemory`1.Pin	partial,hidden(hash),effect		pin in the shell and pass a span or indexes into core
 M:System.ReadOnlyMemory`1.Slice(System.Int32)	partial	start >= 0 && start <= n	check 0 <= start <= Length first
 M:System.ReadOnlyMemory`1.Slice(System.Int32,System.Int32)	partial	start >= 0 && length >= 0 && start + length <= n	check start and length against Length first
-M:System.ReadOnlySpan`1.#ctor(System.Void*,System.Int32)	partial	length >= 0	check length >= 0 first, or take a span over managed memory
+M:System.ReadOnlySpan`1.#ctor(System.Void*,System.Int32)	partial		take a span over managed memory (an array or stackalloc); a pointer span needs an unmanaged T and length >= 0
 M:System.ReadOnlySpan`1.#ctor(`0[],System.Int32,System.Int32)	partial		check start and length against array.Length first
 M:System.ReadOnlySpan`1.CopyTo(System.Span{`0})	partial,effect		ToArray() for a copy instead of writing into a destination
 M:System.ReadOnlySpan`1.Equals(System.Object)	partial		SequenceEqual or the == operator
@@ -2884,7 +2884,7 @@ M:System.Single.Round(System.Single,System.MidpointRounding)	partial	mode >= 0 &
 M:System.Single.Sign(System.Single)	limit		
 M:System.Single.ToString(System.String)	partial,hidden(culture)	format(format)	value.ToString(format, CultureInfo.InvariantCulture) with a constant format valid for float (not D or B)
 M:System.Single.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.Single@)	partial	(style >= 0 && style <= 511) || (style >= 640 && style <= 647) || (style >= 672 && style <= 679)	pass NumberStyles.Float or NumberStyles.HexFloat
-M:System.Span`1.#ctor(System.Void*,System.Int32)	partial	length >= 0	check length >= 0 first, or take a span over managed memory
+M:System.Span`1.#ctor(System.Void*,System.Int32)	partial		take a span over managed memory (an array or stackalloc); a pointer span needs an unmanaged T and length >= 0
 M:System.Span`1.#ctor(`0[])	partial		use an array whose runtime type is exactly T[], or ReadOnlySpan<T>
 M:System.Span`1.#ctor(`0[],System.Int32,System.Int32)	partial		check start and length against array.Length first and use an exactly typed array
 M:System.Span`1.CopyTo(System.Span{`0})	partial,effect		ToArray() for a copy instead of writing into a destination
@@ -2942,23 +2942,23 @@ M:System.String.GetHashCode(System.StringComparison)	partial,hidden(hash)	compar
 M:System.String.GetPinnableReference	total		
 M:System.String.IndexOf(System.Char,System.Int32)	partial	startIndex >= 0 && startIndex <= n	check 0 <= startIndex <= s.Length first
 M:System.String.IndexOf(System.Char,System.Int32,System.Int32)	partial	startIndex >= 0 && count >= 0 && startIndex + count <= n	check startIndex >= 0, count >= 0 and startIndex <= s.Length - count first
-M:System.String.IndexOf(System.Char,System.Int32,System.Int32,System.StringComparison)	partial		check startIndex, count and comparisonType first, or slice with AsSpan and use IndexOf
+M:System.String.IndexOf(System.Char,System.Int32,System.Int32,System.StringComparison)	partial	startIndex >= 0 && count >= 0 && startIndex + count <= n && comparisonType >= 0 && comparisonType <= 5	check startIndex, count and comparisonType first, or slice with AsSpan and use IndexOf
 M:System.String.IndexOf(System.Char,System.Int32,System.StringComparison)	partial	startIndex >= 0 && startIndex <= n && comparisonType >= 0 && comparisonType <= 5	check startIndex in 0..n first and use StringComparison.Ordinal
 M:System.String.IndexOf(System.Char,System.StringComparison)	partial	comparisonType >= 0 && comparisonType <= 5	pass a named StringComparison such as StringComparison.Ordinal
 M:System.String.IndexOf(System.String)	hidden(culture)		IndexOf(value, StringComparison.Ordinal)
 M:System.String.IndexOf(System.String,System.Int32)	partial,hidden(culture)	startIndex >= 0 && startIndex <= n	IndexOf(value, startIndex, StringComparison.Ordinal) after checking 0 <= startIndex <= s.Length
-M:System.String.IndexOf(System.String,System.Int32,System.Int32)	partial,hidden(culture)		IndexOf(value, startIndex, count, StringComparison.Ordinal) after a range check
-M:System.String.IndexOf(System.String,System.Int32,System.Int32,System.StringComparison)	partial		check the range first and pass a named StringComparison
+M:System.String.IndexOf(System.String,System.Int32,System.Int32)	partial,hidden(culture)	startIndex >= 0 && count >= 0 && startIndex + count <= n	IndexOf(value, startIndex, count, StringComparison.Ordinal) after a range check
+M:System.String.IndexOf(System.String,System.Int32,System.Int32,System.StringComparison)	partial	startIndex >= 0 && count >= 0 && startIndex + count <= n && comparisonType >= 0 && comparisonType <= 5	check the range first and pass a named StringComparison
 M:System.String.IndexOf(System.String,System.Int32,System.StringComparison)	partial	startIndex >= 0 && startIndex <= n && comparisonType >= 0 && comparisonType <= 5	check 0 <= startIndex <= s.Length first and pass a named StringComparison
 M:System.String.IndexOf(System.String,System.StringComparison)	partial	comparisonType >= 0 && comparisonType <= 5	pass a named StringComparison such as StringComparison.Ordinal
 M:System.String.IndexOf(System.Text.Rune)	total		
 M:System.String.IndexOf(System.Text.Rune,System.Int32)	partial	startIndex >= 0 && startIndex <= n	check startIndex in 0..n first
-M:System.String.IndexOf(System.Text.Rune,System.Int32,System.Int32)	partial		check startIndex and count first, or slice with AsSpan and use IndexOf
-M:System.String.IndexOf(System.Text.Rune,System.Int32,System.Int32,System.StringComparison)	partial		check startIndex, count and comparisonType first, or slice with AsSpan and use IndexOf
+M:System.String.IndexOf(System.Text.Rune,System.Int32,System.Int32)	partial	startIndex >= 0 && count >= 0 && startIndex + count <= n	check startIndex and count first, or slice with AsSpan and use IndexOf
+M:System.String.IndexOf(System.Text.Rune,System.Int32,System.Int32,System.StringComparison)	partial	startIndex >= 0 && count >= 0 && startIndex + count <= n && comparisonType >= 0 && comparisonType <= 5	check startIndex, count and comparisonType first, or slice with AsSpan and use IndexOf
 M:System.String.IndexOf(System.Text.Rune,System.Int32,System.StringComparison)	partial	startIndex >= 0 && startIndex <= n && comparisonType >= 0 && comparisonType <= 5	check startIndex in 0..n first and use StringComparison.Ordinal
 M:System.String.IndexOf(System.Text.Rune,System.StringComparison)	partial	comparisonType >= 0 && comparisonType <= 5	use a defined StringComparison such as StringComparison.Ordinal
 M:System.String.IndexOfAny(System.Char[],System.Int32)	partial	startIndex >= 0 && startIndex <= n	check 0 <= startIndex <= s.Length first
-M:System.String.IndexOfAny(System.Char[],System.Int32,System.Int32)	partial		check startIndex >= 0, count >= 0 and startIndex <= s.Length - count first
+M:System.String.IndexOfAny(System.Char[],System.Int32,System.Int32)	partial	startIndex >= 0 && count >= 0 && startIndex + count <= n	check startIndex >= 0, count >= 0 and startIndex <= s.Length - count first
 M:System.String.Insert(System.Int32,System.String)	partial	startIndex >= 0 && startIndex <= n	check 0 <= startIndex <= Length first
 M:System.String.Intern(System.String)	hidden(global),effect		use the string itself and compare with string.Equals
 M:System.String.IsInterned(System.String)	hidden(global)		compare values with string.Equals instead of relying on interning
@@ -2966,11 +2966,11 @@ M:System.String.IsNormalized	partial		check for lone surrogates first, or check 
 M:System.String.IsNormalized(System.Text.NormalizationForm)	partial		check the form is FormC, FormD, FormKC or FormKD and the text has no lone surrogate first
 M:System.String.Join(System.Char,System.Object[])	limit,hidden(culture)		string.Join over values formatted with CultureInfo.InvariantCulture
 M:System.String.Join(System.Char,System.String[])	limit		
-M:System.String.Join(System.Char,System.String[],System.Int32,System.Int32)	partial		string.Join(separator, value.Skip(startIndex).Take(count))
+M:System.String.Join(System.Char,System.String[],System.Int32,System.Int32)	partial		check startIndex >= 0, count >= 0 and startIndex <= value.Length - count first, then string.Join(separator, value.Skip(startIndex).Take(count))
 M:System.String.Join(System.String,System.Collections.Generic.IEnumerable{System.String})	limit		
 M:System.String.Join(System.String,System.Object[])	limit,hidden(culture)		string.Join over values formatted with CultureInfo.InvariantCulture
 M:System.String.Join(System.String,System.String[])	limit		
-M:System.String.Join(System.String,System.String[],System.Int32,System.Int32)	partial		string.Join(separator, value.Skip(startIndex).Take(count))
+M:System.String.Join(System.String,System.String[],System.Int32,System.Int32)	partial		check startIndex >= 0, count >= 0 and startIndex <= value.Length - count first, then string.Join(separator, value.Skip(startIndex).Take(count))
 M:System.String.Join``1(System.Char,System.Collections.Generic.IEnumerable{``0})	limit,hidden(culture)		string.Join over values formatted with CultureInfo.InvariantCulture
 M:System.String.Join``1(System.String,System.Collections.Generic.IEnumerable{``0})	limit,hidden(culture)		string.Join over values formatted with CultureInfo.InvariantCulture
 M:System.String.LastIndexOf(System.Char,System.Int32)	partial	n == 0 || (startIndex >= 0 && startIndex <= n - 1)	check 0 <= startIndex < Length first, or LastIndexOf(value) on a slice
@@ -2992,8 +2992,8 @@ M:System.String.LastIndexOf(System.Text.Rune,System.Int32,System.StringCompariso
 M:System.String.LastIndexOf(System.Text.Rune,System.StringComparison)	partial	n == 0 || (comparisonType >= 0 && comparisonType <= 5)	use a defined StringComparison such as StringComparison.Ordinal
 M:System.String.LastIndexOfAny(System.Char[],System.Int32)	partial	n == 0 || (startIndex >= 0 && startIndex < n)	check 0 <= startIndex < s.Length first
 M:System.String.LastIndexOfAny(System.Char[],System.Int32,System.Int32)	partial	n == 0 || (startIndex >= 0 && startIndex < n && count >= 0 && count <= startIndex + 1)	check 0 <= startIndex < s.Length and 0 <= count <= startIndex + 1 first
-M:System.String.Normalize	partial		check for lone surrogates first, or normalize in the shell
-M:System.String.Normalize(System.Text.NormalizationForm)	partial		pass a named NormalizationForm and check for lone surrogates first
+M:System.String.Normalize	partial		check for lone surrogates and U+FFFE first, or normalize in the shell
+M:System.String.Normalize(System.Text.NormalizationForm)	partial		pass a named NormalizationForm and check for lone surrogates and U+FFFE first
 M:System.String.PadLeft(System.Int32)	partial	totalWidth >= 0	check totalWidth >= 0 first
 M:System.String.PadLeft(System.Int32,System.Char)	partial	totalWidth >= 0	check totalWidth >= 0 first
 M:System.String.PadRight(System.Int32)	partial	totalWidth >= 0	check totalWidth >= 0 first
@@ -3020,18 +3020,18 @@ M:System.String.StartsWith(System.Text.Rune)	total
 M:System.String.StartsWith(System.Text.Rune,System.StringComparison)	partial	comparisonType >= 0 && comparisonType <= 5	use a defined StringComparison such as StringComparison.Ordinal
 M:System.String.Substring(System.Int32)	partial	startIndex >= 0 && startIndex <= n	check 0 <= startIndex <= s.Length first
 M:System.String.Substring(System.Int32,System.Int32)	partial	startIndex >= 0 && length >= 0 && startIndex + length <= n	check startIndex >= 0, length >= 0 and startIndex <= s.Length - length first
-M:System.String.ToCharArray(System.Int32,System.Int32)	partial		check startIndex >= 0, length >= 0 and startIndex <= s.Length - length first
+M:System.String.ToCharArray(System.Int32,System.Int32)	partial	startIndex >= 0 && length >= 0 && startIndex + length <= n	check startIndex >= 0, length >= 0 and startIndex <= s.Length - length first
 M:System.StringComparer.Compare(System.Object,System.Object)	partial		Compare(string, string) with typed arguments
 M:System.StringComparer.Create(System.Globalization.CultureInfo,System.Globalization.CompareOptions)	partial	(options >= 0 && options <= 63) || (options >= 536870912 && options <= 536870975)	combine only IgnoreCase, IgnoreNonSpace, IgnoreSymbols, IgnoreKanaType, IgnoreWidth, NumericOrdering, StringSort; StringComparer.Ordinal for ordinal
 M:System.StringComparer.FromComparison(System.StringComparison)	partial	comparisonType >= 0 && comparisonType <= 5	use the named comparer such as StringComparer.Ordinal
 M:System.StringComparer.GetHashCode(System.Object)	hidden(hash)		compare with Equals; keep hashing out of core
 M:System.StringComparer.GetHashCode(System.String)	hidden(hash)		compare with Equals; keep hashing out of core
-M:System.StringNormalizationExtensions.GetNormalizedLength(System.ReadOnlySpan{System.Char},System.Text.NormalizationForm)	partial		pass a named NormalizationForm and check for lone surrogates first
-M:System.StringNormalizationExtensions.IsNormalized(System.ReadOnlySpan{System.Char},System.Text.NormalizationForm)	partial		pass a named NormalizationForm and check for lone surrogates first
-M:System.StringNormalizationExtensions.IsNormalized(System.String)	partial		check for lone surrogates first, or check normalization in the shell
-M:System.StringNormalizationExtensions.IsNormalized(System.String,System.Text.NormalizationForm)	partial		pass a named NormalizationForm and check for lone surrogates first
-M:System.StringNormalizationExtensions.Normalize(System.String)	partial		check for lone surrogates first, or normalize in the shell
-M:System.StringNormalizationExtensions.Normalize(System.String,System.Text.NormalizationForm)	partial		pass a named NormalizationForm and check for lone surrogates first
+M:System.StringNormalizationExtensions.GetNormalizedLength(System.ReadOnlySpan{System.Char},System.Text.NormalizationForm)	partial		pass a named NormalizationForm and check for lone surrogates and U+FFFE first
+M:System.StringNormalizationExtensions.IsNormalized(System.ReadOnlySpan{System.Char},System.Text.NormalizationForm)	partial		pass a named NormalizationForm and check for lone surrogates and U+FFFE first
+M:System.StringNormalizationExtensions.IsNormalized(System.String)	partial		check for lone surrogates and U+FFFE first, or check normalization in the shell
+M:System.StringNormalizationExtensions.IsNormalized(System.String,System.Text.NormalizationForm)	partial		pass a named NormalizationForm and check for lone surrogates and U+FFFE first
+M:System.StringNormalizationExtensions.Normalize(System.String)	partial		check for lone surrogates and U+FFFE first, or normalize in the shell
+M:System.StringNormalizationExtensions.Normalize(System.String,System.Text.NormalizationForm)	partial		pass a named NormalizationForm and check for lone surrogates and U+FFFE first
 M:System.StringNormalizationExtensions.TryNormalize(System.ReadOnlySpan{System.Char},System.Span{System.Char},System.Int32@,System.Text.NormalizationForm)	partial,effect		Normalize(form) on checked text for a fresh string instead of writing into a span
 M:System.Text.ASCIIEncoding.GetByteCount(System.Char*,System.Int32)	partial		check count >= 0 and use an encoding with a replacement fallback (or check Ascii.IsValid first)
 M:System.Text.ASCIIEncoding.GetByteCount(System.Char[],System.Int32,System.Int32)	partial		check index and count first and use an encoding with a replacement fallback
@@ -3134,12 +3134,12 @@ M:System.Text.EncodingExtensions.Convert(System.Text.Decoder,System.ReadOnlySpan
 M:System.Text.EncodingExtensions.Convert(System.Text.Encoder,System.Buffers.ReadOnlySequence{System.Char}@,System.Buffers.IBufferWriter{System.Byte},System.Boolean,System.Int64@,System.Boolean@)	partial,effect		encode the whole input at once with encoding.GetBytes on a replacement-fallback encoding
 M:System.Text.EncodingExtensions.Convert(System.Text.Encoder,System.ReadOnlySpan{System.Char},System.Buffers.IBufferWriter{System.Byte},System.Boolean,System.Int64@,System.Boolean@)	partial,effect		encode the whole input at once with encoding.GetBytes on a replacement-fallback encoding
 M:System.Text.EncodingExtensions.GetBytes(System.Text.Encoding,System.Buffers.ReadOnlySequence{System.Char}@)	partial	replacing(encoding)	validate the input first, as Utf8.IsValid does for bytes, Utf16.IsValid for text and Ascii.IsValid for ASCII, return the failure for invalid input and convert valid input with a static encoding such as Encoding.UTF8; where a replacement character is the result you want, call the static encoding without the check, since it replaces invalid input
-M:System.Text.EncodingExtensions.GetBytes(System.Text.Encoding,System.Buffers.ReadOnlySequence{System.Char}@,System.Buffers.IBufferWriter{System.Byte})	partial,effect		encoding.GetBytes into a new array on a replacement-fallback encoding
+M:System.Text.EncodingExtensions.GetBytes(System.Text.Encoding,System.Buffers.ReadOnlySequence{System.Char}@,System.Buffers.IBufferWriter{System.Byte})	partial,effect	replacing(encoding)	validate the input first, as Utf8.IsValid does for bytes, Utf16.IsValid for text and Ascii.IsValid for ASCII, return the failure for invalid input and convert valid input with a static encoding such as Encoding.UTF8; where a replacement character is the result you want, call the static encoding without the check, since it replaces invalid input
 M:System.Text.EncodingExtensions.GetBytes(System.Text.Encoding,System.Buffers.ReadOnlySequence{System.Char}@,System.Span{System.Byte})	partial,effect		EncodingExtensions.GetBytes(encoding, in chars) for a new array, or compare the byte count with bytes.Length first
-M:System.Text.EncodingExtensions.GetBytes(System.Text.Encoding,System.ReadOnlySpan{System.Char},System.Buffers.IBufferWriter{System.Byte})	partial,effect		encoding.GetBytes into a new array on a replacement-fallback encoding
-M:System.Text.EncodingExtensions.GetChars(System.Text.Encoding,System.Buffers.ReadOnlySequence{System.Byte}@,System.Buffers.IBufferWriter{System.Char})	partial,effect		encoding.GetString into a new string on a replacement-fallback encoding
+M:System.Text.EncodingExtensions.GetBytes(System.Text.Encoding,System.ReadOnlySpan{System.Char},System.Buffers.IBufferWriter{System.Byte})	partial,effect	replacing(encoding)	validate the input first, as Utf8.IsValid does for bytes, Utf16.IsValid for text and Ascii.IsValid for ASCII, return the failure for invalid input and convert valid input with a static encoding such as Encoding.UTF8; where a replacement character is the result you want, call the static encoding without the check, since it replaces invalid input
+M:System.Text.EncodingExtensions.GetChars(System.Text.Encoding,System.Buffers.ReadOnlySequence{System.Byte}@,System.Buffers.IBufferWriter{System.Char})	partial,effect	replacing(encoding)	validate the input first, as Utf8.IsValid does for bytes, Utf16.IsValid for text and Ascii.IsValid for ASCII, return the failure for invalid input and convert valid input with a static encoding such as Encoding.UTF8; where a replacement character is the result you want, call the static encoding without the check, since it replaces invalid input
 M:System.Text.EncodingExtensions.GetChars(System.Text.Encoding,System.Buffers.ReadOnlySequence{System.Byte}@,System.Span{System.Char})	partial,effect		EncodingExtensions.GetString(encoding, in bytes) for a new string, or compare the char count with chars.Length first
-M:System.Text.EncodingExtensions.GetChars(System.Text.Encoding,System.ReadOnlySpan{System.Byte},System.Buffers.IBufferWriter{System.Char})	partial,effect		encoding.GetString into a new string on a replacement-fallback encoding
+M:System.Text.EncodingExtensions.GetChars(System.Text.Encoding,System.ReadOnlySpan{System.Byte},System.Buffers.IBufferWriter{System.Char})	partial,effect	replacing(encoding)	validate the input first, as Utf8.IsValid does for bytes, Utf16.IsValid for text and Ascii.IsValid for ASCII, return the failure for invalid input and convert valid input with a static encoding such as Encoding.UTF8; where a replacement character is the result you want, call the static encoding without the check, since it replaces invalid input
 M:System.Text.EncodingExtensions.GetString(System.Text.Encoding,System.Buffers.ReadOnlySequence{System.Byte}@)	partial	replacing(encoding)	validate the input first, as Utf8.IsValid does for bytes, Utf16.IsValid for text and Ascii.IsValid for ASCII, return the failure for invalid input and convert valid input with a static encoding such as Encoding.UTF8; where a replacement character is the result you want, call the static encoding without the check, since it replaces invalid input
 M:System.Text.EncodingInfo.GetHashCode	total		
 M:System.Text.Encodings.Web.TextEncoder.Encode(System.IO.TextWriter,System.Char[],System.Int32,System.Int32)	partial,effect		check startIndex and characterCount against value.Length, then return encoder.Encode(new string(value, startIndex, characterCount))
@@ -3161,7 +3161,7 @@ M:System.Text.RunePosition.GetHashCode	hidden(hash)		compare with Equals, or has
 M:System.Text.StringBuilder.#ctor(System.Int32)	partial	capacity >= 0	check capacity >= 0 first, or use new StringBuilder()
 M:System.Text.StringBuilder.#ctor(System.Int32,System.Int32)	partial	capacity >= 0 && maxCapacity >= 1 && capacity <= maxCapacity	check capacity >= 0, maxCapacity >= 1 and capacity <= maxCapacity first
 M:System.Text.StringBuilder.#ctor(System.String,System.Int32)	partial	capacity >= 0	check capacity >= 0 first, or use new StringBuilder(value)
-M:System.Text.StringBuilder.#ctor(System.String,System.Int32,System.Int32,System.Int32)	partial		check capacity >= 0, startIndex >= 0, length >= 0 and startIndex + length <= value.Length first
+M:System.Text.StringBuilder.#ctor(System.String,System.Int32,System.Int32,System.Int32)	partial	capacity >= 0 && startIndex >= 0 && length >= 0 && startIndex + length <= n	check capacity >= 0, startIndex >= 0, length >= 0 and startIndex + length <= value.Length first
 M:System.Text.StringBuilder.Append(System.Boolean)	limit,effect		build the text immutably with string.Concat or an interpolated string
 M:System.Text.StringBuilder.Append(System.Byte)	limit,effect		build the text immutably with string.Concat or an interpolated string
 M:System.Text.StringBuilder.Append(System.Char)	limit,effect		build the text immutably with string.Concat or an interpolated string
@@ -3242,7 +3242,7 @@ M:System.Text.StringBuilder.Insert(System.Int32,System.Double)	partial,hidden(cu
 M:System.Text.StringBuilder.Insert(System.Int32,System.Int16)	partial,hidden(culture),effect	index >= 0 && index <= n	check 0 <= index <= Length first; format with value.ToString(CultureInfo.InvariantCulture) in a new string
 M:System.Text.StringBuilder.Insert(System.Int32,System.Int32)	partial,hidden(culture),effect	index >= 0 && index <= n	check 0 <= index <= Length first; format with value.ToString(CultureInfo.InvariantCulture) in a new string
 M:System.Text.StringBuilder.Insert(System.Int32,System.Int64)	partial,hidden(culture),effect	index >= 0 && index <= n	check 0 <= index <= Length first; format with value.ToString(CultureInfo.InvariantCulture) in a new string
-M:System.Text.StringBuilder.Insert(System.Int32,System.Object)	partial,hidden(culture),effect		build a new string with string.Concat of the parts, formatting value with an explicit IFormatProvider
+M:System.Text.StringBuilder.Insert(System.Int32,System.Object)	partial,hidden(culture),effect	index >= 0 && index <= n	build a new string with string.Concat of the parts, formatting value with an explicit IFormatProvider
 M:System.Text.StringBuilder.Insert(System.Int32,System.ReadOnlySpan{System.Char})	partial,effect	index >= 0 && index <= n	check 0 <= index <= sb.Length first; build the string with string.Concat or string.Join instead
 M:System.Text.StringBuilder.Insert(System.Int32,System.SByte)	partial,hidden(culture),effect	index >= 0 && index <= n	check 0 <= index <= Length first; format with value.ToString(CultureInfo.InvariantCulture) in a new string
 M:System.Text.StringBuilder.Insert(System.Int32,System.Single)	partial,hidden(culture),effect	index >= 0 && index <= n	check 0 <= index <= Length first; format with value.ToString(CultureInfo.InvariantCulture) in a new string
@@ -3252,15 +3252,15 @@ M:System.Text.StringBuilder.Insert(System.Int32,System.Text.Rune)	partial,effect
 M:System.Text.StringBuilder.Insert(System.Int32,System.UInt16)	partial,effect	index >= 0 && index <= n	check 0 <= index <= Length first; build a new string with string.Concat of slices
 M:System.Text.StringBuilder.Insert(System.Int32,System.UInt32)	partial,effect	index >= 0 && index <= n	check 0 <= index <= Length first; build a new string with string.Concat of slices
 M:System.Text.StringBuilder.Insert(System.Int32,System.UInt64)	partial,effect	index >= 0 && index <= n	check 0 <= index <= Length first; build a new string with string.Concat of slices
-M:System.Text.StringBuilder.Remove(System.Int32,System.Int32)	partial,effect		check startIndex >= 0, length >= 0 and startIndex <= Length - length first; build a new string with string.Concat of the kept slices
-M:System.Text.StringBuilder.Replace(System.Char,System.Char,System.Int32,System.Int32)	partial,effect		check startIndex >= 0, count >= 0 and startIndex <= Length - count first; use string.Replace on an immutable string
+M:System.Text.StringBuilder.Remove(System.Int32,System.Int32)	partial,effect	startIndex >= 0 && length >= 0 && startIndex + length <= n	check startIndex >= 0, length >= 0 and startIndex <= Length - length first; build a new string with string.Concat of the kept slices
+M:System.Text.StringBuilder.Replace(System.Char,System.Char,System.Int32,System.Int32)	partial,effect	startIndex >= 0 && count >= 0 && startIndex + count <= n	check startIndex >= 0, count >= 0 and startIndex <= Length - count first; use string.Replace on an immutable string
 M:System.Text.StringBuilder.Replace(System.ReadOnlySpan{System.Char},System.ReadOnlySpan{System.Char})	partial,effect	nonempty(oldValue)	check a non-empty oldValue first; or use string.Replace on a string
-M:System.Text.StringBuilder.Replace(System.ReadOnlySpan{System.Char},System.ReadOnlySpan{System.Char},System.Int32,System.Int32)	partial,effect		check a non-empty oldValue and startIndex, count against sb.Length first; or use string.Replace on a string
+M:System.Text.StringBuilder.Replace(System.ReadOnlySpan{System.Char},System.ReadOnlySpan{System.Char},System.Int32,System.Int32)	partial,effect	nonempty(oldValue) && startIndex >= 0 && count >= 0 && startIndex + count <= n	check a non-empty oldValue and startIndex, count against sb.Length first; or use string.Replace on a string
 M:System.Text.StringBuilder.Replace(System.String,System.String)	partial,effect	nonempty(oldValue)	check oldValue.Length > 0 first; use string.Replace(oldValue, newValue, StringComparison.Ordinal) on an immutable string
-M:System.Text.StringBuilder.Replace(System.String,System.String,System.Int32,System.Int32)	partial,effect		check oldValue.Length > 0 and the range first; use string.Replace on an immutable string
+M:System.Text.StringBuilder.Replace(System.String,System.String,System.Int32,System.Int32)	partial,effect	nonempty(oldValue) && startIndex >= 0 && count >= 0 && startIndex + count <= n	check oldValue.Length > 0 and the range first; use string.Replace on an immutable string
 M:System.Text.StringBuilder.Replace(System.Text.Rune,System.Text.Rune)	limit,effect		string.Replace(oldRune.ToString(), newRune.ToString(), StringComparison.Ordinal) on a string
-M:System.Text.StringBuilder.Replace(System.Text.Rune,System.Text.Rune,System.Int32,System.Int32)	partial,effect		replace on a new string after checking startIndex >= 0, count >= 0 and startIndex + count <= sb.Length
-M:System.Text.StringBuilder.ToString(System.Int32,System.Int32)	partial		check startIndex >= 0, length >= 0 and startIndex <= Length - length first
+M:System.Text.StringBuilder.Replace(System.Text.Rune,System.Text.Rune,System.Int32,System.Int32)	partial,effect	startIndex >= 0 && count >= 0 && startIndex + count <= n	replace on a new string after checking startIndex >= 0, count >= 0 and startIndex + count <= sb.Length
+M:System.Text.StringBuilder.ToString(System.Int32,System.Int32)	partial	startIndex >= 0 && length >= 0 && startIndex + length <= n	check startIndex >= 0, length >= 0 and startIndex <= Length - length first
 M:System.Text.StringBuilder.get_Capacity	total		
 M:System.Text.StringBuilder.get_Chars(System.Int32)	partial	index >= 0 && index < n	check 0 <= index < Length first
 M:System.Text.StringBuilder.get_Length	total		
@@ -3315,7 +3315,7 @@ M:System.Text.UTF8Encoding.GetMaxCharCount(System.Int32)	partial	byteCount >= 0	
 M:System.Text.UTF8Encoding.GetString(System.Byte[],System.Int32,System.Int32)	partial		check the range, then Encoding.UTF8.GetString(bytes.AsSpan(index, count))
 M:System.Text.UTF8Encoding.TryGetBytes(System.ReadOnlySpan{System.Char},System.Span{System.Byte},System.Int32@)	partial,effect	replacing(this)	validate the input first, as Utf8.IsValid does for bytes, Utf16.IsValid for text and Ascii.IsValid for ASCII, return the failure for invalid input and convert valid input with a static encoding such as Encoding.UTF8; where a replacement character is the result you want, call the static encoding without the check, since it replaces invalid input
 M:System.Text.UTF8Encoding.TryGetChars(System.ReadOnlySpan{System.Byte},System.Span{System.Char},System.Int32@)	partial,effect	replacing(this)	validate the input first, as Utf8.IsValid does for bytes, Utf16.IsValid for text and Ascii.IsValid for ASCII, return the failure for invalid input and convert valid input with a static encoding such as Encoding.UTF8; where a replacement character is the result you want, call the static encoding without the check, since it replaces invalid input
-M:System.Text.Unicode.UnicodeRange.#ctor(System.Int32,System.Int32)	partial		use a predefined range from UnicodeRanges, or check firstCodePoint and length first
+M:System.Text.Unicode.UnicodeRange.#ctor(System.Int32,System.Int32)	partial	firstCodePoint >= 0 && firstCodePoint <= 65535 && length >= 0 && firstCodePoint + length <= 65536	use a predefined range from UnicodeRanges, or check firstCodePoint and length first
 M:System.Text.Unicode.UnicodeRange.Create(System.Char,System.Char)	partial	firstCharacter <= lastCharacter	check firstCharacter <= lastCharacter first, or use a UnicodeRanges member
 M:System.Text.UnicodeEncoding.GetByteCount(System.Char*,System.Int32)	partial		check count >= 0 and use new UnicodeEncoding() (replacement fallback)
 M:System.Text.UnicodeEncoding.GetByteCount(System.Char[],System.Int32,System.Int32)	partial		check index and count against chars.Length, then Encoding.Unicode.GetByteCount(chars.AsSpan(index, count))
@@ -3599,8 +3599,8 @@ M:System.Uri.#ctor(System.Runtime.Serialization.SerializationInfo,System.Runtime
 M:System.Uri.#ctor(System.String)	partial,hidden(platform),hidden(global)		Uri.TryCreate(uriString, UriKind.Absolute, out var uri)
 M:System.Uri.#ctor(System.String,System.Boolean)	partial,hidden(platform),hidden(global)		Uri.TryCreate(uriString, UriKind.Absolute, out var uri)
 M:System.Uri.#ctor(System.String,System.UriKind)	partial,hidden(platform),hidden(global)		Uri.TryCreate(uriString, UriKind.Absolute, out var uri) with a constant defined UriKind
-M:System.Uri.#ctor(System.Uri,System.String)	partial		Uri.TryCreate(baseUri, relativeUri, out var uri)
-M:System.Uri.#ctor(System.Uri,System.String,System.Boolean)	partial		Uri.TryCreate(baseUri, relativeUri, out var uri)
+M:System.Uri.#ctor(System.Uri,System.String)	partial,hidden(global)		Uri.TryCreate(baseUri, relativeUri, out var uri)
+M:System.Uri.#ctor(System.Uri,System.String,System.Boolean)	partial,hidden(global)		Uri.TryCreate(baseUri, relativeUri, out var uri)
 M:System.Uri.#ctor(System.Uri,System.Uri)	partial		Uri.TryCreate(baseUri, relativeUri, out var uri)
 M:System.Uri.Canonicalize	total		
 M:System.Uri.Compare(System.Uri,System.Uri,System.UriComponents,System.UriFormat,System.StringComparison)	partial		pass constant valid UriComponents, UriFormat and StringComparison values
@@ -3656,7 +3656,7 @@ M:System.Version.GetHashCode	total
 M:System.Version.Parse(System.ReadOnlySpan{System.Byte})	partial		Version.TryParse(utf8Text, out var parsed)
 M:System.Version.Parse(System.ReadOnlySpan{System.Char})	partial		Version.TryParse(input, out var parsed)
 M:System.Version.Parse(System.String)	partial		Version.TryParse(input, out var parsed)
-M:System.Version.ToString(System.Int32)	partial		ToString(), or check Build and Revision >= 0 before asking for 3 or 4 fields
+M:System.Version.ToString(System.Int32)	partial	fieldCount >= 0 && fieldCount <= 2	ToString(), or check Build and Revision >= 0 before asking for 3 or 4 fields
 P:System.Array.Length	limit		
 P:System.CharEnumerator.Current	partial		iterate the string with foreach or a checked index
 P:System.Collections.Frozen.FrozenDictionary`2.AlternateLookup`1.Item(`2)	partial		lookup.TryGetValue(key, out var value)

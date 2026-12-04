@@ -31,6 +31,44 @@ file under [docs/rules](docs/rules).
   for ASCII, and returning the failure; a static encoding such as `Encoding.UTF8` stays the way for code that wants the
   replacement character. With the old text 0 of 5 agents fixed the demo case as its twin does, with the new one 5 of 5
   (docs/EVAL.md, "Ten pairs").
+* The member table took 161 corrected rows from a check of all 3,740 rows against the runtime (measured 2026-12-04
+  with SDK 11.0.100 on linux-x64 and again on osx-arm64; [docs/BOUNDARIES.md](docs/BOUNDARIES.md)). FP0302 and FP0102
+  are errors in the core, so a core with one of the uses listed below fails to build after the update. Fewer uses
+  report where a row gained its precondition: an index and a count that a constant or a test keeps inside the
+  collection (`Array.IndexOf(values, value, 0, values.Length)`, `text.ToCharArray(0, 3)` under `text.Length >= 3`, and
+  the like on `List<T>`, `ImmutableArray<T>`, `ImmutableList<T>`, `string`, `StringBuilder` and `Convert`), a constant
+  `CompareOptions`, `DateTimeStyles`, `StringComparison` or `Base64FormattingOptions` that the member accepts,
+  `NumberStyles.HexFloat` for `double.TryParse` and `Half.TryParse`, a tested range before `short.CreateChecked` and
+  `int.CreateChecked`, a divisor other than zero for `Vector.Divide` and `Vector<T> / T`, `Version.ToString(2)`, and
+  the `IBufferWriter` forms of `EncodingExtensions.GetBytes` and `GetChars` on a static encoding such as
+  `Encoding.UTF8`.
+  - FP0302 reports for the first time:
+    - `Enumerable`: `Order`, `OrderDescending`, `OrderBy`, `OrderByDescending`, `ThenBy` and `ThenByDescending`, as a
+      call, an `orderby` key or a method group, when the keys have no `IComparable` and no comparer orders them, since
+      enumerating the result throws. Keys such as `int`, `string`, `DateTime`, an enum or a tuple of these stay silent.
+    - `MemoryExtensions`: `BinarySearch(value, comparer)` of a `Span<T>` or a `ReadOnlySpan<T>` with
+      `Comparer<T>.Default` over such a type.
+    - `GregorianCalendar`, `JulianCalendar`, `KoreanCalendar`, `ThaiBuddhistCalendar`: `ToFourDigitYear` with a year
+      that no constant and no test keeps inside the calendar's years (0..9999 for the first two, 0..99 or 2334..12332,
+      0..99 or 544..10542).
+    - `ReadOnlyMemory<T>`: `Pin`, which throws for an element type that holds references. FP0102 reported it already.
+  - FP0102 reports for the first time: `new Uri(baseUri, relativeUri)` over a `string`, also with `dontEscape`. The
+    text can be an address of its own whose scheme has a registered parser. FP0302 reported it already.
+  - FP0302 reports in more cases:
+    - `GregorianCalendar`, `JulianCalendar`, `KoreanCalendar`, `ThaiBuddhistCalendar`, `HijriCalendar`,
+      `PersianCalendar`, `TaiwanCalendar`: `GetDaysInMonth`, `GetDaysInYear`, `GetMonthsInYear`, `IsLeapMonth` and
+      `IsLeapYear` with an era, `GetLeapMonth` of the first, fifth and sixth, and `ToFourDigitYear` of the last three.
+      The year now has to stay inside the calendar's years as well (1..9999, 1..9999, 2334..12332, 544..10542, 1..9666,
+      1..9378, 1..8088; `ToFourDigitYear` from 0, of `TaiwanCalendar` from 1), and the month inside the months of the
+      last Hijri and Persian year.
+    - `ArrayList`: `IndexOf(value, startIndex)`, at every use, since an `ArrayList` can wrap an array that is no vector.
+    - `Span<T>`, `ReadOnlySpan<T>`: `new Span<T>(pointer, length)`, at every use, since it throws for a `T` that holds
+      references. FP0107 reports the pointer already.
+  - The message changed where it named a way out that fails or hides a failure: `string.Normalize` and `IsNormalized`
+    name U+FFFE next to lone surrogates, `Base64.DecodeFromChars` and `DecodeFromUtf8` name `Base64.IsValid`,
+    `string.Join(separator, value, startIndex, count)` names a test of the range ahead of `Skip` and `Take`, `IFloatingPoint<T>.Round` drops the limits of 15 and 6 digits that `double` and `float` do not
+    have, and `Decimal64.CreateChecked` no longer names `CreateSaturating`, which drops the imaginary part of a
+    `Complex`.
 
 ## 0.11.0
 
