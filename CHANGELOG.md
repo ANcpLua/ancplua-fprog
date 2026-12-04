@@ -3,7 +3,7 @@
 What each release changes for a project that references the package. The exact definition of every rule is the
 rule catalog in [CLAUDE.md](CLAUDE.md).
 
-## 0.11.0 (unreleased)
+## 0.11.0
 
 * FP0302 now bounds a found ordinal `IndexOf` or `LastIndexOf` of a `string` or span with a constant non-empty text
   needle of length `L` by `n - L`, so FP0302 reports less for uses such as `at >= 0 ? text.Substring(at + 3) : text`.
