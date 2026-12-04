@@ -15,6 +15,12 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   property over it. FP0203 reports the mutable list where it is declared
   (`demo/UnhappyPath/Fp0203_StaticMemberHandsOutStaticState.cs`); an immutable collection in its place leaves nothing
   to change.
+- No rule reports a core class that derives from a mutable System collection. FP0203 reads the fields and
+  properties of a core type and not its base type, so `sealed class Basket : List<int>` passes and `Add` and `Clear`
+  stay open to every caller. FP0105 reports what the class itself changes in the state it inherited, as `Clear()`
+  inside `Basket` (`demo/UnhappyPath/Fp0105_CollectionSubclassChangesItself.cs`; its twin still derives from
+  `List<int>` and is silent). Hold an immutable collection in a field instead. Reading the base type would be a new
+  form of FP0203.
 - FP0302 checks what the member itself does between the test and the use: writes, `ref` aliases, `this = …`, mutating
   calls (`Mutators.cs`) and mutating method groups, `await`, `yield return`, and lambdas or local functions of the
   member that write or mutate. It relies on the other rules for the code the member calls: FP0102, FP0104, FP0105,

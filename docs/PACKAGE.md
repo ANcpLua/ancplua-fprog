@@ -49,7 +49,10 @@
   on a failure. Ordinary commits, including the next development version bump, carry no release trailer.
 - `VersionPrefix` in the project file is the next version. A new or wider rule can break a build that treats
   warnings as errors, and a higher default severity can break any build, so such a change is a minor version below
-  1.0 and a major version from 1.0 on.
+  1.0 and a major version from 1.0 on. A corrected or added row of the member table is the exception: the table
+  follows the reference pack of the pinned SDK, so its rows ship in a minor version from 1.0 on as well, and the
+  CHANGELOG lists the members that report for the first time. Without the exception each raise of the SDK pin would
+  be a major version.
 - A new ID goes into `AnalyzerReleases.Unshipped.md`. At a release its rows move to a `## Release <version>`
   section in `AnalyzerReleases.Shipped.md`.
 - `make verify-dll` runs RefTrace, the local tool `ref`. `dotnet-tools.json` pins its version, and `make tools`

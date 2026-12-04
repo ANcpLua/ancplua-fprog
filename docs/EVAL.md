@@ -1110,7 +1110,8 @@ of 93 of the composite above is not recomputed. Open, each a question of the ana
    array without a finding (`demo/KnownGaps/Fp0302_PositionalElementWrite.cs`, demo/FINDINGS.md).
 3. No rule reports a core class that derives from a mutable System collection (`Basket : List<int>` in the twin of
    `Fp0105_CollectionSubclassChangesItself` is silent): FP0203 reads fields and properties, not the base list, so
-   `Add` and `Clear` stay open to every caller. Next step: decide whether FP0203 covers the base type of a core class.
+   `Add` and `Clear` stay open to every caller. Since 2026-12-04 this is a boundary ([BOUNDARIES.md](BOUNDARIES.md)):
+   reading the base type would be a new form of FP0203.
 4. FP0102 reports `new Uri(text)` for the platform and the registered schemes, and not `Uri.TryCreate`, which runs the
    same parser and which FP0302's text for `new Uri(string)` names. The twin of `Fp0302_ThrowingConstructors` follows
    that text, so its `Link` is silent and still reads the platform (`"/etc/hosts"` gives `file:///etc/hosts` on macOS):
