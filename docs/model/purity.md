@@ -67,7 +67,7 @@ analyzer DLL, so the DLL carries the table as data and reads no resource.
   | `partial` | fails for arguments of ordinary size: empty or short input, a missing or duplicate key, an index or count out of range, malformed text, a zero divisor, an invalid combination | FP0302 |
   | `limit` | fails at the edge of a numeric or representable range (Boundaries) | nothing |
   | `hidden(kind)` | the result depends on something that is not an argument: `clock`, `timezone` (the local zone), `culture` (the current culture), `platform` (byte order, pointer size, vector width, the machine's time-zone, culture or encoding data), `hash` (a per-process seed or object identity), `random`, `global` (other process-wide state) | FP0102 |
-  | `effect` | changes something the caller can observe besides the result | FP0104 and FP0105 through `Mutators.cs`; `demo/KnownGaps/Fp0104_EffectWithoutOwner.cs` holds the effects no rule owns |
+  | `effect(target)` | changes something the caller can observe besides the result, one class per target: `this` for the receiver of an instance member, a parameter name for the argument passed for it, `global` for process-wide state, written in that order with the parameters in signature order | FP0104 and FP0105 for `this` and a parameter passed by value, when the target is reached from a parameter or a field ([docs/model/reach.md](reach.md)); a `ref` or `out` argument is reported as that form. FP0102 for `global` |
 
 - **Precondition**: on a `partial` row, the condition under which the member does not fail. Its variables are the
   parameter names, `value` for a setter, and `n`: the size of the receiver of an instance member, or of the first
@@ -123,7 +123,7 @@ analyzer DLL, so the DLL carries the table as data and reads no resource.
   its row. A `Uri` counts with an ASCII address that starts with no slash or backslash, also behind leading whitespace, and, when absolute, has the
   scheme `http`, `https`, `ws`, `wss`, `ftp` or `mailto` and is no file or UNC path; such an address reads neither the
   platform's path rules nor a registered parser. The analyzer calls each member directly and uses no reflection.
-- **Instead**: on every row with `partial`, `hidden` or `effect`, what the message tells the reader to write. On a
+- **Instead**: on every row with `partial`, `hidden` or `effect(target)`, what the message tells the reader to write. On a
   `partial` row it names a test or a form that tells a missing value apart, such as a list pattern, ahead of a
   `…OrDefault` sibling, which it names for a nullable element type. It suggests no stand-in for a missing result, such
   as `GetValueOrDefault(fallback)`, since a caller cannot tell one from a real result ([Boundaries](../BOUNDARIES.md)). On the encoding
@@ -142,11 +142,13 @@ analyzer DLL, so the DLL carries the table as data and reads no resource.
   property and indexer accessors, fields, user-defined operators and conversions, the span conversion of an array to
   `Span<T>` as the target's `op_Implicit(T[])`, which the compiler calls for it, and the `Add` calls of a collection
   initializer. A constant operator or conversion runs no member and has no row to read, and neither has a use of a
-  constant member that succeeds at analysis time.
+  constant member that succeeds at analysis time. FP0104 and FP0105 read the `effect(target)` classes of calls and
+  property reads, FP0102 also of method groups.
 - **Gate**: `make member-table`, the first step of `make check` and of CI, regenerates the candidates from the pinned
   SDK and fails, naming the member, when a candidate has no row, a row has no candidate, a settable property has both
   its `P:` row and accessor rows or a row for one accessor, a row breaks the format (classes, the grammar
-  of the precondition and of hidden unless, the parameter and type parameter names they use, instead), a `partial` row's
+  of the precondition and of hidden unless, the parameter and type parameter names they use, the targets of
+  `effect(target)` and their order, instead), a `partial` row's
   precondition uses `comparer(...)` on a parameter of the non-generic type `System.Collections.IComparer` (since
   `comparer(...)` excludes only `Comparer<T>.Default` and treats the static fields `Comparer.Default` and
   `Comparer.DefaultInvariant` as comparers), or an entry of

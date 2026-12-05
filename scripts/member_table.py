@@ -8,7 +8,9 @@ script regenerates the candidates with member_candidates.py and fails, naming ea
 - a row is malformed: unsorted or repeated ids, unknown classes, a precondition outside the grammar below or on a
   row without `partial`, a fifth column (hidden unless: the condition under which a hidden member reads none of its
   hidden inputs) outside the grammar or on a row without `hidden`, an unknown variable or fact argument in either
-  condition, a reported row (partial, hidden, effect) without an instead, a total or limit row with one;
+  condition, an `effect(target)` whose target is neither `this` of an instance member, a parameter of the member nor
+  `global`, or whose targets are repeated or out of order (`this`, the parameters in signature order, `global`), a
+  reported row (partial, hidden, effect) without an instead, a total or limit row with one;
 - a member of Shared/ConstantMembers.cs has no row with `partial`.
 
 Precondition grammar (MemberTable.cs parses the same):
@@ -69,12 +71,12 @@ def class_problem(text):
             order.append((3, KINDS.index(part[7:-1])))
         elif part in ("total", "partial", "limit"):
             order.append((("total", "partial", "limit").index(part), 0))
-        elif part == "effect":
-            order.append((4, 0))
+        elif part.startswith("effect(") and part.endswith(")") and part[7:-1]:
+            order.append((4, len(order)))
         else:
             return f"unknown class {part!r}"
     if order != sorted(set(order)):
-        return "classes repeated or out of order (total, partial, limit, hidden(kind)..., effect)"
+        return "classes repeated or out of order (total, partial, limit, hidden(kind)..., effect(target)...)"
     if "total" in parts and len(parts) > 1:
         return "total stands alone"
     if "partial" in parts and "limit" in parts:
@@ -179,6 +181,26 @@ def accessor_ids(member):
     return getter, setter
 
 
+def effect_targets(classes):
+    """The targets of the effect classes of a row, in their order."""
+    return [part[7:-1] for part in classes.split(",") if part.startswith("effect(")]
+
+
+def effect_problems(targets, parameters, instance):
+    """The targets of one row's effect classes that do not fit the member, or are repeated or out of order."""
+    problems = []
+    rank = {"this": 0, **{name: 1 + index for index, name in enumerate(parameters)}, "global": len(parameters) + 1}
+    for target in targets:
+        if target == "this" and not instance:
+            problems.append("effect(this) on a member without a receiver")
+        elif target not in rank:
+            problems.append(f"effect({target}) names no parameter of the member, nor this or global")
+    known = [rank[target] for target in targets if target in rank]
+    if known != sorted(set(known)):
+        problems.append("effect targets repeated or out of order (this, the parameters in signature order, global)")
+    return problems
+
+
 def fact_problems(facts, parameters, type_parameters, instance):
     """The facts of one precondition whose arity or argument names do not fit the member."""
     problems = []
@@ -275,6 +297,9 @@ def check(rows, candidate_ids, members):
         if reason:
             problems.append(f"{where}: {reason}")
             continue
+        problems += [f"{where}: {problem}" for problem in
+                     effect_problems(effect_targets(classes), [name for name in names_of[member_id] if name != "value"],
+                                     instance_of[member_id])]
         reported = any(kind in classes for kind in REPORTED)
         if reported and not instead:
             problems.append(f"{where}: a reported row ({classes}) without an instead")

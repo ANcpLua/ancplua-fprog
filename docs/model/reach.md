@@ -86,5 +86,10 @@
   of a System enumerator, a type that implements `IEnumerator` or a nested `Enumerator` type, write the
   enumerator. The static writers of `System.Array`, `System.Buffer` and `System.MemoryExtensions` (`Sort`,
   `Reverse`, `Clear`, `Fill`, `Copy`, `BlockCopy`, …), `CollectionsMarshal.SetCount`, and every `CopyTo` or
-  `TryCopyTo` write their destination argument.
+  `TryCopyTo` write their destination argument. A member whose row in the member table has `effect(target)`
+  ([docs/model/purity.md](purity.md#the-member-table)) writes what the row names: its receiver for `this` and the
+  argument of each named parameter passed by value, as `BinaryPrimitives.WriteInt32LittleEndian(destination, value)`
+  writes `destination`, `Decoder.GetChars` its decoder and its `chars` array, and `LinkedList<T>.AddFirst(node)` the
+  list and the node. A getter with such a row writes its receiver when it is read, as `Lazy<T>.Value` creates the
+  value once.
 - The record member `PrintMembers(StringBuilder)` appends to its parameter by contract and is exempt from FP0104.

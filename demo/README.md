@@ -31,12 +31,12 @@ Generated from `python3 demo/count.py --json`.
 | Project | Errors | Warnings | Infos |
 | --- | --- | --- | --- |
 | HappyPath | 0 | 0 | 0 |
-| UnhappyPath | 235 | 19 | 0 |
+| UnhappyPath | 238 | 19 | 0 |
 | KnownGaps | 0 | 0 | 0 |
 
 | UnhappyPath by category | Errors | Warnings |
 | --- | --- | --- |
-| `Functional` (the other rules) | 235 | 0 |
+| `Functional` (the other rules) | 238 | 0 |
 | `Unions` (FP0403, FP0404, FP0501, FP0502, FP0503) | 0 | 18 |
 | `Compiler` (CS8509) | 0 | 1 |
 
@@ -48,6 +48,7 @@ Generated from `python3 demo/count.py --json`.
 | `Fp0102_HashOrder.cs` | 2 | 0 | FP0102 x2 |
 | `Fp0102_LocalTimeZone.cs` | 3 | 0 | FP0102 x3 |
 | `Fp0102_PlatformConstant.cs` | 1 | 0 | FP0102 x1 |
+| `Fp0102_ProcessWideStateChange.cs` | 1 | 0 | FP0102 x1 |
 | `Fp0102_TimeZoneBehindConversion.cs` | 7 | 0 | FP0102 x5, FP0302 x2 |
 | `Fp0102_UriTryCreate.cs` | 1 | 0 | FP0102 x1 |
 | `Fp0103_OutputParameter.cs` | 1 | 0 | FP0103 x1 |
@@ -56,6 +57,7 @@ Generated from `python3 demo/count.py --json`.
 | `Fp0104_ConditionalReceiver.cs` | 4 | 0 | FP0104 x3, FP0201 x1 |
 | `Fp0104_ConstructorKeepsParameter.cs` | 4 | 0 | FP0104 x2, FP0203 x1, FP0302 x1 |
 | `Fp0104_ConvertedBranches.cs` | 1 | 0 | FP0104 x1 |
+| `Fp0104_EffectRowWrite.cs` | 1 | 0 | FP0104 x1 |
 | `Fp0104_ElementHandedOutByCall.cs` | 2 | 0 | FP0104 x2 |
 | `Fp0104_MutatingCallOnParameter.cs` | 3 | 0 | FP0104 x3 |
 | `Fp0104_NamedTupleSlot.cs` | 1 | 0 | FP0104 x1 |
@@ -68,7 +70,7 @@ Generated from `python3 demo/count.py --json`.
 | `Fp0105_EventSubscription.cs` | 2 | 0 | FP0105 x2 |
 | `Fp0105_FieldBehindAlias.cs` | 5 | 0 | FP0105 x2, FP0202 x1, FP0203 x2 |
 | `Fp0105_FieldKeywordInGetter.cs` | 1 | 0 | FP0105 x1 |
-| `Fp0105_LambdaInConstructorRunsLater.cs` | 3 | 0 | FP0105 x1, FP0203 x1, FP0302 x1 |
+| `Fp0105_LambdaInConstructorRunsLater.cs` | 4 | 0 | FP0105 x2, FP0203 x1, FP0302 x1 |
 | `Fp0105_NamedTupleSlot.cs` | 2 | 0 | FP0105 x1, FP0203 x1 |
 | `Fp0105_StateHeldInAField.cs` | 6 | 0 | FP0105 x3, FP0203 x3 |
 | `Fp0105_StructReplacesItself.cs` | 1 | 0 | FP0105 x1 |

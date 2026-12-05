@@ -27,26 +27,10 @@ became a pair, and FP0901 now reports the marks of generated code over a declara
 FP0302 now reports a positional element write as it reports the read (docs/rules/FP0302.md). FP0102 closed U1 on
 2026-12-04: `Fp0102_UriTryCreate.cs` became a pair, and `Uri.TryCreate` and `Uri.IsWellFormedUriString` now carry
 `hidden` rows (with `address(...)` on the string-only overloads and `IsWellFormedUriString`) in the member table
-(docs/rules/FP0102.md).
-
-## Effects without an owner (FP0104, FP0105)
-
-These cases come from integrating the member table on 2026-12-01. The table gives 703 members the class `effect`.
-For 484 of them `Mutators.cs`, an assignment, a `ref` argument or FP0102's static state check reports the write when
-it reaches caller-owned or field state; 219 have no owner for all or part of their effect (read 2026-12-01 against
-commit 64efc5e). 45 of the 219 write through a pointer or into a Shell type, which FP0107 or FP0801 reports.
-
-### `Fp0104_EffectWithoutOwner.cs` (H1, H2)
-
-- **Happens:** H1 writes four bytes into the span the caller passed; the caller sees them after the call. H2 changes
-  which encodings `Encoding.GetEncoding` finds anywhere in the process.
-- **Silent because:** FP0104 and FP0105 know a write by the table of mutating members in `Mutators.cs` and by the
-  static writers of `Array`, `Buffer` and `MemoryExtensions`. The member table marks both members `effect`, and no
-  rule reads that class. FP0302 accepts H1's call because the length test meets its precondition `n >= 4`. The other
-  groups without an owner: binary, Base64, hex, text-encoding and text-formatting members that write into a span or
-  array argument (131 members), the `Collection` writers missing from `Mutators.cs` (`SortedList.SetByIndex`,
-  `CollectionExtensions.InsertRange`), the node argument of `LinkedList<T>.AddFirst(node)` and its siblings,
-  `DateTimeFormatInfo.SetAllDateTimePatterns`, and process-wide state (`Encoding.RegisterProvider`,
-  `UriParser.Register`, `ClearCachedData`).
-- **Closes it:** FP0104 and FP0105 read the `effect` class of the member table and the parameter each effect writes,
-  in place of the name list in `Mutators.cs`, and a rule reports a change of process-wide state inside the core.
+(docs/rules/FP0102.md). The member table closed H1 and H2 on 2026-12-05, the last open cases: integrating the table on
+2026-12-01 had left 219 of its 703 `effect` members without a rule that reports their write (read against commit
+`64efc5e`), among them `BinaryPrimitives.WriteInt32LittleEndian` into the caller's span (H1) and
+`Encoding.RegisterProvider` (H2). Each `effect` row now names what it writes, `effect(this)`, `effect(<parameter>)` or
+`effect(global)`; FP0104 and FP0105 report the receiver and the arguments, FP0102 the process-wide state
+(docs/model/purity.md). `Fp0104_EffectWithoutOwner.cs` became the pairs `Fp0104_EffectRowWrite.cs` and
+`Fp0102_ProcessWideStateChange.cs`. No case is open.

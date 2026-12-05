@@ -3299,6 +3299,86 @@ public sealed class Fp0104Tests(TestContext testContext)
             PlainMessage(0, "first"));
     }
 
+    [TestMethod]
+    public Task FP0104_EffectRowWritesAnArgumentOrTheReceiver_Reports()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Buffers.Binary;
+                           using System.Collections.Generic;
+                           using System.Text;
+
+                           [Fprog.FunctionalCore]
+                           public static class Writers
+                           {
+                               public static int Write(Span<byte> destination, int value)
+                               {
+                                   if (destination.Length < 4)
+                                       return 0;
+
+                                   BinaryPrimitives.{|FP0104:WriteInt32LittleEndian|}(destination, value);
+                                   return 4;
+                               }
+
+                               public static int Encode(byte[] bytes, string text)
+                                   => Encoding.UTF8.{|FP0104:GetBytes|}(text, 0, text.Length, bytes, 0);
+
+                               public static int Decode(Decoder decoder, byte[] bytes)
+                                   => decoder.{|FP0104:GetChars|}(bytes, 0, bytes.Length, new char[bytes.Length], 0);
+
+                               public static int Insert(List<int> items, int[] extra)
+                               {
+                                   CollectionExtensions.{|FP0104:InsertRange|}(items, 0, new ReadOnlySpan<int>(extra));
+                                   return items.Count;
+                               }
+
+                               // The node the caller passed joins a new list: its List, Next and Previous change.
+                               public static int Adopt(LinkedListNode<int> node)
+                               {
+                                   var list = new LinkedList<int>();
+                                   list.{|FP0104:AddFirst|}(node);
+                                   return list.Count;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0104_EffectRowWritesFreshStorageOrAByRefArgument_NoReport()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Buffers.Binary;
+                           using System.Text;
+
+                           [Fprog.FunctionalCore]
+                           public static class Writers
+                           {
+                               public static byte[] Write(int value)
+                               {
+                                   var buffer = new byte[4];
+                                   BinaryPrimitives.WriteInt32LittleEndian(buffer, value);
+                                   return buffer;
+                               }
+
+                               // The source of an encoding is read, not written; the destination is created here.
+                               public static byte[] Encode(char[] chars)
+                               {
+                                   var bytes = new byte[Encoding.UTF8.GetMaxByteCount(chars.Length)];
+                                   Encoding.UTF8.GetBytes(chars, 0, chars.Length, bytes, 0);
+                                   return bytes;
+                               }
+
+                               // Array.Resize rebinds the by-value parameter's own variable, which the caller does not see.
+                               public static int[] Grow(int[] values)
+                               {
+                                   Array.Resize(ref values, values.Length + 1);
+                                   return values;
+                               }
+                           }
+                           """);
+    }
+
     private static DiagnosticResult PlainMessage(int location, string parameter)
     {
         return new DiagnosticResult("FP0104", DiagnosticSeverity.Error)

@@ -3,7 +3,46 @@
 What each release changes for a project that references the package. The exact definition of every rule is in its
 file under [docs/rules](docs/rules).
 
-## 0.15.1 (unreleased)
+## 0.16.0 (unreleased)
+
+FP0104, FP0105 and FP0102 are errors in the core, so a core with one of the uses below fails to build after the
+update. Each `effect` row of the member table now names what the member writes: `effect(this)` for its receiver,
+`effect(<parameter>)` for an argument, `effect(global)` for process-wide state (docs/model/purity.md). FP0104 and FP0105
+report a write to a receiver or an argument passed by value that is reached from a parameter or a field; FP0102 reports
+process-wide state. Before, FP0104 and FP0105 knew a write only by the name list in `Mutators.cs`, and no rule read the
+`effect` class (`demo/KnownGaps/Fp0104_EffectWithoutOwner.cs`, now the pairs `Fp0104_EffectRowWrite` and
+`Fp0102_ProcessWideStateChange`). They report for the first time, when the receiver or argument named by the row is
+reached from a parameter (FP0104) or a field (FP0105), 210 rows (read 2026-12-05 against the name list of `49bb803`):
+
+* `BinaryPrimitives`: `ReverseEndianness` and the 28 `Write…BigEndian` / `Write…LittleEndian` members (`destination`)
+* `BitConverter.TryWriteBytes` (13), `BigInteger.TryWriteBytes`, `Decimal.GetBits(decimal, Span<int>)`,
+  `IBinaryInteger<T>.WriteBigEndian` / `WriteLittleEndian` (6), `IFloatingPoint<T>.WriteExponent…` /
+  `WriteSignificand…` (12), `Vector.Store`, `StoreAligned`, `StoreAlignedNonTemporal` (12)
+* `Base64` (9) and `Base64Url` (11) encoders and decoders, `Convert.FromHexString` into a span,
+  `Convert.ToBase64CharArray`, `Convert.TryToBase64Chars`
+* `Encoding`, `ASCIIEncoding`, `UTF8Encoding`, `UnicodeEncoding`, `UTF32Encoding`, `UTF7Encoding`: `GetBytes`,
+  `GetChars`, `TryGetBytes`, `TryGetChars` into an array or span (the output, not the source); `Decoder.GetChars` and
+  `Convert`, `Encoder.GetBytes` and `Convert` (the decoder or encoder and the output); `EncodingExtensions.Convert`,
+  `GetBytes`, `GetChars` (the writer or output span, and the decoder or encoder of `Convert`); the `Fallback` of
+  `DecoderReplacementFallbackBuffer` and `EncoderReplacementFallbackBuffer`; `TextEncoder.Encode` into a `TextWriter`;
+  `Rune.EncodeToUtf8` and `EncodeToUtf16`
+* `MemoryExtensions.ToLower`, `ToLowerInvariant`, `ToUpper`, `ToUpperInvariant`, `TryWrite` (`destination`);
+  `StringNormalizationExtensions.TryNormalize`; `Enum.TryFormat`; `CompareInfo.GetSortKey` into a span
+* `CollectionExtensions.InsertRange(List<T>, int, ReadOnlySpan<T>)`, `SortedList.SetByIndex`,
+  `DateTimeFormatInfo.SetAllDateTimePatterns`, `Hashtable.GetObjectData`, `BadImageFormatException.GetObjectData`
+  (`info`), and `OnDeserialization` of `Dictionary<TKey, TValue>`, `HashSet<T>`, `LinkedList<T>`, `SortedSet<T>` and
+  `Hashtable`
+* the node argument of `LinkedList<T>.AddFirst`, `AddLast`, `AddBefore`, `AddAfter` and `Remove`
+* `HashCode.Add` and `AddBytes` on a held `HashCode`; `Memory<T>.Pin` and `ReadOnlyMemory<T>.Pin`;
+  `ArgIterator.GetNextArg`; `UriBuilder.GetHashCode`; the getters `Lazy<T>.Value` and `UriBuilder.Uri`; the methods of
+  `StringBuilder.AppendInterpolatedStringHandler` when called by name
+
+FP0102 reports for the first time `Encoding.RegisterProvider` and the three `Type.InvokeMember` overloads (which also
+write `target` and `args`). On rows that FP0102 already reported as `hidden(global)`, and on the setters of
+`CultureInfo.CurrentCulture`, `CurrentUICulture`, `DefaultThreadCurrentCulture` and `DefaultThreadCurrentUICulture`,
+the message now says "process-wide state that it changes" and gives the row's instead.
+
+FP0302 reports less, and one instead changes:
 
 * FP0302 no longer reports a write into a readonly field, or a writable span or memory over it, when the field's
   initializer and its assignments in its own type all create an array of exactly its declared type

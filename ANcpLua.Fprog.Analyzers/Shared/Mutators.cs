@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -50,7 +51,8 @@ internal static class Mutators
         OperationKind.Increment,
         OperationKind.Decrement,
         OperationKind.Argument,
-        OperationKind.Invocation
+        OperationKind.Invocation,
+        OperationKind.PropertyReference
     ];
 
     public static void Register(AnalysisContext context, DiagnosticDescriptor rule, MutationOwner owner)
@@ -95,6 +97,20 @@ internal static class Mutators
                             continue;
 
                         context.ReportDiagnostic(Diagnostic.Create(rule, token.GetLocation(), root.Name));
+                        break;
+                    }
+
+                break;
+            case IPropertyReferenceOperation reference when !IsWriteTarget(reference):
+                // A getter whose row writes its receiver, as Lazy<T>.Value creates the value once.
+                var name = NameOf(reference.Syntax);
+                if (name.RawKind != 0)
+                    foreach (var destination in EffectTargets(reference))
+                    {
+                        if (roots.Value(destination).Symbol is not { } root)
+                            continue;
+
+                        context.ReportDiagnostic(Diagnostic.Create(rule, name.GetLocation(), root.Name));
                         break;
                     }
 
@@ -154,6 +170,9 @@ internal static class Mutators
 
     public static IEnumerable<IOperation> WrittenValues(IInvocationOperation invocation)
     {
+        foreach (var target in EffectTargets(invocation))
+            yield return target;
+
         var method = invocation.TargetMethod;
         if (method.Name is "CopyTo" or "TryCopyTo")
         {
@@ -172,10 +191,60 @@ internal static class Mutators
                 yield return argument.Value;
     }
 
+    /// <summary>
+    ///     The storage that the <c>effect</c> classes of a member table row name for one use (docs/model/purity.md): the
+    ///     receiver for <c>this</c>, and the argument of each named parameter passed by value. A <c>ref</c> or <c>out</c>
+    ///     argument is a write of its own form, and <c>global</c> state is FP0102's.
+    /// </summary>
+    private static IEnumerable<IOperation> EffectTargets(IOperation operation)
+    {
+        foreach (var use in MemberUses.Of(operation))
+            foreach (var target in use.Row.EffectTargets)
+                if (target != MemberRow.Global && (target == MemberRow.Receiver || PassedByValue(use.Member, target))
+                                               && use.Value(target) is { } value)
+                    yield return value;
+    }
+
+    private static bool PassedByValue(ISymbol member, string name)
+    {
+        var parameters = member switch
+        {
+            IMethodSymbol method => method.Parameters,
+            IPropertySymbol property => property.Parameters,
+            _ => []
+        };
+        foreach (var parameter in parameters)
+            if (parameter.Name == name)
+                return parameter.RefKind == RefKind.None;
+
+        return false;
+    }
+
+    /// <summary>True when the table names storage that a use of <paramref name="method" /> writes.</summary>
+    private static bool HasEffectTarget(IMethodSymbol method)
+    {
+        return MemberTable.Find(method.AssociatedExtensionImplementation ?? method) is { } row
+               && row.EffectTargets.Any(static target => target != MemberRow.Global);
+    }
+
+    private static bool IsWriteTarget(IOperation reference)
+    {
+        return reference.Parent switch
+        {
+            IAssignmentOperation assignment => assignment.Target == reference,
+            IIncrementOrDecrementOperation => true,
+            ITupleOperation => true,
+            _ => false
+        };
+    }
+
     /// <summary>True when a call of <paramref name="method" /> writes its receiver or an argument, as in a method group.</summary>
     public static bool IsMutatingMember(IMethodSymbol method)
     {
         method = method.ReducedFrom ?? method;
+        if (HasEffectTarget(method))
+            return true;
+
         if (method.Name is "CopyTo" or "TryCopyTo" || IsInstanceWriter(method) || IsCollectionExtensionWriter(method)
             || IsEnumeratorStep(method))
             return true;

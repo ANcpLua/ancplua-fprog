@@ -26,14 +26,27 @@ internal enum MemberClasses
 internal sealed class MemberRow(
     MemberClasses classes,
     ImmutableArray<string> hiddenKinds,
+    ImmutableArray<string> effectTargets,
     Precondition? precondition,
     string instead,
     Precondition? hiddenUnless)
 {
+    /// <summary>What an <c>effect</c> row writes: <c>this</c> for the receiver, a parameter name, or <c>global</c>.</summary>
+    public const string Receiver = "this";
+
+    /// <summary>The target of an <c>effect</c> row that changes process-wide state.</summary>
+    public const string Global = "global";
+
     private MemberClasses Classes { get; } = classes;
 
     /// <summary>The kinds of a <c>hidden</c> row: clock, timezone, culture, platform, hash, random, global.</summary>
     public ImmutableArray<string> HiddenKinds { get; } = hiddenKinds;
+
+    /// <summary>
+    ///     The targets of an <c>effect</c> row, in their order: <see cref="Receiver" />, parameter names in signature
+    ///     order, <see cref="Global" />.
+    /// </summary>
+    public ImmutableArray<string> EffectTargets { get; } = effectTargets;
 
     /// <summary>The condition under which a <c>partial</c> member does not fail, or null when none is written.</summary>
     public Precondition? Precondition { get; } = precondition;
@@ -106,8 +119,16 @@ internal static partial class MemberTable
             var columns = line.TrimEnd('\r').Split('\t');
             var classes = MemberClasses.None;
             var hidden = ImmutableArray.CreateBuilder<string>();
+            var effects = ImmutableArray.CreateBuilder<string>();
             foreach (var name in Column(columns, 1).Split(','))
             {
+                if (name.StartsWith("effect(", StringComparison.Ordinal) && name.EndsWith(")", StringComparison.Ordinal))
+                {
+                    classes |= MemberClasses.Effect;
+                    effects.Add(name.Substring(7, name.Length - 8));
+                    continue;
+                }
+
                 if (name.StartsWith("hidden(", StringComparison.Ordinal) && name.EndsWith(")", StringComparison.Ordinal))
                 {
                     classes |= MemberClasses.Hidden;
@@ -120,13 +141,12 @@ internal static partial class MemberTable
                     "total" => MemberClasses.Total,
                     "partial" => MemberClasses.Partial,
                     "limit" => MemberClasses.Limit,
-                    "effect" => MemberClasses.Effect,
                     // scripts/member_table.py rejects such a row; a member without a known class is trusted.
                     _ => MemberClasses.None
                 };
             }
 
-            table[columns[0]] = new MemberRow(classes, hidden.ToImmutable(), Precondition.Parse(Column(columns, 2)),
+            table[columns[0]] = new MemberRow(classes, hidden.ToImmutable(), effects.ToImmutable(), Precondition.Parse(Column(columns, 2)),
                 Column(columns, 3), Precondition.Parse(Column(columns, 4)));
         }
 

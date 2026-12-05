@@ -30,8 +30,11 @@ public sealed class Fp0102HiddenInputAnalyzer : DiagnosticAnalyzer
     [
         ("clock", "the clock"), ("timezone", "the local time zone"), ("culture", "the current culture"),
         ("platform", "the platform"), ("hash", "a per-process hash seed"), ("random", "randomness"),
-        ("global", "process-wide state")
+        ("global", "process-wide state"), (ChangesGlobal, "process-wide state that it changes")
     ];
+
+    // The kind of a row with effect(global): the member writes state that every later use in the process reads.
+    private const string ChangesGlobal = "effect(global)";
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [Rule];
 
@@ -71,6 +74,12 @@ public sealed class Fp0102HiddenInputAnalyzer : DiagnosticAnalyzer
         string? instead = null;
         foreach (var use in uses)
         {
+            if (use.Row.EffectTargets.Contains(MemberRow.Global))
+            {
+                kinds.Add(ChangesGlobal);
+                instead ??= use.Row.Instead;
+            }
+
             // A row may state when the member reads none of its hidden inputs, such as a date format without a zone.
             if (!use.Row.Is(MemberClasses.Hidden)
                 || use.Row.HiddenUnless is { } unless && PartialUseGuards.GuardsPrecondition(use, unless))
@@ -85,6 +94,10 @@ public sealed class Fp0102HiddenInputAnalyzer : DiagnosticAnalyzer
                                       && Fp0106CurrentCultureAnalyzer.ReportedAt(invocation, context.Compilation,
                                           context.Options.AnalyzerConfigOptionsProvider) is not null)
             kinds.Remove("culture");
+
+        // State that the member changes is also state it reads; the message names it once.
+        if (kinds.Contains(ChangesGlobal))
+            kinds.Remove("global");
 
         // The body of a GetHashCode override is the place for hash codes.
         if (kinds.Count == 1 && kinds.Contains("hash") && IsInHashCodeOverride(context.ContainingSymbol))

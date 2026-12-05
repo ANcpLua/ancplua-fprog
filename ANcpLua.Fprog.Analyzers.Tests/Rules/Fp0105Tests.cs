@@ -1382,7 +1382,7 @@ public sealed class Fp0105Tests(TestContext testContext)
                                    }
                                }
 
-                               public int First() => _items.Count > 0 && _shrink.Value + _drop() + _later() == 0 ? _items[0] : -1;
+                               public int First() => _items.Count > 0 && _shrink.{|FP0105:Value|} + _drop() + _later() == 0 ? _items[0] : -1;
                            }
                            """);
     }
@@ -1417,6 +1417,48 @@ public sealed class Fp0105Tests(TestContext testContext)
                                }
 
                                public int Count => _items.Count;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0105_EffectRowWritesAFieldOrItsReceiver_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Buffers.Binary;
+                           using System.Text;
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Packet
+                           {
+                               private readonly byte[] _header = new byte[4];
+                               private readonly Decoder _decoder = Encoding.UTF8.GetDecoder();
+
+                               public int Stamp(int value)
+                               {
+                                   BinaryPrimitives.{|FP0105:WriteInt32BigEndian|}(_header, value);
+                                   return _header[0];
+                               }
+
+                               public int Decode(byte[] bytes) => _decoder.{|FP0105:GetChars|}(bytes, 0, bytes.Length, new char[bytes.Length], 0);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0105_EffectRowWritesDuringConstruction_NoReport()
+    {
+        return VerifyAsync("""
+                           using System.Buffers.Binary;
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Packet
+                           {
+                               private readonly byte[] _header = new byte[4];
+
+                               public Packet(int value) => BinaryPrimitives.WriteInt32BigEndian(_header, value);
+
+                               public int First => _header[0];
                            }
                            """);
     }

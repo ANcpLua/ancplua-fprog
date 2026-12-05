@@ -1587,6 +1587,73 @@ public sealed class Fp0102Tests(TestContext testContext)
                            """);
     }
 
+    [TestMethod]
+    public Task FP0102_EffectRowChangesProcessWideState_Reports()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Text;
+
+                           [Fprog.FunctionalCore]
+                           public static class Setup
+                           {
+                               public static int Register(EncodingProvider provider)
+                               {
+                                   Encoding.{|FP0102:RegisterProvider|}(provider);
+                                   return 0;
+                               }
+
+                               public static int Parser(UriParser parser)
+                               {
+                                   UriParser.{|FP0102:Register|}(parser, "fprog", 80);
+                                   return 0;
+                               }
+
+                               public static Action<EncodingProvider> Group() => Encoding.{|FP0102:RegisterProvider|};
+
+                               public static int Thread(System.Globalization.CultureInfo culture)
+                               {
+                                   System.Globalization.CultureInfo.{|FP0102:CurrentCulture|} = culture;
+                                   return 0;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0102_MessageForStateTheMemberChanges_Reports()
+    {
+        return FpAnalyzerTestHost.VerifyRuleAsync("FP0102", """
+                                                            [Fprog.FunctionalCore]
+                                                            public static class Names
+                                                            {
+                                                                public static string Pooled(string name) => string.{|#0:Intern|}(name);
+                                                            }
+                                                            """, testContext.CancellationToken,
+            new Microsoft.CodeAnalysis.Testing.DiagnosticResult("FP0102", Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+                .WithLocation(0)
+                .WithMessage("'Intern' depends on process-wide state that it changes, which no argument carries; instead: use the string itself and compare with string.Equals"));
+    }
+
+    [TestMethod]
+    public Task FP0102_EffectRowThatWritesOnlyArguments_NoReport()
+    {
+        return VerifyAsync("""
+                           using System.Buffers.Binary;
+
+                           [Fprog.FunctionalCore]
+                           public static class Writers
+                           {
+                               public static byte[] Write(int value)
+                               {
+                                   var buffer = new byte[4];
+                                   BinaryPrimitives.WriteInt32LittleEndian(buffer, value);
+                                   return buffer;
+                               }
+                           }
+                           """);
+    }
+
     private Task VerifyAsync(string source)
     {
         return FpAnalyzerTestHost.VerifyRuleAsync("FP0102", source, testContext.CancellationToken);
