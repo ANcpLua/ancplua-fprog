@@ -428,7 +428,11 @@ internal static partial class PartialUseGuards
                 return false;
 
             var claim = Formula.And(Facts(), bad, path);
-            return !Satisfiable(Possible(claim, true), _variables.Count);
+            var isIntegral = new bool[_variables.Count];
+            for (var index = 0; index < isIntegral.Length; index++)
+                isIntegral[index] = _variables[index].IsIntegral;
+
+            return !Satisfiable(Possible(claim, true), isIntegral);
         }
 
         private Formula Facts()
@@ -589,10 +593,11 @@ internal static partial class PartialUseGuards
     }
 
     /// <summary>A variable of the bad-state search: a subject's storage, or the zero and size variables.</summary>
-    private sealed class Variable(IOperation? reference, Path? path)
+    private sealed class Variable(IOperation? reference, Path? path, bool isIntegral = true)
     {
         public IOperation? Reference { get; } = reference;
         public Path? Path { get; } = path;
+        public bool IsIntegral { get; } = isIntegral;
     }
 
     // ---- Storage paths ---------------------------------------------------------------------------------------------

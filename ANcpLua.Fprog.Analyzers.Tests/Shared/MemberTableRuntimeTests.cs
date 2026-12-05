@@ -425,4 +425,27 @@ public sealed class MemberTableRuntimeTests(TestContext testContext)
         Assert.ThrowsExactly<ArrayTypeMismatchException>(() => covSeg[0] = 1);
         covSeg[0] = null!;
     }
+
+    /// <summary>
+    ///     Measures the fractional and strict <c>decimal</c> boundary cases backing <c>PartialUseGuards</c>
+    ///     (Vitals item <c>d466fb45</c>): <c>Math.Clamp</c> throws <see cref="ArgumentException" /> for values inside
+    ///     <c>(-0.5m, 0m)</c> and <c>(0m, 1m)</c>, and <c>Convert.ToByte(decimal)</c> accepts <c>-0.5m</c> (banker's
+    ///     rounding to <c>0</c>) while throwing <see cref="OverflowException" /> at <c>-0.6m</c> and <c>255.5m</c>.
+    /// </summary>
+    [TestMethod]
+    public void DecimalBounds_Measure()
+    {
+        Assert.ThrowsExactly<ArgumentException>(() => _ = Math.Clamp(1m, 0m, -0.4m));
+        Assert.ThrowsExactly<ArgumentException>(() => _ = Math.Clamp(1m, 0m, -0.5m));
+        Assert.ThrowsExactly<ArgumentException>(() => _ = Math.Clamp(1m, 1m, 0.5m));
+        Assert.ThrowsExactly<ArgumentException>(() => _ = Math.Clamp(1m, 2m, 0.5m));
+        Assert.ThrowsExactly<ArgumentException>(() => _ = decimal.Clamp(1m, 0m, -0.4m));
+        Assert.AreEqual(0.5m, Math.Clamp(1m, 0m, 0.5m));
+
+        Assert.AreEqual((byte)0, Convert.ToByte(-0.5m));
+        Assert.AreEqual((byte)255, Convert.ToByte(255.4m));
+        Assert.ThrowsExactly<OverflowException>(() => _ = Convert.ToByte(-0.6m));
+        Assert.ThrowsExactly<OverflowException>(() => _ = Convert.ToByte(255.5m));
+        Assert.ThrowsExactly<OverflowException>(() => _ = Convert.ToByte(255.9m));
+    }
 }

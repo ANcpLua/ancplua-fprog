@@ -3,6 +3,20 @@
 What each release changes for a project that references the package. The exact definition of every rule is in its
 file under [docs/rules](docs/rules).
 
+## 0.15.0 (unreleased)
+
+FP0302 is an error in the core, so a core with one of the uses below fails to build after the update. It reports for
+the first time:
+
+* Forms:
+  * `decimal` precondition guards whose path condition or `for`-loop initializer leaves a fractional or open-interval
+    bad state (such as `d > -0.5m ? Math.Clamp(1m, 0m, d) : 0m`, `d > 0m ? Math.Clamp(1m, 1m, d) : 0m`,
+    `for (decimal d = -0.5m; …) Math.Clamp(1m, 0m, d)`, `d == 0.5m ? Math.Clamp(1m, 2m, d) : 0m`,
+    `d > 0m && d < 1m ? Math.Clamp(1m, 2m, d) : 0m`, or `Convert.ToByte(d)` guarded by `d >= -0.6m` or `d <= 255.5m`;
+    measured 2026-12-05 with SDK 11.0.100 in `MemberTableRuntimeTests.DecimalBounds_Measure`). Difference bounds now
+    round to integers only when both variables are integral; bounds touching a `decimal` or `decimal?` variable keep
+    their exact `decimal` value and strictness (`<` vs `<=`), and drop sums that would lose 96-bit `decimal` precision.
+
 ## 0.14.0
 
 FP0302 is an error in the core, so a core with one of the uses below fails to build after the update. It reports for

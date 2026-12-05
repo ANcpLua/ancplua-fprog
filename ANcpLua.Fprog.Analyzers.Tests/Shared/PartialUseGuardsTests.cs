@@ -85,6 +85,34 @@ public sealed class PartialUseGuardsTests(TestContext testContext)
         }
     }
 
+    [TestMethod]
+    public async Task GeneratedDecimalClampConditionsAgreeWithBruteForceSearch()
+    {
+        var random = new Random(Seed + 1);
+        var cases = Enumerable.Range(0, 300)
+            .Select(index => Case.CreateDecimalClamp(random, $"DecimalClamp{index}"))
+            .ToList();
+
+        foreach (var @case in cases)
+            Assert.IsGreaterThanOrEqualTo(10 * @case.RepresentativeBound, Box, @case.Name);
+
+        var compilation = TestCompilation.Create(Source(cases));
+        var diagnostics = await compilation.WithAnalyzer(new Fp0302PartialMemberAnalyzer())
+            .GetAnalyzerDiagnosticsAsync(testContext.CancellationToken);
+        var reported = diagnostics.Where(diagnostic => diagnostic.Id == "FP0302").Select(MethodName).ToHashSet();
+
+        var mismatches = cases.AsParallel().Where(@case => @case.Expected() != reported.Contains(@case.Name))
+            .OrderBy(@case => @case.Name, StringComparer.Ordinal)
+            .Select(@case => $"{@case.Name}: expected {(@case.Expected() ? "a report" : "silence")}, "
+                             + $"FP0302 {(reported.Contains(@case.Name) ? "reports" : "is silent")}: {@case.Code}")
+            .ToList();
+        Assert.IsEmpty(mismatches, string.Join(Environment.NewLine, mismatches.Take(20)));
+
+        var guarded = cases.Count(@case => !reported.Contains(@case.Name));
+        Assert.IsGreaterThanOrEqualTo(cases.Count / 5, guarded, "too few generated DecimalClamp guards hold");
+        Assert.IsGreaterThanOrEqualTo(cases.Count / 5, cases.Count - guarded, "too few generated DecimalClamp guards fail");
+    }
+
     /// <summary>
     ///     The reading of <c>(uint)a &lt; (uint)b</c> in docs/rules/FP0302.md agrees with the casts at the edges of the
     ///     <c>int</c> and <c>long</c> ranges: same sign and <c>a &lt; b</c>, or <c>a &gt;= 0 &gt; b</c>.
@@ -799,6 +827,21 @@ public sealed class PartialUseGuardsTests(TestContext testContext)
                         (d, _) => d + sign * offset == 0, true, understood, literals, returns);
                 }
             }
+        }
+
+        public static Case CreateDecimalClamp(Random random, string name)
+        {
+            var literals = new Literals(random, true);
+            var generator = new Generator(random, literals, Kind.DecimalDivisor);
+            var limit = literals.Any();
+            var limitText = literals.Text(limit);
+            var upperBound = random.Next(2) == 0;
+            var use = upperBound ? $"System.Math.Clamp(0m, {limitText}, d)" : $"System.Math.Clamp(0m, d, {limitText})";
+            Func<decimal?, decimal, bool> bad = upperBound
+                ? (d, _) => d < limit
+                : (d, _) => d > limit;
+            return Create(random, generator, Kind.DecimalDivisor, name, "decimal a, decimal d, decimal j, bool flag",
+                use, bad, true, true, literals, "decimal");
         }
 
         // Half of the conditions also carry a range test on the subjects, which may or may not be enough.
