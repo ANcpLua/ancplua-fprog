@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Globalization;
+using System.Numerics;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace ancplua_fprog.Tests.Shared;
@@ -683,5 +684,130 @@ public sealed class MemberTableRuntimeTests(TestContext testContext)
         Assert.ThrowsExactly<OverflowException>(() => _ = Convert.ToByte(-0.6m));
         Assert.ThrowsExactly<OverflowException>(() => _ = Convert.ToByte(255.5m));
         Assert.ThrowsExactly<OverflowException>(() => _ = Convert.ToByte(255.9m));
+    }
+
+    /// <summary>
+    ///     Measures the 94 generic <c>Vector</c> / <c>Vector&lt;T&gt;</c> members surfaced by candidate signal 6
+    ///     (docs/model/purity.md, "The member table"): every one throws <see cref="NotSupportedException" /> on
+    ///     unsupported element types, <c>CreateHarmonicSequence</c> also throws <see cref="DivideByZeroException" /> on
+    ///     integral zero lane denominators (succeeding on <c>float</c>/<c>double</c>), the 12 supported types succeed on
+    ///     all 80 lane/shift members and 3 other sequence factories, and <c>Vector&lt;T&gt;.IsSupported</c> never throws.
+    /// </summary>
+    [TestMethod]
+    public void VectorSignal6Candidates_Measure()
+    {
+        Assert.IsFalse(Vector<decimal>.IsSupported);
+        Assert.IsFalse(Vector<char>.IsSupported);
+        Assert.IsFalse(Vector<Half>.IsSupported);
+        Assert.IsFalse(Vector<bool>.IsSupported);
+        Assert.IsFalse(Vector<Int128>.IsSupported);
+
+        // CreateHarmonicSequence throws DivideByZeroException on integral zero denominators (including byte wrap-around)
+        // and never throws on float or double.
+        Assert.ThrowsExactly<DivideByZeroException>(() => _ = Vector.CreateHarmonicSequence(0, 1));
+        Assert.ThrowsExactly<DivideByZeroException>(() => _ = Vector.CreateHarmonicSequence(1, -1));
+        Assert.ThrowsExactly<DivideByZeroException>(() => _ = Vector.CreateHarmonicSequence((byte)255, (byte)1));
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = Vector.CreateHarmonicSequence(1m, 1m));
+        Assert.IsTrue(float.IsPositiveInfinity(Vector.CreateHarmonicSequence(0f, 0f)[0]));
+        Assert.IsTrue(float.IsNaN(Vector.CreateHarmonicSequence(float.NaN, 0f)[0]));
+        Assert.IsTrue(double.IsPositiveInfinity(Vector.CreateHarmonicSequence(0d, 0d)[0]));
+
+        // C# 14 extension static properties throw NotSupportedException on constrained unsupported types (Half/decimal).
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = Vector<Half>.E);
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = Vector<decimal>.E);
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = Vector<Half>.Epsilon);
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = Vector<Half>.NaN);
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = Vector<Half>.NegativeInfinity);
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = Vector<decimal>.NegativeOne);
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = Vector<Half>.NegativeZero);
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = Vector<decimal>.Pi);
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = Vector<Half>.PositiveInfinity);
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = Vector<decimal>.SignSequence);
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = Vector<decimal>.Tau);
+        Assert.AreEqual(float.E, Vector<float>.E[0]);
+        Assert.AreEqual(-1, Vector<int>.NegativeOne[0]);
+        Assert.AreEqual(1, Vector<int>.SignSequence[0]);
+
+        // Shift operators on Vector<T> throw NotSupportedException on unsupported types and succeed even on float/double.
+        var dec = default(Vector<decimal>);
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = dec << 1);
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = dec >> 1);
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = dec >>> 1);
+        _ = new Vector<float>(1f) << 1;
+        _ = new Vector<double>(1d) >> 1;
+        _ = new Vector<int>(-1) >>> 1;
+
+        // Edge cases on SquareRoot and sequence factories do not throw on supported types.
+        _ = Vector.SquareRoot(new Vector<int>(int.MinValue));
+        _ = Vector.SquareRoot(new Vector<float>(-1f));
+        _ = Vector.CreateSequence(int.MaxValue, 1);
+        _ = Vector.CreateAlternatingSequence(1, -1);
+        _ = Vector.CreateGeometricSequence(int.MaxValue, int.MaxValue);
+
+        // Sweep every single-type-parameter public static method on Vector returning or accepting Vector<T>
+        // (excluding pointer/span/byref and index/division members tested elsewhere) on both Half/decimal and float.
+        var checkedCount = 0;
+        var unsupportedTypes = new[] { typeof(decimal), typeof(Half) };
+        foreach (var method in typeof(Vector).GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static))
+        {
+            if (!method.IsGenericMethodDefinition || method.GetGenericArguments().Length != 1)
+                continue;
+
+            var parameters = method.GetParameters();
+            var touchesVector = IsGenericVector(method.ReturnType);
+            var skip = false;
+            foreach (var parameter in parameters)
+            {
+                if (parameter.ParameterType.IsPointer || parameter.ParameterType.IsByRef || parameter.ParameterType.Name.Contains("Span", StringComparison.Ordinal))
+                    skip = true;
+                if (IsGenericVector(parameter.ParameterType))
+                    touchesVector = true;
+            }
+
+            if (skip || !touchesVector || method.Name is "GetElement" or "WithElement" or "Divide" or "CreateHarmonicSequence")
+                continue;
+
+            var threwOnUnsupported = false;
+            foreach (var bad in unsupportedTypes)
+            {
+                System.Reflection.MethodInfo bound;
+                try
+                {
+                    bound = method.MakeGenericMethod(bad);
+                }
+                catch (ArgumentException)
+                {
+                    continue;
+                }
+
+                var callArgs = MakeDefaults(bound, bad);
+                var thrown = Assert.ThrowsExactly<System.Reflection.TargetInvocationException>(() => bound.Invoke(null, callArgs));
+                Assert.IsInstanceOfType<NotSupportedException>(thrown.InnerException, $"{method.Name}<{bad.Name}>");
+                threwOnUnsupported = true;
+            }
+
+            Assert.IsTrue(threwOnUnsupported, $"{method.Name} matched no unsupported probe type");
+
+            var good = method.MakeGenericMethod(typeof(float));
+            good.Invoke(null, MakeDefaults(good, typeof(float)));
+            checkedCount++;
+        }
+
+        Assert.IsGreaterThanOrEqualTo(90, checkedCount);
+        return;
+
+        static bool IsGenericVector(Type type) =>
+            type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Vector<>);
+
+        static object[] MakeDefaults(System.Reflection.MethodInfo method, Type elem)
+        {
+            var parameters = method.GetParameters();
+            var values = new object[parameters.Length];
+            for (var i = 0; i < parameters.Length; i++)
+                values[i] = parameters[i].ParameterType == elem
+                    ? Activator.CreateInstance(elem)!
+                    : Activator.CreateInstance(parameters[i].ParameterType)!;
+            return values;
+        }
     }
 }

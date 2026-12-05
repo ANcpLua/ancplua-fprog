@@ -1532,6 +1532,53 @@ public sealed class Fp0102Tests(TestContext testContext)
                            """);
     }
 
+    [TestMethod]
+    public Task FP0102_VectorSignal6PlatformMembers_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Numerics;
+
+                           [Fprog.FunctionalCore]
+                           public static class VectorPlatform
+                           {
+                               public static Vector<float> FactoriesAndConstants()
+                               {
+                                   _ = Vector.{|FP0102:CreateSequence|}(1, 2);
+                                   _ = Vector.{|FP0102:CreateAlternatingSequence|}(1, -1);
+                                   _ = Vector.{|FP0102:CreateGeometricSequence|}(1, 2);
+                                   _ = Vector.{|FP0102:CreateHarmonicSequence|}(1f, 1f);
+                                   _ = Vector<float>.{|FP0102:E|};
+                                   _ = Vector<float>.{|FP0102:Epsilon|};
+                                   _ = Vector<float>.{|FP0102:NaN|};
+                                   _ = Vector<float>.{|FP0102:NegativeInfinity|};
+                                   _ = Vector<int>.{|FP0102:NegativeOne|};
+                                   _ = Vector<float>.{|FP0102:NegativeZero|};
+                                   _ = Vector<float>.{|FP0102:Pi|};
+                                   _ = Vector<float>.{|FP0102:PositiveInfinity|};
+                                   _ = Vector<int>.{|FP0102:SignSequence|};
+                                   return Vector<float>.{|FP0102:Tau|};
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0102_VectorSignal6PureLaneOps_NoReport()
+    {
+        return VerifyAsync("""
+                           using System.Numerics;
+
+                           [Fprog.FunctionalCore]
+                           public static class VectorPureOps
+                           {
+                               public static bool Supported() => Vector<decimal>.IsSupported;
+
+                               public static Vector<int> Lane(Vector<int> a, Vector<int> b)
+                                   => Vector.ZipLower(Vector.Add(a, b), Vector.SquareRoot(a)) << 1;
+                           }
+                           """);
+    }
+
     private Task VerifyAsync(string source)
     {
         return FpAnalyzerTestHost.VerifyRuleAsync("FP0102", source, testContext.CancellationToken);

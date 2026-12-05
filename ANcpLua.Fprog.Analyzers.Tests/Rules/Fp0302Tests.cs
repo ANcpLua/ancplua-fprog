@@ -10810,6 +10810,138 @@ public sealed class Fp0302Tests(TestContext testContext)
                            """);
     }
 
+    [TestMethod]
+    public Task FP0302_VectorSignal6Members_Reports()
+    {
+        // Generic Vector / Vector<T> members discovered by candidate signal 6 throw NotSupportedException for
+        // unsupported element types; CreateHarmonicSequence also throws DivideByZeroException for integral types
+        // (measured 2026-12-05 with SDK 11.0.100, MemberTableRuntimeTests.VectorSignal6Candidates_Measure).
+        return VerifyAsync("""
+                           using System;
+                           using System.Numerics;
+
+                           [Fprog.FunctionalCore]
+                           public static class VectorReports
+                           {
+                               public static Vector<decimal> LaneOps(Vector<decimal> a, Vector<decimal> b)
+                               {
+                                   var c = Vector.{|FP0302:Add|}(a, b);
+                                   c = Vector.{|FP0302:AddSaturate|}(c, b);
+                                   c = Vector.{|FP0302:ConditionalSelect|}(a, b, c);
+                                   c = Vector.{|FP0302:CopySign|}(c, a);
+                                   c = Vector.{|FP0302:MaxMagnitude|}(c, b);
+                                   c = Vector.{|FP0302:Multiply|}(c, 2m);
+                                   c = Vector.{|FP0302:Multiply|}(2m, c);
+                                   c = Vector.{|FP0302:Reverse|}(c);
+                                   c = Vector.{|FP0302:SquareRoot|}(c);
+                                   c = Vector.{|FP0302:ZipLower|}(c, a);
+                                   return Vector.{|FP0302:Xor|}(c, b);
+                               }
+
+                               public static int Queries(Vector<char> a, Vector<char> b)
+                                   => Vector.{|FP0302:IndexOf|}(a, 'x') + (Vector.{|FP0302:EqualsAny|}(a, b) ? 1 : 0);
+
+                               public static Vector<T> Unconstrained<T>(Vector<T> a, Vector<T> b)
+                                   => Vector.{|FP0302:Subtract|}(a, b);
+
+                               public static Vector<decimal> Shifts(Vector<decimal> a)
+                               {
+                                   var b = a {|FP0302:<<|} 1;
+                                   b = b {|FP0302:>>|} 1;
+                                   return b {|FP0302:>>>|} 1;
+                               }
+
+                               public static Vector<decimal> Sequences()
+                               {
+                                   _ = Vector.{|FP0302:CreateSequence|}(1m, 1m);
+                                   _ = Vector.{|FP0302:CreateAlternatingSequence|}(1m, 2m);
+                                   _ = Vector.{|FP0302:CreateGeometricSequence|}(1m, 2m);
+                                   return Vector.{|FP0302:CreateHarmonicSequence|}(1m, 1m);
+                               }
+
+                               public static Vector<int> HarmonicInt() => Vector.{|FP0302:CreateHarmonicSequence|}(1, -1);
+
+                               public static Vector<byte> HarmonicByte() => Vector.{|FP0302:CreateHarmonicSequence|}((byte)255, (byte)1);
+
+                               public static Vector<Half> ExtensionConstantsHalf()
+                               {
+                                   _ = Vector<Half>.{|FP0302:E|};
+                                   _ = Vector<Half>.{|FP0302:Epsilon|};
+                                   _ = Vector<Half>.{|FP0302:NaN|};
+                                   _ = Vector<Half>.{|FP0302:NegativeInfinity|};
+                                   _ = Vector<Half>.{|FP0302:NegativeZero|};
+                                   return Vector<Half>.{|FP0302:PositiveInfinity|};
+                               }
+
+                               public static Vector<decimal> ExtensionConstantsDecimal()
+                               {
+                                   _ = Vector<decimal>.{|FP0302:Pi|};
+                                   _ = Vector<decimal>.{|FP0302:Tau|};
+                                   _ = Vector<decimal>.{|FP0302:NegativeOne|};
+                                   return Vector<decimal>.{|FP0302:SignSequence|};
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_VectorSignal6Members_NoReport()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Numerics;
+
+                           [Fprog.FunctionalCore]
+                           public static class VectorSafe
+                           {
+                               public static bool CheckSupported()
+                                   => Vector<decimal>.IsSupported || Vector<Half>.IsSupported || Vector<int>.IsSupported;
+
+                               public static Vector<int> IntLaneAndShift(Vector<int> a, Vector<int> b)
+                               {
+                                   var c = Vector.Add(a, b);
+                                   c = Vector.AddSaturate(c, b);
+                                   c = Vector.ConditionalSelect(a, b, c);
+                                   c = Vector.Multiply(c, 2);
+                                   c = Vector.Multiply(2, c);
+                                   c = Vector.Reverse(c);
+                                   c = Vector.SquareRoot(c);
+                                   c = Vector.ZipLower(c, a);
+                                   c = Vector.Xor(c, b);
+                                   c = (c << 1) >> 1;
+                                   return c >>> 1;
+                               }
+
+                               public static int Queries(Vector<int> a, Vector<int> b)
+                                   => Vector.IndexOf(a, 1) + (Vector.EqualsAny(a, b) ? 1 : 0);
+
+                               public static Vector<int> IntSequences()
+                               {
+                                   _ = Vector.CreateSequence(1, 2);
+                                   _ = Vector.CreateAlternatingSequence(1, -1);
+                                   return Vector.CreateGeometricSequence(1, 2);
+                               }
+
+                               public static Vector<float> FloatHarmonicAndConstants(Vector<float> a)
+                               {
+                                   _ = Vector.CreateHarmonicSequence(0f, 0f);
+                                   _ = Vector.CreateHarmonicSequence(0d, 0d);
+                                   _ = Vector<float>.E;
+                                   _ = Vector<float>.Epsilon;
+                                   _ = Vector<float>.NaN;
+                                   _ = Vector<float>.NegativeInfinity;
+                                   _ = Vector<float>.NegativeZero;
+                                   _ = Vector<float>.Pi;
+                                   _ = Vector<float>.PositiveInfinity;
+                                   _ = Vector<float>.Tau;
+                                   _ = Vector<int>.NegativeOne;
+                                   _ = Vector<int>.SignSequence;
+                                   return a << 1;
+                               }
+                           }
+                           """);
+    }
+
     private Task VerifyAsync(string source, params DiagnosticResult[] expected)
     {
         return FpAnalyzerTestHost.VerifyRuleAsync("FP0302", source, testContext.CancellationToken, expected);

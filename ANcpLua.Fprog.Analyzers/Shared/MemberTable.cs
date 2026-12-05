@@ -81,6 +81,7 @@ internal static partial class MemberTable
              overridden = overridden.OverriddenProperty)
             accessor = setter ? overridden.OriginalDefinition.SetMethod : overridden.OriginalDefinition.GetMethod;
 
+        accessor = accessor?.AssociatedExtensionImplementation ?? accessor;
         return (accessor is null ? null : Find(accessor)) ?? Find(definition);
     }
 

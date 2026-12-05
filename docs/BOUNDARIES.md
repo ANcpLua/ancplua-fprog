@@ -123,7 +123,10 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   `GetByteCount` got theirs on 2026-12-01. A static mirror of an `Enumerable` candidate gets its signal from the
   member it mirrors (signal 5, [The member table](model/purity.md#the-member-table)): the 11.0.100 reference pack
   documents `ImmutableArrayExtensions.ToDictionary` without its `ArgumentException`, and on 2026-12-05 that signal
-  gave its four overloads their rows.
+  gave its four overloads their rows. Likewise, a member of a generic Pure type with a static `IsSupported` property
+  (and generic static methods taking or returning an uninstantiated form of it) gets signal 6: on 2026-12-05 that
+  surfaced the 94 XML-undocumented generic `Vector` / `Vector<T>` members (`Vector<T>.IsSupported` itself is excluded
+  and never throws).
 - A `Length` or `Count` that a System type declares is read as a size, so it is taken to be at least 0, also when the
   receiver is a source type that implements it, such as `IReadOnlyCollection<T>.Count` over a class whose `Count`
   returns -1 (read in `PartialUseGuards.IsSize` on 2026-12-05). Such a type breaks the contract of the interface;
