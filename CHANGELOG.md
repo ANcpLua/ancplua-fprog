@@ -3,6 +3,53 @@
 What each release changes for a project that references the package. The exact definition of every rule is in its
 file under [docs/rules](docs/rules).
 
+## 0.15.0 (unreleased)
+
+FP0302 is an error in the core, so a core with one of the uses below fails to build after the update. It reports for
+the first time:
+
+* Members, by existing rows of the member table updated from `total` or `effect` to `partial` with `vector(T)` (all 24
+  measured to throw `NotSupportedException` for unsupported element types such as `decimal` or `char` on 2026-12-05
+  with SDK 11.0.100 in `MemberTableRuntimeTests.LegacyAfter014_Measure`):
+  * `System.Numerics.Vector`: `Abs<T>(Vector<T>)`, `Clamp<T>(Vector<T>, Vector<T>, Vector<T>)`,
+    `Count<T>(Vector<T>, T)`, `Dot<T>(Vector<T>, Vector<T>)`, `Sum<T>(Vector<T>)`, `ToScalar<T>(Vector<T>)`,
+    `StoreUnsafe<T>(Vector<T>, ref T)`, `StoreUnsafe<T>(Vector<T>, ref T, nuint)`
+  * `System.Numerics.Vector<T>`: `Equals(Vector<T>)`, `Equals(object)`, `TryCopyTo(Span<T>)`,
+    `op_Addition`, `op_BitwiseAnd`, `op_BitwiseOr`, `op_Equality`, `op_ExclusiveOr`, `op_Inequality`,
+    `op_Multiply(Vector<T>, Vector<T>)`, `op_Multiply(Vector<T>, T)`, `op_Multiply(T, Vector<T>)`,
+    `op_OnesComplement`, `op_Subtraction`, `op_UnaryNegation`, `op_UnaryPlus`
+* Forms:
+  * a conditional ref store of `null` or `default` into a covariant array element,
+    `(flag ? ref slots[0] : ref fallback) = null` (also `??= null` and in a tuple deconstruction), which lowers to
+    `ldelema` and throws `ArrayTypeMismatchException` at run time even when storing `null`
+  * a target-typed user-defined or `dynamic` element conversion inside a tuple-literal deconstruction, as in
+    `(slots[0], _) = (box, 1)` or `(slots[0], x) = (1, box)`
+  * a nested or wrapped user-defined or `dynamic` conversion inside a stored value or compound operand (boxing,
+    numeric/reference widening, nullable wrapping, a System outer conversion such as `BigInteger` over an inner user
+    conversion, or inside a conditional branch; standalone conversions outside a store stay governed by their own
+    rules, like ordinary calls)
+  * implicit string concatenation (`+=`, `= "a" + x`, `+= "a" + x`) or string interpolation (`= $"{x}"`) inside a
+    positional element store when an operand is not proved free of user `ToString()` (or user `IFormattable` /
+    `ISpanFormattable` / `IUtf8SpanFormattable` for interpolation). Enums, `T : Enum`, arrays, delegates, built-in
+    primitives, sealed classes and structs without a `ToString()` override, source `record struct` and `sealed record`
+    types with synthesized `ToString()` over auto-properties/public fields of safe types, listed pure `System` types
+    (`StringBuilder`, `Complex`, `Range`, `Index`, `Guid`, `DateTime`, `BigInteger`, `Span<T>` / `Memory<T>`, etc.),
+    and `Nullable<T>`, tuples and `KeyValuePair<TKey, TValue>` of safe types stay silent; unsealed types (such as
+    `object` or `Uri`), explicit user `ToString()` overrides and other `System` overrides report
+  * a precondition-guarded setter whose precondition reads `n` when the right side mutates the collection or reassigns
+    a value-type receiver, as in `seg[0] = Reset(ref seg)` on `ArraySegment<T>`
+  * `ArraySegment<T>[^1]` (`System.Index` implicit-indexer reads and writes on `ArraySegment<T>`, including covariant
+    writes and right-hand-side resets)
+
+Fixed in the same release:
+
+* FP0302 no longer reports a covariant array write when the element type parameter reaches an `Enum` or value-type
+  constraint transitively (`where T : U where U : Enum`), when storing `default(Nullable<T>)` (such as
+  `default(int?)`) into a reference-type array, `ArraySegment<T>` or `Array.Fill`, or when storing `default!` into a
+  generic `ArraySegment<T>` indexer (`nullvalue(value)` now reads `IPropertySymbol.Type`).
+* FP0102 no longer reports untyped `Sort` and `BinarySearch` overloads with `Comparer<NFloat>.Default`, which orders by
+  value (`culturefree`).
+
 ## 0.14.0
 
 FP0302 is an error in the core, so a core with one of the uses below fails to build after the update. It reports for

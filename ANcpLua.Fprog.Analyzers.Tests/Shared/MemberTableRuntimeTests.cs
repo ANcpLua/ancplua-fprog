@@ -425,4 +425,240 @@ public sealed class MemberTableRuntimeTests(TestContext testContext)
         Assert.ThrowsExactly<ArrayTypeMismatchException>(() => covSeg[0] = 1);
         covSeg[0] = null!;
     }
+
+    /// <summary>
+    ///     Measures the legacy findings closed after 0.14.0 (verdict-0.14.0.md, F1-F7 and M1-M3): conditional ref
+    ///     assignments storing null, tuple-literal and wrapped user-defined conversions, <c>string += object</c>
+    ///     calling <c>ToString</c>, <c>ArraySegment&lt;T&gt;</c> right-hand-side reset and <c>^1</c>, the 24 generic
+    ///     <c>Vector</c> / <c>Vector&lt;T&gt;</c> rows over unsupported element types, boxed <c>default(int?)</c>, and
+    ///     culture-free ordering of <see cref="System.Runtime.InteropServices.NFloat" />.
+    /// </summary>
+    [TestMethod]
+    public void LegacyAfter014_Measure()
+    {
+        // F1: a conditional ref with a runtime bool lowers to ldelema, checking element type even when storing null.
+        var cov = (object?[])Array.CreateInstance(typeof(string), 2);
+        object? fallback = "ok";
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => AssignCondNull(cov, true, ref fallback));
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => CoalesceCondNull(cov, true, ref fallback));
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => DeconCondNull(cov, true, ref fallback));
+
+        // M3: boxing default(Nullable<T>) produces a null reference and passes the check.
+        cov[0] = default(int?);
+        cov[0] = default(Guid?);
+
+        // F2: element conversions inside tuple-literal deconstructions run before list[0] = ... stores.
+        var l1 = new System.Collections.Generic.List<int> { 10, 20 };
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => (l1[0], _) = (new ClearingInt(l1), 1));
+        var l2 = new System.Collections.Generic.List<int> { 10, 20 };
+        var sink = 0;
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => (l2[0], sink) = (1, new ClearingInt(l2)));
+        _ = sink;
+        var l3 = new System.Collections.Generic.List<int> { 10, 20 };
+        dynamic dyn3 = new ClearingInt(l3);
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => (l3[0], _) = (dyn3, 1));
+
+        // F3: nested/wrapped conversions (boxing, ??=, widening, += widening, nullable, base ref, BigInteger outer).
+        var lo = new System.Collections.Generic.List<object?> { 1, 2 };
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => lo[0] = (int)new ClearingObj(lo));
+        var lo2 = new System.Collections.Generic.List<object?> { null, 2 };
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => lo2[0] ??= (int)new ClearingObj(lo2));
+        var lo3 = new System.Collections.Generic.List<object?> { 1, 2 };
+        dynamic dynObj = new ClearingObj(lo3);
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => lo3[0] = (int)dynObj);
+        var ll = new System.Collections.Generic.List<long> { 1, 2 };
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => ll[0] = new ClearingLong(ll));
+        var ll2 = new System.Collections.Generic.List<long> { 1, 2 };
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => ll2[0] += new ClearingLong(ll2));
+        var ln = new System.Collections.Generic.List<int?> { 1, 2 };
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => ln[0] = new ClearingNullable(ln));
+        var ld = new System.Collections.Generic.List<BaseItem> { new(), new() };
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => ld[0] = new ClearingDerived(ld));
+        var lb = new System.Collections.Generic.List<System.Numerics.BigInteger> { 1, 2 };
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => lb[0] = (int)new ClearingBig(lb));
+
+        // F7: string += object invokes virtual object.ToString() before set_Item.
+        var ls = new System.Collections.Generic.List<string> { "a", "b" };
+        object clearText = new ClearingToString(ls);
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => ls[0] += clearText);
+
+        // F4 & F5: ArraySegment<T> passes its address before the right side runs, and ^1 checks Count.
+        var seg = new ArraySegment<int>([1, 2]);
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => seg[0] = ResetSegment(ref seg));
+        var emptySeg = new ArraySegment<int>([]);
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => _ = emptySeg[^1]);
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => emptySeg[^1] = 1);
+        var covSeg = new ArraySegment<object?>(cov);
+        Assert.IsNull(covSeg[^1]);
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => covSeg[^1] = 1);
+
+        // F6: all 24 generic Vector / Vector<T> rows throw NotSupportedException on decimal and succeed on int.
+        var d0 = default(System.Numerics.Vector<decimal>);
+        var d1 = default(System.Numerics.Vector<decimal>);
+        var decBuf = new decimal[16];
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = System.Numerics.Vector.Abs(d0));
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = System.Numerics.Vector.Clamp(d0, d0, d1));
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = System.Numerics.Vector.Count(d0, 0m));
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = System.Numerics.Vector.Dot(d0, d1));
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = System.Numerics.Vector.Sum(d0));
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = System.Numerics.Vector.ToScalar(d0));
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = d0.Equals(d1));
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = d0.Equals((object)d1));
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = d0 + d1);
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = d0 & d1);
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = d0 | d1);
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = d0 == d1);
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = d0 ^ d1);
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = d0 != d1);
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = d0 * d1);
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = d0 * 1m);
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = 1m * d0);
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = ~d0);
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = d0 - d1);
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = -d0);
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = +d0);
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = d0.TryCopyTo(decBuf));
+        Assert.ThrowsExactly<NotSupportedException>(() => System.Numerics.Vector.StoreUnsafe(d0, ref decBuf[0]));
+        Assert.ThrowsExactly<NotSupportedException>(() => System.Numerics.Vector.StoreUnsafe(d0, ref decBuf[0], 0));
+
+        var i0 = default(System.Numerics.Vector<int>);
+        var i1 = default(System.Numerics.Vector<int>);
+        Assert.AreEqual(0, System.Numerics.Vector.Dot(i0 + i1, System.Numerics.Vector.Abs(i0)));
+        Assert.IsTrue(i0.TryCopyTo(new int[System.Numerics.Vector<int>.Count]));
+
+        // F7: += "a" + obj, = $"{obj}", and IFormattable interpolation clear the list before set_Item;
+        // += on an IFormattable without ToString() override calls object.ToString() and leaves the list intact.
+        var strNested = new System.Collections.Generic.List<string> { "a" };
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => strNested[0] += "p" + new ClearingToString(strNested));
+        var strAssign = new System.Collections.Generic.List<string> { "a" };
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => strAssign[0] = "p" + new ClearingToString(strAssign));
+        var strInterp = new System.Collections.Generic.List<string> { "a" };
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => strInterp[0] = $"{new ClearingToString(strInterp)}");
+        var strFmtInterp = new System.Collections.Generic.List<string> { "a" };
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => strFmtInterp[0] = $"{new ClearingFormattable(strFmtInterp)}");
+        var strFmtConcat = new System.Collections.Generic.List<string> { "a" };
+        strFmtConcat[0] += new ClearingFormattable(strFmtConcat);
+        Assert.HasCount(1, strFmtConcat);
+
+        // M2: NFloat default comparer orders identically under de-DE and sv-SE.
+        var saved = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+            var de = Math.Sign(System.Collections.Generic.Comparer<System.Runtime.InteropServices.NFloat>.Default.Compare((System.Runtime.InteropServices.NFloat)1.0, (System.Runtime.InteropServices.NFloat)0.0));
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("sv-SE");
+            var sv = Math.Sign(System.Collections.Generic.Comparer<System.Runtime.InteropServices.NFloat>.Default.Compare((System.Runtime.InteropServices.NFloat)1.0, (System.Runtime.InteropServices.NFloat)0.0));
+            Assert.AreEqual(de, sv);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = saved;
+        }
+
+        return;
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static void AssignCondNull(object?[] arr, bool flag, ref object? other) => (flag ? ref arr[0] : ref other) = null;
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static void CoalesceCondNull(object?[] arr, bool flag, ref object? other) => (flag ? ref arr[0] : ref other) ??= null;
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static void DeconCondNull(object?[] arr, bool flag, ref object? other) => ((flag ? ref arr[0] : ref other), _) = (null, 1);
+
+        static int ResetSegment(ref ArraySegment<int> target)
+        {
+            var previous = target.Count;
+            target = default;
+            return previous;
+        }
+    }
+
+    private sealed class ClearingInt(System.Collections.Generic.List<int> list)
+    {
+        public static implicit operator int(ClearingInt value)
+        {
+            value._list.Clear();
+            return 0;
+        }
+
+        private readonly System.Collections.Generic.List<int> _list = list;
+    }
+
+    private sealed class ClearingObj(System.Collections.Generic.List<object?> list)
+    {
+        public static implicit operator int(ClearingObj value)
+        {
+            value._list.Clear();
+            return 0;
+        }
+
+        private readonly System.Collections.Generic.List<object?> _list = list;
+    }
+
+    private sealed class ClearingLong(System.Collections.Generic.List<long> list)
+    {
+        public static implicit operator int(ClearingLong value)
+        {
+            value._list.Clear();
+            return 0;
+        }
+
+        private readonly System.Collections.Generic.List<long> _list = list;
+    }
+
+    private sealed class ClearingNullable(System.Collections.Generic.List<int?> list)
+    {
+        public static implicit operator int(ClearingNullable value)
+        {
+            value._list.Clear();
+            return 0;
+        }
+
+        private readonly System.Collections.Generic.List<int?> _list = list;
+    }
+
+    private class BaseItem;
+
+    private sealed class ClearingDerived(System.Collections.Generic.List<BaseItem> list)
+    {
+        public static implicit operator DerivedItem(ClearingDerived value)
+        {
+            value._list.Clear();
+            return new DerivedItem();
+        }
+
+        private readonly System.Collections.Generic.List<BaseItem> _list = list;
+    }
+
+    private sealed class DerivedItem : BaseItem;
+
+    private sealed class ClearingBig(System.Collections.Generic.List<System.Numerics.BigInteger> list)
+    {
+        public static implicit operator int(ClearingBig value)
+        {
+            value._list.Clear();
+            return 0;
+        }
+
+        private readonly System.Collections.Generic.List<System.Numerics.BigInteger> _list = list;
+    }
+
+    private sealed class ClearingToString(System.Collections.Generic.List<string> list)
+    {
+        public override string ToString()
+        {
+            list.Clear();
+            return "x";
+        }
+    }
+
+    private sealed class ClearingFormattable(System.Collections.Generic.List<string> list) : IFormattable
+    {
+        public string ToString(string? format, IFormatProvider? formatProvider)
+        {
+            list.Clear();
+            return "x";
+        }
+    }
 }

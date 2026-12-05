@@ -67,7 +67,9 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
             case IArrayElementReferenceOperation array:
                 AnalyzePosition(context, array.ArrayReference, array.Indices);
                 return;
-            case IImplicitIndexerReferenceOperation indexer when IsPositionalType(indexer.IndexerSymbol.ContainingType):
+            case IImplicitIndexerReferenceOperation indexer
+                when IsPositionalType(indexer.IndexerSymbol.ContainingType)
+                     || SystemTypes.IsNamed(indexer.IndexerSymbol.ContainingType, "System", "ArraySegment", 1):
                 AnalyzePosition(context, indexer.Instance, [indexer.Argument]);
                 return;
             case IPropertyReferenceOperation reference when IsKeyOrPositionIndexer(reference.Property):
@@ -145,6 +147,12 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
         else if (collection?.Type is IArrayTypeSymbol array && TakesElementForWriting(use, context.ContainingSymbol)
                  && !StoresNull(use, array.ElementType) && !PartialUseGuards.IsExactArray(use, collection, array))
             Report(context, MemberSyntax.ElementAccessLocation(use.Syntax), "this[]", CovariantStoreInstead);
+        else if (collection?.Type is INamedTypeSymbol { TypeArguments.Length: 1 } segment
+                 && SystemTypes.IsNamed(segment, "System", "ArraySegment", 1)
+                 && IsWritten(use)
+                 && !StoresNull(use, segment.TypeArguments[0])
+                 && !PartialUseGuards.IsExactArraySegment(use, collection, segment.TypeArguments[0], context.Compilation))
+            Report(context, MemberSyntax.ElementAccessLocation(use.Syntax), "this[]", CovariantStoreInstead);
     }
 
     // The forms that store into the element or take a writable reference to it, which the runtime checks against the
@@ -185,20 +193,21 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
         return containingSymbol as IMethodSymbol;
     }
 
-    // Storing null passes the check of every array of a reference type, and default(T) of the element type itself is null
-    // or a value of a value type, whose array admits no derived array: through =, ??= and a deconstruction from a tuple
-    // literal. A default converted to the element type, as default(int) boxed into an object[], is a value.
+    // Storing null directly into an array element compiles to stelem.ref and passes every reference-type array check.
+    // A conditional ref expression ((flag ? ref slots[0] : ref other) = null) compiles to ldelema, which checks the
+    // array element type even when storing null (measured 2026-12-05 with SDK 11.0.100), so Holder is not walked here.
+    // default(T) of the element type itself is null or a value of a non-covariant value-type array; default(Nullable<U>)
+    // boxes to null for any reference-type element.
     private static bool StoresNull(IOperation reference, ITypeSymbol element)
     {
-        var holder = Holder(reference);
-        switch (holder.Parent)
+        switch (reference.Parent)
         {
-            case ISimpleAssignmentOperation { IsRef: false } assignment when assignment.Target == holder:
+            case ISimpleAssignmentOperation { IsRef: false } assignment when assignment.Target == reference:
                 return IsNullOrDefault(assignment.Value, element);
-            case ICoalesceAssignmentOperation coalesce when coalesce.Target == holder:
+            case ICoalesceAssignmentOperation coalesce when coalesce.Target == reference:
                 return IsNullOrDefault(coalesce.Value, element);
             case ITupleOperation { Parent: IDeconstructionAssignmentOperation deconstruction } targets when deconstruction.Target == targets:
-                var index = targets.Elements.IndexOf(holder);
+                var index = targets.Elements.IndexOf(reference);
                 return MemberFacts.Strip(deconstruction.Value) is ITupleOperation values && index >= 0 && index < values.Elements.Length
                        && IsNullOrDefault(values.Elements[index], element);
             default:
@@ -207,12 +216,18 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
     }
 
     // The null constant through any conversion: a boxed default(int) stays the constant 0. A default only of the
-    // element type itself.
+    // element type itself, or default(Nullable<U>) boxed into a reference-type element (which produces null).
     private static bool IsNullOrDefault(IOperation value, ITypeSymbol element)
     {
         var stripped = MemberFacts.Strip(value);
-        return stripped.ConstantValue is { HasValue: true, Value: null }
-               || stripped is IDefaultValueOperation { Type: { } type } && SymbolEqualityComparer.Default.Equals(type, element);
+        if (stripped.ConstantValue is { HasValue: true, Value: null })
+            return true;
+
+        if (stripped is not IDefaultValueOperation { Type: { } type })
+            return false;
+
+        return SymbolEqualityComparer.Default.Equals(type, element)
+               || element.IsReferenceType && type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T };
     }
 
     // The operation that takes the element as a reference: the element itself, or the conditional ref expression that

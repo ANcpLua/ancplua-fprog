@@ -1510,6 +1510,28 @@ public sealed class Fp0102Tests(TestContext testContext)
                            """);
     }
 
+    [TestMethod]
+    public Task FP0102_UntypedSortWithTheDefaultComparerOfNFloat_NoReport()
+    {
+        // M2 of verdict-0.14.0.md: System.Runtime.InteropServices.NFloat orders by value (measured 2026-12-05 with
+        // SDK 11.0.100, MemberTableRuntimeTests.LegacyAfter014_Measure).
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Runtime.InteropServices;
+
+                           [Fprog.FunctionalCore]
+                           public static class UntypedNFloat
+                           {
+                               public static Array Sorted(Array values)
+                               {
+                                   Array.Sort(values, Comparer<NFloat>.Default);
+                                   return values;
+                               }
+                           }
+                           """);
+    }
+
     private Task VerifyAsync(string source)
     {
         return FpAnalyzerTestHost.VerifyRuleAsync("FP0102", source, testContext.CancellationToken);

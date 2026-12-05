@@ -139,7 +139,8 @@ internal static class MemberFacts
                    || SystemTypes.IsNamed(named, "System.Numerics", "BFloat16")
                    || SystemTypes.IsNamed(named, "System.Numerics", "Decimal32")
                    || SystemTypes.IsNamed(named, "System.Numerics", "Decimal64")
-                   || SystemTypes.IsNamed(named, "System.Numerics", "Decimal128"));
+                   || SystemTypes.IsNamed(named, "System.Numerics", "Decimal128")
+                   || SystemTypes.IsNamed(named, "System.Runtime.InteropServices", "NFloat"));
     }
 
     // exact(p): the array or ArraySegment<T> that p (or this) receives is backed by an array of exactly that element
@@ -175,14 +176,24 @@ internal static class MemberFacts
         if (stripped.ConstantValue is { HasValue: true, Value: null })
             return true;
 
-        if (stripped is not IDefaultValueOperation { Type: { } type } || use.Member is not IMethodSymbol method)
+        if (stripped is not IDefaultValueOperation { Type: { } type })
             return false;
 
-        foreach (var parameter in method.Parameters)
-            if (parameter.Name == name)
-                return SymbolEqualityComparer.Default.Equals(type, parameter.Type);
+        ITypeSymbol? targetType = null;
+        if (use.Member is IPropertySymbol property && name == "value")
+            targetType = property.Type;
+        else if (use.Member is IMethodSymbol method)
+            foreach (var parameter in method.Parameters)
+                if (parameter.Name == name)
+                {
+                    targetType = parameter.Type;
+                    break;
+                }
 
-        return false;
+        return targetType is not null
+               && (SymbolEqualityComparer.Default.Equals(type, targetType)
+                   || targetType.IsReferenceType
+                      && type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T });
     }
 
     private static bool IsExactSegment(IOperation use, IOperation? segment, ITypeSymbol type, Compilation compilation)

@@ -77,13 +77,31 @@ internal static partial class PartialUseGuards
         return element switch
         {
             IArrayTypeSymbol inner => AdmitsDerivedArray(inner.ElementType),
-            ITypeParameterSymbol parameter => parameter is { HasValueTypeConstraint: false, HasUnmanagedTypeConstraint: false }
-                                              && !parameter.ConstraintTypes.Any(static constraint => constraint.SpecialType == SpecialType.System_Enum
-                                                                                                     || constraint.IsValueType),
+            ITypeParameterSymbol parameter => !HasNonCovariantConstraint(parameter, 0),
             { SpecialType: SpecialType.System_Enum } => false,
             { IsReferenceType: true } => !element.IsSealed,
             _ => false
         };
+    }
+
+    private static bool HasNonCovariantConstraint(ITypeParameterSymbol parameter, int depth)
+    {
+        if (depth > 16)
+            return false;
+
+        if (parameter.HasValueTypeConstraint || parameter.HasUnmanagedTypeConstraint)
+            return true;
+
+        foreach (var constraint in parameter.ConstraintTypes)
+        {
+            if (constraint.SpecialType == SpecialType.System_Enum || constraint.IsValueType)
+                return true;
+
+            if (constraint is ITypeParameterSymbol chained && HasNonCovariantConstraint(chained, depth + 1))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>Integer or <c>decimal</c> division and remainder: the bad state is a zero divisor.</summary>

@@ -25,7 +25,7 @@ internal static partial class PartialUseGuards
 
         var guard = new Guard(use.Operation, precondition.UsesSize ? use.Sized : null);
         var failure = guard.PreconditionFailure(precondition, use);
-        return failure == Formula.False || guard.Excludes(failure);
+        return (failure == Formula.False || guard.Excludes(failure)) && (!precondition.UsesSize || guard.StoreKeepsSize());
     }
 
     private sealed partial class Guard

@@ -10249,6 +10249,384 @@ public sealed class Fp0302Tests(TestContext testContext)
                            """);
     }
 
+    [TestMethod]
+    public Task FP0302_LegacyAfter014_Reports()
+    {
+        // Legacy findings F1-F7 of verdict-0.14.0.md (measured 2026-12-05 with SDK 11.0.100,
+        // MemberTableRuntimeTests.LegacyAfter014_Measure). Each failed on 9e2911d.
+        return VerifyAsync("""
+                           #nullable enable
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Numerics;
+
+                           public class BaseItem { }
+                           public sealed class DerivedItem : BaseItem { }
+                           public sealed class ClearingInt(List<int> list)
+                           {
+                               public static implicit operator int(ClearingInt c) { c._list.Clear(); return 0; }
+                               private readonly List<int> _list = list;
+                           }
+                           public sealed class ClearingObj(List<object?> list)
+                           {
+                               public static implicit operator int(ClearingObj c) { c._list.Clear(); return 0; }
+                               private readonly List<object?> _list = list;
+                           }
+                           public sealed class ClearingLong(List<long> list)
+                           {
+                               public static implicit operator int(ClearingLong c) { c._list.Clear(); return 0; }
+                               private readonly List<long> _list = list;
+                           }
+                           public sealed class ClearingNullable(List<int?> list)
+                           {
+                               public static implicit operator int(ClearingNullable c) { c._list.Clear(); return 0; }
+                               private readonly List<int?> _list = list;
+                           }
+                           public sealed class ClearingDerived(List<BaseItem> list)
+                           {
+                               public static implicit operator DerivedItem(ClearingDerived c) { c._list.Clear(); return new(); }
+                               private readonly List<BaseItem> _list = list;
+                           }
+                           public sealed class ClearingBig(List<BigInteger> list)
+                           {
+                               public static implicit operator int(ClearingBig c) { c._list.Clear(); return 0; }
+                               private readonly List<BigInteger> _list = list;
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public static class LegacyReports
+                           {
+                               // F1: conditional ref assigning null emits ldelema and checks element type.
+                               public static void CondRefNull(object?[] slots, bool flag, object? fallback)
+                               {
+                                   if (slots.Length >= 1)
+                                   {
+                                       (flag ? ref {|FP0302:slots[0]|} : ref fallback) = null;
+                                       (flag ? ref {|FP0302:slots[0]|} : ref fallback) ??= null;
+                                       ((flag ? ref {|FP0302:slots[0]|} : ref fallback), _) = (null, 1);
+                                   }
+                               }
+
+                               // F2: target-typed element conversions in tuple-literal deconstructions.
+                               public static int TupleLitFirst(List<int> slots, ClearingInt box)
+                               {
+                                   if (slots.Count >= 2) { ({|FP0302:slots[0]|}, _) = (box, 1); return {|FP0302:slots[1]|}; }
+                                   return 0;
+                               }
+                               public static int TupleLitSecond(List<int> slots, ClearingInt box)
+                               {
+                                   if (slots.Count >= 2) { int x; ({|FP0302:slots[0]|}, x) = (1, box); return {|FP0302:slots[1]|} + x; }
+                                   return 0;
+                               }
+                               public static int TupleLitNested(List<int> slots, ClearingInt box)
+                               {
+                                   if (slots.Count >= 2) { (_, ({|FP0302:slots[0]|}, _)) = (1, (box, 2)); return {|FP0302:slots[1]|}; }
+                                   return 0;
+                               }
+                               public static int TupleLitDynamic(List<int> slots, dynamic val)
+                               {
+                                   if (slots.Count >= 2) { ({|FP0302:slots[0]|}, _) = (val, 1); return {|FP0302:slots[1]|}; }
+                                   return 0;
+                               }
+
+                               // F3: nested/wrapped conversions and standalone user conversion between test and use.
+                               public static object? BoxedUser(List<object?> s, ClearingObj c)
+                               {
+                                   if (s.Count >= 2) { {|FP0302:s[0]|} = (int)c; return {|FP0302:s[1]|}; }
+                                   return 0;
+                               }
+                               public static object? BoxedCoalesce(List<object?> s, ClearingObj c)
+                               {
+                                   if (s.Count >= 2) { {|FP0302:s[0]|} ??= (int)c; return {|FP0302:s[1]|}; }
+                                   return 0;
+                               }
+                               public static object? BoxedDyn(List<object?> s, dynamic d)
+                               {
+                                   if (s.Count >= 2) { {|FP0302:s[0]|} = (int)d; return {|FP0302:s[1]|}; }
+                                   return 0;
+                               }
+                               public static long WidenedUser(List<long> s, ClearingLong c)
+                               {
+                                   if (s.Count >= 2) { {|FP0302:s[0]|} = c; return {|FP0302:s[1]|}; }
+                                   return 0;
+                               }
+                               public static long WidenedCompound(List<long> s, ClearingLong c)
+                               {
+                                   if (s.Count >= 2) { {|FP0302:s[0]|} += c; return {|FP0302:s[1]|}; }
+                                   return 0;
+                               }
+                               public static int? NullableUser(List<int?> s, ClearingNullable c)
+                               {
+                                   if (s.Count >= 2) { {|FP0302:s[0]|} = c; return {|FP0302:s[1]|}; }
+                                   return 0;
+                               }
+                               public static BaseItem RefWidened(List<BaseItem> s, ClearingDerived c)
+                               {
+                                   if (s.Count >= 2) { {|FP0302:s[0]|} = c; return {|FP0302:s[1]|}; }
+                                   return new();
+                               }
+                               public static BigInteger BigIntOuter(List<BigInteger> s, ClearingBig b)
+                               {
+                                   if (s.Count >= 2) { {|FP0302:s[0]|} = (int)b; return {|FP0302:s[1]|}; }
+                                   return 0;
+                               }
+                               public static int TernaryUser(List<int> s, ClearingInt c, bool flag)
+                               {
+                                   if (s.Count >= 2) { {|FP0302:s[0]|} = flag ? c : 0; return {|FP0302:s[1]|}; }
+                                   return 0;
+                               }
+
+                               // F4: precondition setter with struct receiver mutated on the right side.
+                               private static int Reset(ref ArraySegment<int> seg) { seg = default; return 1; }
+                               public static ArraySegment<int> SegReset(ArraySegment<int> seg)
+                               {
+                                   if (seg.Count >= 1) {|FP0302:seg[0]|} = Reset(ref seg);
+                                   return seg;
+                               }
+
+                               // F5: ArraySegment<T>[^1] unguarded read/write, rhs reset, and covariant write.
+                               public static int SegHatRead(ArraySegment<int> seg) => {|FP0302:seg[^1]|};
+                               public static ArraySegment<int> SegHatWrite(ArraySegment<int> seg) { {|FP0302:seg[^1]|} = 1; return seg; }
+                               public static ArraySegment<int> SegHatReset(ArraySegment<int> seg)
+                               {
+                                   if (seg.Count >= 1) {|FP0302:seg[^1]|} = Reset(ref seg);
+                                   return seg;
+                               }
+                               public static ArraySegment<object> SegHatCovariant(ArraySegment<object> seg)
+                               {
+                                   if (seg.Count >= 1) {|FP0302:seg[^1]|} = 1;
+                                   return seg;
+                               }
+
+                               // F6: Vector / Vector<T> rows require vector(T).
+                               public static Vector<decimal> VecAdd(Vector<decimal> a, Vector<decimal> b) => a {|FP0302:+|} b;
+                               public static decimal VecDot(Vector<decimal> a, Vector<decimal> b) => Vector.{|FP0302:Dot|}(a, b);
+                               public static Vector<char> VecAbs(Vector<char> a) => Vector.{|FP0302:Abs|}(a);
+                               public static bool VecEq(Vector<decimal> a, Vector<decimal> b) => a.{|FP0302:Equals|}(b);
+                               public static bool VecTryCopy(Vector<decimal> a, Span<decimal> dst) => a.{|FP0302:TryCopyTo|}(dst);
+                               public static void VecStoreUnsafe(Vector<decimal> a, ref decimal dst) => Vector.{|FP0302:StoreUnsafe|}(a, ref dst);
+
+                               // F7: implicit string concatenation (+=, +) and interpolation ($"...") invoking user
+                               // ToString() or IFormattable / ISpanFormattable inside a positional store.
+                               public sealed class BadSealed { public override string ToString() => "x"; }
+                               public class BadBase { public override string ToString() => "x"; }
+                               public sealed class DerivedFromBadBase : BadBase { }
+                               public sealed class FormattableOnly : IFormattable
+                               {
+                                   public string ToString(string? format, IFormatProvider? provider) => "x";
+                               }
+                               public readonly record struct BadRecordGetter(int X) { public int Y => X + 1; }
+                               public readonly record struct BadRecordField(object Value);
+                               public readonly record struct BadRecordPrint(int X)
+                               {
+                                   private bool PrintMembers(System.Text.StringBuilder builder) => false;
+                               }
+
+                               public static string StringConcatObj(List<string> slots, object obj)
+                               {
+                                   if (slots.Count >= 2) { {|FP0302:slots[0]|} += obj; return {|FP0302:slots[1]|}; }
+                                   return "";
+                               }
+                               public static string StringConcatUri(List<string> slots, Uri uri)
+                               {
+                                   if (slots.Count >= 2) { {|FP0302:slots[0]|} += uri; return {|FP0302:slots[1]|}; }
+                                   return "";
+                               }
+                               public static string StringConcatCompoundNested(List<string> slots, object obj)
+                               {
+                                   if (slots.Count >= 2) { {|FP0302:slots[0]|} += "a" + obj; return {|FP0302:slots[1]|}; }
+                                   return "";
+                               }
+                               public static string StringConcatAssign(List<string> slots, object obj)
+                               {
+                                   if (slots.Count >= 2) { {|FP0302:slots[0]|} = "a" + obj; return {|FP0302:slots[1]|}; }
+                                   return "";
+                               }
+                               public static string StringInterpAssign(List<string> slots, object obj)
+                               {
+                                   if (slots.Count >= 2) { {|FP0302:slots[0]|} = $"{obj}"; return {|FP0302:slots[1]|}; }
+                                   return "";
+                               }
+                               public static string StringInterpFormattable(List<string> slots, FormattableOnly fmt)
+                               {
+                                   if (slots.Count >= 2) { {|FP0302:slots[0]|} = $"{fmt}"; return {|FP0302:slots[1]|}; }
+                                   return "";
+                               }
+                               public static string StringConcatBadTypes(
+                                   List<string> slots,
+                                   BadSealed sealedOverride,
+                                   DerivedFromBadBase derivedOverride,
+                                   BadRecordGetter badGetter,
+                                   BadRecordField badField,
+                                   BadRecordPrint badPrint,
+                                   (int, object) badTuple,
+                                   KeyValuePair<int, object> badPair)
+                               {
+                                   if (slots.Count >= 1) {|FP0302:slots[0]|} += sealedOverride;
+                                   if (slots.Count >= 1) {|FP0302:slots[0]|} += derivedOverride;
+                                   if (slots.Count >= 1) {|FP0302:slots[0]|} += badGetter;
+                                   if (slots.Count >= 1) {|FP0302:slots[0]|} += badField;
+                                   if (slots.Count >= 1) {|FP0302:slots[0]|} += badPrint;
+                                   if (slots.Count >= 1) {|FP0302:slots[0]|} += badTuple;
+                                   if (slots.Count >= 1) {|FP0302:slots[0]|} += badPair;
+                                   return "";
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_LegacyAfter014_NoReport()
+    {
+        return VerifyAsync("""
+                           #nullable enable
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Numerics;
+
+                           [Fprog.FunctionalCore]
+                           public static class LegacySafe
+                           {
+                               // F5: guarded ArraySegment[^1] on non-covariant or local exact segment.
+                               public static int SegHatGuarded(ArraySegment<int> seg)
+                                   => seg.Count >= 1 ? seg[^1] : 0;
+
+                               public static ArraySegment<int> SegHatWriteGuarded(ArraySegment<int> seg)
+                               {
+                                   if (seg.Count >= 1) seg[^1] = 7;
+                                   return seg;
+                               }
+
+                               public static ArraySegment<object> SegHatExactLocal()
+                               {
+                                   var seg = new ArraySegment<object>(new object[2]);
+                                   if (seg.Count >= 1) seg[^1] = 1;
+                                   return seg;
+                               }
+
+                               // F6: supported Vector<T> element types remain silent.
+                               public static int VecSupported(Vector<int> a, Vector<int> b, Span<int> dst)
+                               {
+                                   var sum = Vector.Abs(a + b) - a * 2;
+                                   _ = sum.Equals(b);
+                                   _ = sum.TryCopyTo(dst);
+                                   return Vector.Dot(sum, b) + Vector.Sum(sum) + Vector.ToScalar(sum);
+                               }
+
+                               // F3: standalone user-defined conversion outside a store does not invalidate a guard
+                               // (including an early return branch and a nested lambda).
+                               public readonly struct Err(string message) { public string Message { get; } = message; }
+                               public readonly struct Res
+                               {
+                                   public static implicit operator Res(Err err) => default;
+                                   public static implicit operator Res(int value) => default;
+                               }
+                               public static Res GuardedEarlyReturnConversion(List<int> xs, int i)
+                               {
+                                   if (i < 0 || i >= xs.Count) return new Err("x");
+                                   return xs[i];
+                               }
+                               public static int IndependentConversionAndLambda(List<int> xs, Err err)
+                               {
+                                   Func<Err, Res> f = static e => e;
+                                   if (xs.Count >= 1)
+                                   {
+                                       Res converted = err;
+                                       _ = (converted, f);
+                                       return xs[0];
+                                   }
+                                   return 0;
+                               }
+
+                               // F7: string concatenation and interpolation with proved-safe types stay silent.
+                               public sealed class PlainSealed { public int X { get; init; } }
+                               public readonly struct PlainStruct { public int X { get; init; } }
+                               public readonly record struct SafeRecordStruct(int X, string Y);
+                               public sealed record SafeSealedRecord(int X, string Y);
+                               public sealed class FormattableNoOverride : IFormattable
+                               {
+                                   public string ToString(string? format, IFormatProvider? provider) => "x";
+                               }
+
+                               public static string StringConcatSafe<TEnum>(
+                                   List<string> slots,
+                                   int n,
+                                   char ch,
+                                   DayOfWeek day,
+                                   TEnum enumVal,
+                                   int? opt,
+                                   PlainSealed plainSealed,
+                                   PlainStruct plainStruct,
+                                   SafeRecordStruct recStruct,
+                                   SafeSealedRecord recClass,
+                                   FormattableNoOverride formattable,
+                                   System.Text.StringBuilder builder,
+                                   Complex complex,
+                                   Range range,
+                                   Index index,
+                                   (int, string) pairTuple,
+                                   KeyValuePair<int, string> pairKv,
+                                   int[] arr,
+                                   Action act)
+                                   where TEnum : Enum
+                               {
+                                   if (slots.Count >= 2)
+                                   {
+                                       slots[0] += "x";
+                                       slots[0] += ch;
+                                       slots[0] += n;
+                                       slots[0] += day;
+                                       slots[0] += enumVal;
+                                       slots[0] += opt;
+                                       slots[0] += (object?)null;
+                                       slots[0] += default(int?);
+                                       slots[0] += plainSealed;
+                                       slots[0] += plainStruct;
+                                       slots[0] += recStruct;
+                                       slots[0] += recClass;
+                                       slots[0] += formattable;
+                                       slots[0] += builder;
+                                       slots[0] += complex;
+                                       slots[0] += range;
+                                       slots[0] += index;
+                                       slots[0] += pairTuple;
+                                       slots[0] += pairKv;
+                                       slots[0] += arr;
+                                       slots[0] += act;
+                                       slots[0] += "a" + n + recStruct;
+                                       slots[0] = $"{n}:{day}:{plainSealed}:{recStruct}:{builder}:{complex}:{range}:{index}";
+                                       return slots[1];
+                                   }
+                                   return "";
+                               }
+
+                               // M1: transitive Enum constraint admits no derived array.
+                               public static T[] TransitiveEnum<T, U>(T[] slots, T value) where T : U where U : Enum
+                               {
+                                   if (slots.Length >= 1) slots[0] = value;
+                                   return slots;
+                               }
+
+                               // M3: default(Nullable<T>) boxes to null reference (arrays, ArraySegment, Array.Fill).
+                               public static object?[] BoxedNullableDefault<T>(object?[] slots, ArraySegment<object?> seg, ArraySegment<T> genSeg)
+                               {
+                                   if (slots.Length >= 1)
+                                   {
+                                       slots[0] = default(int?);
+                                       slots[0] ??= default(Guid?);
+                                       (slots[0], _) = (default(DayOfWeek?), 1);
+                                   }
+                                   if (seg.Count >= 1) seg[0] = default(int?);
+                                   if (seg.Count >= 1) seg[^1] = null;
+                                   if (seg.Count >= 1) seg[^1] = default(int?);
+                                   if (genSeg.Count >= 1) genSeg[0] = default!;
+                                   Array.Fill(slots, default(int?));
+                                   return slots;
+                               }
+                           }
+                           """);
+    }
+
     private Task VerifyAsync(string source, params DiagnosticResult[] expected)
     {
         return FpAnalyzerTestHost.VerifyRuleAsync("FP0302", source, testContext.CancellationToken, expected);

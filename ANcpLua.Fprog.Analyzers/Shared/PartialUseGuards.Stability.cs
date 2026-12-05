@@ -84,6 +84,12 @@ internal static partial class PartialUseGuards
             if (Left(_use, end) || Changed(_use, path, preserve, end))
                 return false;
 
+            // A value-type receiver passes its address before the right side runs (e.g. seg[0] = Reset(ref seg)), so
+            // reassigning the struct variable on the right side changes the size the setter observes.
+            if (_collection?.Type is { IsValueType: true }
+                && WrittenAs(path).Any(symbol => Between(_body.Of(symbol), _use, end).Any()))
+                return false;
+
             // A deconstruction stores its targets from left to right, so the store of an earlier target runs before
             // this one: a virtual or eventing setter there can change the collection.
             return store is not IDeconstructionAssignmentOperation
@@ -362,10 +368,11 @@ internal static partial class PartialUseGuards
 
     /// <summary>
     ///     User code that a write runs after the access and before the setter: an operator of <c>op=</c>, <c>++</c> or
-    ///     <c>--</c>, a conversion of the stored value or of a compound operand, or a <c>Deconstruct</c> method, when user
-    ///     code declares it or <c>dynamic</c> binds it at run time. An operator or conversion that a System type declares,
-    ///     as <c>TimeSpan + TimeSpan</c> or <c>int</c> to <c>BigInteger</c>, runs none, unless it is an abstract or virtual
-    ///     member of a generic math interface, which runs the type argument's own operator.
+    ///     <c>--</c>, a conversion or implicit string formatting/concatenation inside the stored value or compound
+    ///     operand, or a <c>Deconstruct</c> method, when user code declares it or <c>dynamic</c> binds it at run time.
+    ///     An operator or conversion that a System type declares, as <c>TimeSpan + TimeSpan</c> or <c>int</c> to
+    ///     <c>BigInteger</c>, runs none, unless it is an abstract or virtual member of a generic math interface, which
+    ///     runs the type argument's own operator.
     /// </summary>
     private static bool RunsUserCode(IOperation write)
     {
@@ -375,10 +382,11 @@ internal static partial class PartialUseGuards
                                                                                             || IsUserConversion(compound.OutConversion)
                                                                                             || IsDynamic(compound.Target)
                                                                                             || IsDynamic(compound.Value)
-                                                                                            || ConvertsByUserCode(compound.Value),
+                                                                                            || RunsImplicitUserCode(compound.Value)
+                                                                                            || CallsUserToStringOnConcat(compound),
             IIncrementOrDecrementOperation step => IsUserMethod(step.OperatorMethod) || IsDynamic(step.Target),
-            ISimpleAssignmentOperation simple => ConvertsByUserCode(simple.Value),
-            ICoalesceAssignmentOperation coalesce => ConvertsByUserCode(coalesce.Value),
+            ISimpleAssignmentOperation simple => RunsImplicitUserCode(simple.Value),
+            ICoalesceAssignmentOperation coalesce => RunsImplicitUserCode(coalesce.Value),
             IDeconstructionAssignmentOperation deconstruction => CallsUserCode(deconstruction),
             _ => false
         };
@@ -404,21 +412,275 @@ internal static partial class PartialUseGuards
         return conversion.IsUserDefined && (conversion.MethodSymbol is null || IsUserMethod(conversion.MethodSymbol));
     }
 
-    // A user-defined conversion of the value, or one from dynamic to a type other than object, which binds at run time
-    // and can run a user-defined conversion of the value's type.
-    private static bool ConvertsByUserCode(IOperation value)
+    private static bool IsDirectUserConversion(IConversionOperation conversion)
     {
-        return value is IConversionOperation { Conversion.IsUserDefined: true } conversion && IsUserConversion(conversion.Conversion)
-               || value is IConversionOperation { Operand.Type.TypeKind: TypeKind.Dynamic, Type: { } target }
-               && target.SpecialType != SpecialType.System_Object && target.TypeKind != TypeKind.Dynamic;
+        return conversion.Conversion.IsUserDefined && IsUserConversion(conversion.Conversion)
+               || conversion.Operand.Type?.TypeKind == TypeKind.Dynamic
+               && conversion.Type is { SpecialType: not SpecialType.System_Object, TypeKind: not TypeKind.Dynamic };
     }
 
-    // A deconstruction that calls a Deconstruct method of user code, or converts an element by user code, on any level. A
-    // tuple value is taken apart by its fields, and a Deconstruct method of a System type, as of KeyValuePair, runs no
-    // user code.
+    // Any user-defined conversion, conversion from dynamic to a type other than object, or implicit string
+    // concatenation / interpolation calling user ToString() or IFormattable / ISpanFormattable, executed while
+    // evaluating value (stopping at nested lambdas and local functions, whose bodies do not run during the store).
+    private static bool RunsImplicitUserCode(IOperation value)
+    {
+        var pending = new Stack<(IOperation Node, int Depth)>();
+        pending.Push((value, 0));
+        while (pending.Count > 0)
+        {
+            var (node, depth) = pending.Pop();
+            if (depth > NestingDepth)
+                return true;
+
+            if (node is IAnonymousFunctionOperation or ILocalFunctionOperation)
+                continue;
+
+            if (node is IConversionOperation conversion && IsDirectUserConversion(conversion))
+                return true;
+
+            if (node is IBinaryOperation { OperatorKind: BinaryOperatorKind.Add, OperatorMethod: null, Type.SpecialType: SpecialType.System_String } binary
+                && (CallsUserToString(binary.LeftOperand, false, 0) || CallsUserToString(binary.RightOperand, false, 0)))
+                return true;
+
+            if (node is IInterpolationOperation { Parent: IInterpolatedStringOperation { Type.SpecialType: SpecialType.System_String } } interpolation
+                && CallsUserToString(interpolation.Expression, true, 0))
+                return true;
+
+            foreach (var child in node.ChildOperations)
+                pending.Push((child, depth + 1));
+        }
+
+        return false;
+    }
+
+    // string += operand lowers to string.Concat(object, object) when operand is not a string, calling virtual ToString().
+    private static bool CallsUserToStringOnConcat(ICompoundAssignmentOperation compound)
+    {
+        return compound is { OperatorKind: BinaryOperatorKind.Add, OperatorMethod: null, Type.SpecialType: SpecialType.System_String }
+               && CallsUserToString(compound.Value, false, 0);
+    }
+
+    private static bool CallsUserToString(IOperation operand, bool forInterpolation, int depth)
+    {
+        if (depth > 8)
+            return true;
+
+        var current = operand;
+        while (true)
+        {
+            if (current is IParenthesizedOperation parenthesized)
+            {
+                current = parenthesized.Operand;
+                continue;
+            }
+
+            if (current.ConstantValue is { HasValue: true, Value: null }
+                || current is IDefaultValueOperation { Type: { } defaultType }
+                   && (defaultType.IsReferenceType
+                       || defaultType is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T }))
+                return false;
+
+            if (HasKnownSafeToString(current.Type, forInterpolation, 0))
+                return false;
+
+            if (current is IConversionOperation { OperatorMethod: null, IsTryCast: false, Conversion.IsUserDefined: false } conversion
+                && (conversion.Conversion.IsIdentity
+                    || conversion.Operand.Type is { IsValueType: true } && conversion.Type is { IsReferenceType: true }
+                    || conversion.IsImplicit && conversion.Operand.Type is ITypeParameterSymbol
+                    || conversion.Conversion.IsReference
+                       && (conversion.IsImplicit || conversion.Operand.Type is { IsSealed: true })))
+            {
+                current = conversion.Operand;
+                continue;
+            }
+
+            if (current is IConditionalOperation { WhenFalse: { } whenFalse } conditional)
+                return CallsUserToString(conditional.WhenTrue, forInterpolation, depth + 1)
+                       || CallsUserToString(whenFalse, forInterpolation, depth + 1);
+
+            return true;
+        }
+    }
+
+    private static bool HasKnownSafeToString(ITypeSymbol? type, bool forInterpolation, int depth)
+    {
+        if (type is null || depth > 8)
+            return false;
+
+        if (type.TypeKind == TypeKind.Enum || type.SpecialType == SpecialType.System_Enum
+            || type is IArrayTypeSymbol or { TypeKind: TypeKind.Delegate })
+            return true;
+
+        if (type is ITypeParameterSymbol typeParameter)
+            return HasEnumConstraint(typeParameter, 0);
+
+        if (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T, TypeArguments.Length: 1 } nullable)
+            return HasKnownSafeToString(nullable.TypeArguments[0], forInterpolation, depth + 1);
+
+        if (SystemTypes.IsBuiltInIntegral(type)
+            || type.SpecialType is SpecialType.System_String or SpecialType.System_Char or SpecialType.System_Boolean
+                or SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal)
+            return true;
+
+        if (type is not INamedTypeSymbol named)
+            return false;
+
+        if (named.IsTupleType)
+            return named.TupleElements.All(element => HasKnownSafeToString(element.Type, false, depth + 1));
+
+        if (SystemTypes.IsSystemNamespace(named.ContainingNamespace) && named.Name == "ValueTuple")
+            return named.TypeArguments.All(argument => HasKnownSafeToString(argument, false, depth + 1));
+
+        if (!named.IsValueType && !named.IsSealed)
+            return false;
+
+        // DefaultInterpolatedStringHandler.AppendFormatted<T> calls ISpanFormattable.TryFormat / IFormattable.ToString
+        // even when object.ToString() is not overridden.
+        if (forInterpolation && !SystemTypes.IsDeclaredInSystem(named) && ImplementsFormattable(named))
+            return false;
+
+        var toString = EffectiveToString(named);
+        if (toString is null || toString.ContainingType.SpecialType is SpecialType.System_Object or SpecialType.System_ValueType)
+            return true;
+
+        if (toString.IsImplicitlyDeclared && toString.ContainingType.IsRecord)
+            return HasSafeSynthesizedRecordToString(named, depth + 1);
+
+        if (!SystemTypes.IsDeclaredInSystem(toString.ContainingType))
+            return false;
+
+        if (SystemTypes.IsNamed(named, "System.Collections.Generic", "KeyValuePair", 2))
+            return HasKnownSafeToString(named.TypeArguments[0], false, depth + 1)
+                   && HasKnownSafeToString(named.TypeArguments[1], false, depth + 1);
+
+        if (SystemTypes.IsSystemNamespace(named.ContainingNamespace)
+            && named.Arity == 1
+            && named.Name is "Span" or "ReadOnlySpan" or "Memory" or "ReadOnlyMemory")
+            return true;
+
+        return IsSafeSystemToString(named);
+    }
+
+    private static bool HasEnumConstraint(ITypeParameterSymbol parameter, int depth)
+    {
+        if (depth > 16)
+            return false;
+
+        foreach (var constraint in parameter.ConstraintTypes)
+        {
+            if (constraint.SpecialType == SpecialType.System_Enum)
+                return true;
+
+            if (constraint is ITypeParameterSymbol chained && HasEnumConstraint(chained, depth + 1))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool ImplementsFormattable(INamedTypeSymbol type)
+    {
+        foreach (var iface in type.AllInterfaces)
+            if (SystemTypes.IsSystemNamespace(iface.ContainingNamespace)
+                && iface.Name is "IFormattable" or "ISpanFormattable" or "IUtf8SpanFormattable"
+                && iface.Arity == 0)
+                return true;
+
+        return false;
+    }
+
+    private static IMethodSymbol? EffectiveToString(INamedTypeSymbol type)
+    {
+        for (var current = type; current is not null; current = current.BaseType)
+        {
+            foreach (var member in current.GetMembers("ToString"))
+                if (member is IMethodSymbol
+                    {
+                        IsStatic: false,
+                        Parameters.IsEmpty: true,
+                        Arity: 0,
+                        ReturnType.SpecialType: SpecialType.System_String,
+                        IsAbstract: false
+                    } method
+                    && (method.IsOverride || current.SpecialType is SpecialType.System_Object or SpecialType.System_ValueType))
+                    return method;
+        }
+
+        return null;
+    }
+
+    // A compiler-synthesized record ToString() calls PrintMembers(StringBuilder), which reads every public instance
+    // field and readable non-indexer property in the hierarchy and formats each value through ToString().
+    private static bool HasSafeSynthesizedRecordToString(INamedTypeSymbol record, int depth)
+    {
+        for (var current = record;
+             current is not null && current.SpecialType is not (SpecialType.System_Object or SpecialType.System_ValueType);
+             current = current.BaseType)
+        {
+            foreach (var member in current.GetMembers())
+            {
+                if (member.IsStatic)
+                    continue;
+
+                switch (member)
+                {
+                    case IMethodSymbol { Name: "PrintMembers", Parameters.Length: 1 } print
+                        when Mutators.IsStringBuilder(print.Parameters[0].Type) && !print.IsImplicitlyDeclared:
+                        return false;
+                    case IPropertySymbol { Name: "EqualityContract" } contract
+                        when contract.GetMethod is not { IsImplicitlyDeclared: true }:
+                        return false;
+                    case IPropertySymbol { DeclaredAccessibility: Accessibility.Public, IsIndexer: false, GetMethod: { } getter } property:
+                        if (!getter.IsImplicitlyDeclared || !HasKnownSafeToString(property.Type, false, depth))
+                            return false;
+                        break;
+                    case IFieldSymbol { DeclaredAccessibility: Accessibility.Public, IsConst: false } field:
+                        if (!HasKnownSafeToString(field.Type, false, depth))
+                            return false;
+                        break;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsSafeSystemToString(INamedTypeSymbol named)
+    {
+        return SystemTypes.IsSystemNamespace(named.ContainingNamespace)
+               && named.Arity == 0
+               && named.Name is "Guid" or "DateTime" or "DateTimeOffset" or "TimeSpan" or "DateOnly" or "TimeOnly"
+                   or "Int128" or "UInt128" or "Half" or "Version" or "Range" or "Index"
+               || Mutators.IsStringBuilder(named)
+               || SystemTypes.IsNamed(named, "System.Text", "Rune")
+               || SystemTypes.IsNamed(named, "System.Numerics", "BigInteger")
+               || SystemTypes.IsNamed(named, "System.Numerics", "Complex")
+               || SystemTypes.IsNamed(named, "System.Numerics", "BFloat16")
+               || SystemTypes.IsNamed(named, "System.Numerics", "Decimal32")
+               || SystemTypes.IsNamed(named, "System.Numerics", "Decimal64")
+               || SystemTypes.IsNamed(named, "System.Numerics", "Decimal128")
+               || SystemTypes.IsNamed(named, "System.Numerics", "Vector2")
+               || SystemTypes.IsNamed(named, "System.Numerics", "Vector3")
+               || SystemTypes.IsNamed(named, "System.Numerics", "Vector4")
+               || SystemTypes.IsNamed(named, "System.Numerics", "Matrix3x2")
+               || SystemTypes.IsNamed(named, "System.Numerics", "Matrix4x4")
+               || SystemTypes.IsNamed(named, "System.Numerics", "Quaternion")
+               || SystemTypes.IsNamed(named, "System.Numerics", "Plane")
+               || SystemTypes.IsNamed(named, "System.Runtime.InteropServices", "NFloat")
+               || SystemTypes.IsNamed(named, "System.Text.Json", "JsonElement")
+               || SystemTypes.IsNamed(named, "System.Text.Json", "JsonEncodedText");
+    }
+
+    // A deconstruction that calls a Deconstruct method of user code, or converts/formats an element by user code, on
+    // any level. A tuple value is taken apart by its fields, and a Deconstruct method of a System type, as of
+    // KeyValuePair, runs no user code. GetDeconstructionInfo leaves out target-typed element conversions inside tuple
+    // literals, so the right side is scanned as well.
     private static bool CallsUserCode(IDeconstructionAssignmentOperation deconstruction)
     {
         if (deconstruction.Syntax is not AssignmentExpressionSyntax syntax || deconstruction.SemanticModel is not { } model)
+            return true;
+
+        if (RunsImplicitUserCode(deconstruction.Value))
             return true;
 
         return Calls(Microsoft.CodeAnalysis.CSharp.CSharpExtensions.GetDeconstructionInfo(model, syntax), 0);

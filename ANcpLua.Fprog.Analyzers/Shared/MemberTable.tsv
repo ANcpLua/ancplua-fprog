@@ -2680,7 +2680,7 @@ M:System.Numerics.Quaternion.op_Division(System.Numerics.Quaternion,System.Numer
 M:System.Numerics.Quaternion.set_Item(System.Int32,System.Single)	partial,effect	index >= 0 && index <= 3	check 0 <= index <= 3 or read X, Y, Z, W; build a new Quaternion instead of assigning through the indexer
 M:System.Numerics.TotalOrderIeee754Comparer`1.GetHashCode	hidden(hash)		do not hash the comparer; it carries no state
 M:System.Numerics.TotalOrderIeee754Comparer`1.GetHashCode(`0)	hidden(hash)		hash a stable value-derived key yourself (BitConverter.DoubleToInt64Bits for binary floats, a value-based key for Decimal64 and Decimal128)
-M:System.Numerics.Vector.Abs``1(System.Numerics.Vector{``0})	total		
+M:System.Numerics.Vector.Abs``1(System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
 M:System.Numerics.Vector.AsVectorByte``1(System.Numerics.Vector{``0})	hidden(platform)		keep the lanes in their own element type, or convert each element with BinaryPrimitives and an explicit byte order
 M:System.Numerics.Vector.AsVectorDouble``1(System.Numerics.Vector{``0})	hidden(platform)		keep the lanes in their own element type, or convert each element with BinaryPrimitives and an explicit byte order
 M:System.Numerics.Vector.AsVectorInt16``1(System.Numerics.Vector{``0})	hidden(platform)		keep the lanes in their own element type, or convert each element with BinaryPrimitives and an explicit byte order
@@ -2694,15 +2694,15 @@ M:System.Numerics.Vector.AsVectorUInt16``1(System.Numerics.Vector{``0})	hidden(p
 M:System.Numerics.Vector.AsVectorUInt32``1(System.Numerics.Vector{``0})	hidden(platform)		keep the lanes in their own element type, or convert each element with BinaryPrimitives and an explicit byte order
 M:System.Numerics.Vector.AsVectorUInt64``1(System.Numerics.Vector{``0})	hidden(platform)		keep the lanes in their own element type, or convert each element with BinaryPrimitives and an explicit byte order
 M:System.Numerics.Vector.As``2(System.Numerics.Vector{``0})	hidden(platform)		keep the lanes in their own element type, or convert each element with BinaryPrimitives and an explicit byte order
-M:System.Numerics.Vector.Clamp``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0},System.Numerics.Vector{``0})	total		
-M:System.Numerics.Vector.Count``1(System.Numerics.Vector{``0},``0)	total		
+M:System.Numerics.Vector.Clamp``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.Count``1(System.Numerics.Vector{``0},``0)	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
 M:System.Numerics.Vector.CreateScalarUnsafe``1(``0)	hidden(platform)		compute over the elements of a span in a loop, or take the Vector<T> as a parameter from the shell, which knows the vector width of the machine
 M:System.Numerics.Vector.CreateScalar``1(``0)	hidden(platform)		compute over the elements of a span in a loop, or take the Vector<T> as a parameter from the shell, which knows the vector width of the machine
 M:System.Numerics.Vector.Create``1(System.ReadOnlySpan{``0})	partial,hidden(platform)		compute over the elements of a span in a loop, or take the Vector<T> as a parameter from the shell, which knows the vector width of the machine
 M:System.Numerics.Vector.Create``1(``0)	hidden(platform)		compute over the elements of a span in a loop, or take the Vector<T> as a parameter from the shell, which knows the vector width of the machine
 M:System.Numerics.Vector.Divide``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	floating(T)	check that no divisor lane is zero for an integer element type
 M:System.Numerics.Vector.Divide``1(System.Numerics.Vector{``0},``0)	partial	vector(T) && (floating(T) || right != 0)	check right != 0 first for an integer element type
-M:System.Numerics.Vector.Dot``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	total		
+M:System.Numerics.Vector.Dot``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
 M:System.Numerics.Vector.GetElement(System.Numerics.Vector2,System.Int32)	partial	index >= 0 && index <= 1	check 0 <= index <= 1 first or read the named field
 M:System.Numerics.Vector.GetElement(System.Numerics.Vector3,System.Int32)	partial	index >= 0 && index <= 2	check 0 <= index <= 2 first or read the named field
 M:System.Numerics.Vector.GetElement(System.Numerics.Vector4,System.Int32)	partial	index >= 0 && index <= 3	check 0 <= index <= 3 first or read the named field
@@ -2733,14 +2733,14 @@ M:System.Numerics.Vector.StoreUnsafe(System.Numerics.Vector3,System.Single@)	eff
 M:System.Numerics.Vector.StoreUnsafe(System.Numerics.Vector3,System.Single@,System.UIntPtr)	effect		keep the Vector3 as a value and read X, Y and Z
 M:System.Numerics.Vector.StoreUnsafe(System.Numerics.Vector4,System.Single@)	effect		keep the Vector4 as a value and read X, Y, Z and W
 M:System.Numerics.Vector.StoreUnsafe(System.Numerics.Vector4,System.Single@,System.UIntPtr)	effect		keep the Vector4 as a value and read X, Y, Z and W
-M:System.Numerics.Vector.StoreUnsafe``1(System.Numerics.Vector{``0},``0@)	effect		return the vector and let the shell write it, or CopyTo a span the function owns
-M:System.Numerics.Vector.StoreUnsafe``1(System.Numerics.Vector{``0},``0@,System.UIntPtr)	effect		return the vector and let the shell write it, or CopyTo a span the function owns
+M:System.Numerics.Vector.StoreUnsafe``1(System.Numerics.Vector{``0},``0@)	partial,effect	vector(T)	return the vector and let the shell write it, or CopyTo a span the function owns; use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.StoreUnsafe``1(System.Numerics.Vector{``0},``0@,System.UIntPtr)	partial,effect	vector(T)	return the vector and let the shell write it, or CopyTo a span the function owns; use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
 M:System.Numerics.Vector.Store``1(System.Numerics.Vector{``0},``0*)	effect		return the vector and let the shell write it, or CopyTo a span the function owns
-M:System.Numerics.Vector.Sum``1(System.Numerics.Vector{``0})	total		
+M:System.Numerics.Vector.Sum``1(System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
 M:System.Numerics.Vector.ToScalar(System.Numerics.Vector2)	total		
 M:System.Numerics.Vector.ToScalar(System.Numerics.Vector3)	total		
 M:System.Numerics.Vector.ToScalar(System.Numerics.Vector4)	total		
-M:System.Numerics.Vector.ToScalar``1(System.Numerics.Vector{``0})	total		
+M:System.Numerics.Vector.ToScalar``1(System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
 M:System.Numerics.Vector.Widen(System.Numerics.Vector{System.Byte},System.Numerics.Vector{System.UInt16}@,System.Numerics.Vector{System.UInt16}@)	total		
 M:System.Numerics.Vector.Widen(System.Numerics.Vector{System.Int16},System.Numerics.Vector{System.Int32}@,System.Numerics.Vector{System.Int32}@)	total		
 M:System.Numerics.Vector.Widen(System.Numerics.Vector{System.Int32},System.Numerics.Vector{System.Int64}@,System.Numerics.Vector{System.Int64}@)	total		
@@ -2804,21 +2804,21 @@ M:System.Numerics.Vector`1.CopyTo(System.Span{System.Byte})	partial,hidden(platf
 M:System.Numerics.Vector`1.CopyTo(System.Span{`0})	partial,effect		TryCopyTo into a span created locally, or read lanes with the indexer
 M:System.Numerics.Vector`1.CopyTo(`0[])	partial,effect		TryCopyTo into an array created locally, or read lanes with the indexer
 M:System.Numerics.Vector`1.CopyTo(`0[],System.Int32)	partial,effect		check startIndex and the room after it first; copy into an array created locally
-M:System.Numerics.Vector`1.Equals(System.Numerics.Vector{`0})	total		
-M:System.Numerics.Vector`1.Equals(System.Object)	total		
+M:System.Numerics.Vector`1.Equals(System.Numerics.Vector{`0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector`1.Equals(System.Object)	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
 M:System.Numerics.Vector`1.GetHashCode	hidden(hash)		compare vectors with == instead of hashing
 M:System.Numerics.Vector`1.ToString	hidden(culture)		ToString(format, CultureInfo.InvariantCulture)
 M:System.Numerics.Vector`1.ToString(System.String)	partial,hidden(culture)		ToString("G", CultureInfo.InvariantCulture) with a valid format
 M:System.Numerics.Vector`1.ToString(System.String,System.IFormatProvider)	partial		use a valid standard format such as "G"
 M:System.Numerics.Vector`1.TryCopyTo(System.Span{System.Byte})	hidden(platform),effect		pass the elements in as a span and write each with BinaryPrimitives in an explicit byte order
-M:System.Numerics.Vector`1.TryCopyTo(System.Span{`0})	effect		copy into an array created locally and return it
-M:System.Numerics.Vector`1.op_Addition(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	total		
-M:System.Numerics.Vector`1.op_BitwiseAnd(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	total		
-M:System.Numerics.Vector`1.op_BitwiseOr(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	total		
+M:System.Numerics.Vector`1.TryCopyTo(System.Span{`0})	partial,effect	vector(T)	copy into an array created locally and return it; use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector`1.op_Addition(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector`1.op_BitwiseAnd(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector`1.op_BitwiseOr(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
 M:System.Numerics.Vector`1.op_Division(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	partial	floating(T)	check that no divisor lane is zero (Vector.EqualsAny(right, Vector<T>.Zero)) first
 M:System.Numerics.Vector`1.op_Division(System.Numerics.Vector{`0},`0)	partial	vector(T) && (floating(T) || right != 0)	check right != 0 first for an integer T
-M:System.Numerics.Vector`1.op_Equality(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	total		
-M:System.Numerics.Vector`1.op_ExclusiveOr(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	total		
+M:System.Numerics.Vector`1.op_Equality(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector`1.op_ExclusiveOr(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
 M:System.Numerics.Vector`1.op_Explicit(System.Numerics.Vector{`0})~System.Numerics.Vector{System.Byte}	hidden(platform)		keep the lanes in their own element type, or convert each element with BinaryPrimitives and an explicit byte order
 M:System.Numerics.Vector`1.op_Explicit(System.Numerics.Vector{`0})~System.Numerics.Vector{System.Double}	hidden(platform)		keep the lanes in their own element type, or convert each element with BinaryPrimitives and an explicit byte order
 M:System.Numerics.Vector`1.op_Explicit(System.Numerics.Vector{`0})~System.Numerics.Vector{System.Int16}	hidden(platform)		keep the lanes in their own element type, or convert each element with BinaryPrimitives and an explicit byte order
@@ -2831,14 +2831,14 @@ M:System.Numerics.Vector`1.op_Explicit(System.Numerics.Vector{`0})~System.Numeri
 M:System.Numerics.Vector`1.op_Explicit(System.Numerics.Vector{`0})~System.Numerics.Vector{System.UInt32}	hidden(platform)		keep the lanes in their own element type, or convert each element with BinaryPrimitives and an explicit byte order
 M:System.Numerics.Vector`1.op_Explicit(System.Numerics.Vector{`0})~System.Numerics.Vector{System.UInt64}	hidden(platform)		keep the lanes in their own element type, or convert each element with BinaryPrimitives and an explicit byte order
 M:System.Numerics.Vector`1.op_Explicit(System.Numerics.Vector{`0})~System.Numerics.Vector{System.UIntPtr}	hidden(platform)		keep the lanes in their own element type, or convert each element with BinaryPrimitives and an explicit byte order
-M:System.Numerics.Vector`1.op_Inequality(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	total		
-M:System.Numerics.Vector`1.op_Multiply(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	total		
-M:System.Numerics.Vector`1.op_Multiply(System.Numerics.Vector{`0},`0)	total		
-M:System.Numerics.Vector`1.op_Multiply(`0,System.Numerics.Vector{`0})	total		
-M:System.Numerics.Vector`1.op_OnesComplement(System.Numerics.Vector{`0})	total		
-M:System.Numerics.Vector`1.op_Subtraction(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	total		
-M:System.Numerics.Vector`1.op_UnaryNegation(System.Numerics.Vector{`0})	total		
-M:System.Numerics.Vector`1.op_UnaryPlus(System.Numerics.Vector{`0})	total		
+M:System.Numerics.Vector`1.op_Inequality(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector`1.op_Multiply(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector`1.op_Multiply(System.Numerics.Vector{`0},`0)	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector`1.op_Multiply(`0,System.Numerics.Vector{`0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector`1.op_OnesComplement(System.Numerics.Vector{`0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector`1.op_Subtraction(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector`1.op_UnaryNegation(System.Numerics.Vector{`0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector`1.op_UnaryPlus(System.Numerics.Vector{`0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
 M:System.Object.GetHashCode	hidden(hash)		override GetHashCode with a value-based hash, or compare with Equals
 M:System.Range.GetHashCode	hidden(hash)		compare Start and End instead of hashing
 M:System.Range.GetOffsetAndLength(System.Int32)	partial		resolve Start and End with GetOffset(length) and check them first
