@@ -2688,8 +2688,8 @@ M:System.Numerics.Vector.CreateScalarUnsafe``1(``0)	hidden(platform)		compute ov
 M:System.Numerics.Vector.CreateScalar``1(``0)	hidden(platform)		compute over the elements of a span in a loop, or take the Vector<T> as a parameter from the shell, which knows the vector width of the machine
 M:System.Numerics.Vector.Create``1(System.ReadOnlySpan{``0})	partial,hidden(platform)		compute over the elements of a span in a loop, or take the Vector<T> as a parameter from the shell, which knows the vector width of the machine
 M:System.Numerics.Vector.Create``1(``0)	hidden(platform)		compute over the elements of a span in a loop, or take the Vector<T> as a parameter from the shell, which knows the vector width of the machine
-M:System.Numerics.Vector.Divide``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial		check that no divisor lane is zero for an integer element type
-M:System.Numerics.Vector.Divide``1(System.Numerics.Vector{``0},``0)	partial	right != 0	check right != 0 first for an integer element type
+M:System.Numerics.Vector.Divide``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	floating(T)	check that no divisor lane is zero for an integer element type
+M:System.Numerics.Vector.Divide``1(System.Numerics.Vector{``0},``0)	partial	floating(T) || right != 0	check right != 0 first for an integer element type
 M:System.Numerics.Vector.Dot``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	total		
 M:System.Numerics.Vector.GetElement(System.Numerics.Vector2,System.Int32)	partial	index >= 0 && index <= 1	check 0 <= index <= 1 first or read the named field
 M:System.Numerics.Vector.GetElement(System.Numerics.Vector3,System.Int32)	partial	index >= 0 && index <= 2	check 0 <= index <= 2 first or read the named field
@@ -2803,8 +2803,8 @@ M:System.Numerics.Vector`1.TryCopyTo(System.Span{`0})	effect		copy into an array
 M:System.Numerics.Vector`1.op_Addition(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	total		
 M:System.Numerics.Vector`1.op_BitwiseAnd(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	total		
 M:System.Numerics.Vector`1.op_BitwiseOr(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	total		
-M:System.Numerics.Vector`1.op_Division(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	partial		check that no divisor lane is zero (Vector.EqualsAny(right, Vector<T>.Zero)) first
-M:System.Numerics.Vector`1.op_Division(System.Numerics.Vector{`0},`0)	partial	right != 0	check right != 0 first for an integer T
+M:System.Numerics.Vector`1.op_Division(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	partial	floating(T)	check that no divisor lane is zero (Vector.EqualsAny(right, Vector<T>.Zero)) first
+M:System.Numerics.Vector`1.op_Division(System.Numerics.Vector{`0},`0)	partial	floating(T) || right != 0	check right != 0 first for an integer T
 M:System.Numerics.Vector`1.op_Equality(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	total		
 M:System.Numerics.Vector`1.op_ExclusiveOr(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	total		
 M:System.Numerics.Vector`1.op_Explicit(System.Numerics.Vector{`0})~System.Numerics.Vector{System.Byte}	hidden(platform)		keep the lanes in their own element type, or convert each element with BinaryPrimitives and an explicit byte order

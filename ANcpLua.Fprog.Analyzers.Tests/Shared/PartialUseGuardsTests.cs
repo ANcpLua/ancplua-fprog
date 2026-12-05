@@ -515,6 +515,74 @@ public sealed class PartialUseGuardsTests(TestContext testContext)
         Assert.AreEqual(1, readOnlySpan[0]);
     }
 
+    /// <summary>
+    ///     A setter checks its index when it runs: after the right side of <c>=</c>, <c>op=</c> and <c>??=</c>, and after
+    ///     the whole right side of a deconstruction, while a <c>^1</c> takes the size at the access. A change of the size
+    ///     there makes an index that was in range fail (docs/rules/FP0302.md, stable).
+    /// </summary>
+    [TestMethod]
+    public void SetterChecksTheIndexAfterTheRightSide()
+    {
+        var one = new List<int> { 0 };
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => one[0] = one.Remove(0) ? 1 : 2);
+        var nulls = new List<string?> { null };
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => nulls[0] ??= nulls.Remove(null) ? "a" : "b");
+        var compound = new List<int> { 0 };
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => compound[0] += compound.Remove(0) ? 1 : 2);
+        var two = new List<int> { 0, 5 };
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => (two[0], two[1]) = (1, two.Remove(0) ? 2 : 3));
+        var last = new List<int> { 0, 5 };
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => last[^1] = last.Remove(0) ? 1 : 2);
+        var kept = new List<int> { 0, 5 };
+        kept[0] = kept.Remove(5) ? 1 : 2;
+        Assert.AreEqual(1, kept[0]);
+    }
+
+    /// <summary>
+    ///     An array of a reference type can be an array of a derived element type. A store into it, and a ref or out
+    ///     argument, a ref local or a ref return of its element, check the element type and throw
+    ///     <see cref="ArrayTypeMismatchException" /> for a value of another type. Null, a value of the runtime element type,
+    ///     an in argument, a ref readonly local and a read pass, and so does every store into an array created with its
+    ///     own type (docs/rules/FP0302.md, covariant arrays).
+    /// </summary>
+    [TestMethod]
+    public void CovariantArrayChecksEveryWritableElement()
+    {
+        // A string[] seen as object?[], as a parameter of that type can receive it.
+        var slots = (object?[])Array.CreateInstance(typeof(string), 1);
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => slots[0] = 1);
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => slots[0] ??= 1);
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => (slots[0], _) = (1, 2));
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => Store(out slots[0]));
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => Touch(ref slots[0]));
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => ThroughRefLocal(slots));
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => First(slots));
+
+        slots[0] = null;
+        slots[0] = "text";
+        Assert.IsTrue(Peek(in slots[0]));
+        ref readonly var view = ref slots[0];
+        Assert.AreEqual("text", view);
+        Assert.AreEqual("text", slots[0]);
+
+        var exact = new object?[1];
+        exact[0] = 1;
+        Store(out exact[0]);
+        Assert.AreEqual(1, exact[0]);
+        return;
+
+        static void Store(out object? value) => value = 1;
+        static bool Touch(ref object? value) => value is null;
+        static bool Peek(in object? value) => value is string;
+        static ref object? First(object?[] array) => ref array[0];
+
+        static void ThroughRefLocal(object?[] array)
+        {
+            ref var first = ref array[0];
+            first = "unreached";
+        }
+    }
+
     // A write with a key that the collection does not hold adds it.
     private static void Adds(Action write, Func<int> count)
     {

@@ -13,8 +13,8 @@ namespace ancplua_fprog.Shared;
 internal static class MemberFacts
 {
     public static readonly ImmutableHashSet<string> Names =
-        ImmutableHashSet.Create("comparable", "nullable", "comparer", "nonempty", "format", "composite", "invariant", "distinct",
-            "samevalue", "zonefree", "zoned", "dated", "replacing", "empty", "address");
+        ImmutableHashSet.Create("comparable", "nullable", "floating", "comparer", "nonempty", "format", "composite", "invariant",
+            "distinct", "samevalue", "zonefree", "zoned", "dated", "replacing", "empty", "address");
 
     // The static encodings whose fallbacks replace invalid input. Each instance is read-only, so its fallbacks stay
     // replacement fallbacks (measured 2026-12-01 with SDK 11.0.100, docs/model/purity.md, "The member table").
@@ -34,6 +34,8 @@ internal static class MemberFacts
                 return TypeArgument(use.Member, first) is { } comparable && IsComparable(comparable, compilation, 0);
             case "nullable":
                 return TypeArgument(use.Member, first) is { } type && HoldsNull(type);
+            case "floating":
+                return TypeArgument(use.Member, first) is { } number && IsBinaryFloatingPoint(number);
             case "comparer":
                 return use.Argument(first) is { } value && IsOwnComparer(value);
             case "nonempty":
@@ -62,6 +64,15 @@ internal static class MemberFacts
             default:
                 return false;
         }
+    }
+
+    /// <summary>
+    ///     <c>float</c> or <c>double</c>: a division by zero gives an infinity or NaN and throws nothing (measured
+    ///     2026-12-05 with SDK 11.0.100 on <c>Vector&lt;float&gt;</c> and <c>Vector&lt;double&gt;</c>).
+    /// </summary>
+    private static bool IsBinaryFloatingPoint(ITypeSymbol type)
+    {
+        return type.SpecialType is SpecialType.System_Single or SpecialType.System_Double;
     }
 
     /// <summary>The type argument for the type parameter <paramref name="name" /> of the member or of a type around it.</summary>

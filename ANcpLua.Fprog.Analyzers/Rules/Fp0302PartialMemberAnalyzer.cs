@@ -25,6 +25,10 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
     // A list pattern cannot stand in for a write, so the index test leads and the pattern is named as its guard.
     private const string PositionWriteInstead = "check the index against Length or Count first, or guard the write with a list pattern";
 
+    // An array of a derived element type can stand in for the array, and it rejects a value of another type.
+    private const string CovariantStoreInstead =
+        "write into an array that this member creates with new T[n], an array initializer or a collection expression, or build an ImmutableArray<T>, since an array of a derived element type throws ArrayTypeMismatchException for a value of another type";
+
     private const string DivisionInstead = "check that the divisor is not 0 first";
 
     private const string SizeInstead = "check that the size is not negative first, or take it from a Length or Count";
@@ -138,6 +142,68 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
         var use = context.Operation;
         if (!PartialUseGuards.GuardsPosition(use, collection, indices))
             Report(context, MemberSyntax.ElementAccessLocation(use.Syntax), "this[]", IsWritten(use) ? PositionWriteInstead : PositionInstead);
+        else if (collection?.Type is IArrayTypeSymbol array && AdmitsDerivedArray(array.ElementType)
+                 && TakesElementForWriting(use, context.ContainingSymbol) && !StoresNull(use)
+                 && !PartialUseGuards.HoldsExactArray(use, collection))
+            Report(context, MemberSyntax.ElementAccessLocation(use.Syntax), "this[]", CovariantStoreInstead);
+    }
+
+    // Arrays of reference types are covariant: an E[] can be an array of a type derived from E or implementing it, and
+    // the runtime checks each store into it (docs/rules/FP0302.md, covariant arrays). A sealed class, a value type and a
+    // type parameter constrained to value types admit no such array.
+    private static bool AdmitsDerivedArray(ITypeSymbol element)
+    {
+        return element switch
+        {
+            IArrayTypeSymbol inner => AdmitsDerivedArray(inner.ElementType),
+            ITypeParameterSymbol parameter => parameter is { HasValueTypeConstraint: false, HasUnmanagedTypeConstraint: false },
+            { IsReferenceType: true } => !element.IsSealed,
+            _ => false
+        };
+    }
+
+    // The forms that store into the element or take a writable reference to it, which the runtime checks against the
+    // element type of the array: a store, a ref or out argument, a ref local, a ref return and a ref assignment. An in
+    // or ref readonly reference is checked by nothing.
+    private static bool TakesElementForWriting(IOperation reference, ISymbol containingSymbol)
+    {
+        if (IsWritten(reference))
+            return true;
+
+        return reference.Parent switch
+        {
+            IVariableInitializerOperation { Parent: IVariableDeclaratorOperation { Symbol.RefKind: RefKind.Ref } } => true,
+            IReturnOperation => EnclosingFunction(reference, containingSymbol) is { RefKind: RefKind.Ref },
+            ISimpleAssignmentOperation { IsRef: true } assignment when assignment.Value == reference => assignment.Target switch
+            {
+                ILocalReferenceOperation local => local.Local.RefKind == RefKind.Ref,
+                IParameterReferenceOperation parameter => parameter.Parameter.RefKind == RefKind.Ref,
+                IFieldReferenceOperation field => field.Field.RefKind == RefKind.Ref,
+                _ => true
+            },
+            _ => false
+        };
+    }
+
+    private static IMethodSymbol? EnclosingFunction(IOperation operation, ISymbol containingSymbol)
+    {
+        for (var current = operation.Parent; current is not null; current = current.Parent)
+            switch (current)
+            {
+                case IAnonymousFunctionOperation lambda:
+                    return lambda.Symbol;
+                case ILocalFunctionOperation local:
+                    return local.Symbol;
+            }
+
+        return containingSymbol as IMethodSymbol;
+    }
+
+    // Storing null passes the check of every array of a reference type.
+    private static bool StoresNull(IOperation reference)
+    {
+        return reference.Parent is ISimpleAssignmentOperation { IsRef: false } assignment && assignment.Target == reference
+                                                                                     && assignment.Value.ConstantValue is { HasValue: true, Value: null };
     }
 
     private static bool IsDictionaryIndexer(INamedTypeSymbol type, ITypeSymbol keyType)

@@ -92,7 +92,11 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   (`new T[size]`, an array initializer, a collection expression without a spread). A `stackalloc` span, an array in a
   field and an array from a call need a test of their own size: after `var slots = values.ToArray();`, test
   `slots.Length`, since a test on `values` says nothing about `slots`. A write into a multidimensional array or into
-  an element of an element reports with or without a test, as the read does.
+  an element of an element reports with or without a test, as the read does. In the same way an array is known to be
+  of exactly its static type only where a local holds it from its creation with that type
+  ([Covariant arrays](rules/FP0302.md#covariant-arrays)): a write into an `object[]`, an interface array or an array
+  of a class that is not sealed from a parameter, a field or a call reports also where that array happens to be
+  exact, as after `var copy = values.ToArray();`. Create the array in the member instead, as `object[] copy = [.. values];`.
 - FP0303 (b) relies on nullable annotations.
 - FP0405 reads the result types that a member writes, the values its caller receives. A flag tuple that a field,
   a parameter or a local holds, or that `var` or a lambda without a written return type infers, is left to the

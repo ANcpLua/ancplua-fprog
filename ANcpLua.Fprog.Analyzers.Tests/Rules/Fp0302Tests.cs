@@ -2214,7 +2214,8 @@ public sealed class Fp0302Tests(TestContext testContext)
     [TestMethod]
     public Task FP0302_ChangeBetweenTestAndPositionalWrite_Reports()
     {
-        // A write is guarded as a read is: a mutating change between the test and the write takes the guard away.
+        // A write is guarded as a read is: a mutating change between the test and the write takes the guard away. The
+        // setter checks the index after the right side, so slots.Remove(0) there lies between the test and that check.
         return VerifyAsync("""
                            using System.Collections.Generic;
 
@@ -2236,7 +2237,7 @@ public sealed class Fp0302Tests(TestContext testContext)
                                {
                                    if (slots.Count >= 2)
                                    {
-                                       slots[0] = slots.Remove(0) ? 1 : 0;
+                                       {|FP0302:slots[0]|} = slots.Remove(0) ? 1 : 0;
                                        {|FP0302:slots[1]|} = 2;
                                    }
 
@@ -2266,6 +2267,425 @@ public sealed class Fp0302Tests(TestContext testContext)
                                }
 
                                private static bool Keep(bool[] seen) => seen.Length > 0;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ChangeInTheRightSideOfAPositionalWrite_Reports()
+    {
+        // A setter checks the index when it runs: after the right side of =, op= and ??=, and after the whole right side
+        // of a deconstruction. A change there lies between the test and that check (measured 2026-12-05 with SDK
+        // 11.0.100, PartialUseGuardsTests.SetterChecksTheIndexAfterTheRightSide).
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public static class RightSide
+                           {
+                               public static List<int> Assigned(List<int> slots)
+                               {
+                                   if (slots.Count >= 1)
+                                       {|FP0302:slots[0]|} = slots.Remove(0) ? 1 : 2;
+
+                                   return slots;
+                               }
+
+                               public static List<string?> Coalesced(List<string?> slots)
+                               {
+                                   if (slots.Count >= 1)
+                                       {|FP0302:slots[0]|} ??= slots.Remove(null) ? "a" : "b";
+
+                                   return slots;
+                               }
+
+                               public static List<int> Compound(List<int> slots)
+                               {
+                                   if (slots.Count >= 1)
+                                       {|FP0302:slots[0]|} += slots.Remove(0) ? 1 : 2;
+
+                                   return slots;
+                               }
+
+                               public static List<int> Deconstructed(List<int> slots)
+                               {
+                                   if (slots.Count >= 2)
+                                       ({|FP0302:slots[0]|}, {|FP0302:slots[1]|}) = (1, slots.Remove(0) ? 2 : 3);
+
+                                   return slots;
+                               }
+
+                               public static List<int> LastBySize(List<int> slots)
+                               {
+                                   if (slots.Count > 0)
+                                       {|FP0302:slots[slots.Count - 1]|} = slots.Remove(0) ? 1 : 2;
+
+                                   return slots;
+                               }
+
+                               public static List<int> LastFromEnd(List<int> slots)
+                               {
+                                   if (slots.Count > 0)
+                                       {|FP0302:slots[^1]|} = slots.Remove(0) ? 1 : 2;
+
+                                   return slots;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_RightSideThatKeepsTheSize_NoReport()
+    {
+        // Nothing in these right sides changes the size of the list that the setter checks: reads, a plain element write,
+        // a change to a fresh local, and a change to another collection while the written one is an array.
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public static class RightSide
+                           {
+                               public static List<int> Swapped(List<int> slots)
+                               {
+                                   if (slots.Count >= 2)
+                                       (slots[0], slots[1]) = (slots[1], slots[0]);
+
+                                   return slots;
+                               }
+
+                               public static List<int> FromItsOwnElements(List<int> slots)
+                               {
+                                   if (slots.Count >= 2)
+                                       slots[0] = slots[1] + slots.Count;
+
+                                   return slots;
+                               }
+
+                               public static List<int> ChainedWrites(List<int> slots)
+                               {
+                                   if (slots.Count >= 2)
+                                       slots[0] = slots[1] = 5;
+
+                                   return slots;
+                               }
+
+                               public static List<int> ScratchChanged(List<int> slots, int value)
+                               {
+                                   var scratch = new List<int> { value };
+                                   if (slots.Count >= 1)
+                                       slots[0] = scratch.Remove(value) ? 1 : 2;
+
+                                   return slots;
+                               }
+
+                               public static int[] ArrayKeepsItsSize(int[] slots, List<int> other)
+                               {
+                                   if (slots.Length >= 1)
+                                       slots[0] = other.Remove(0) ? 1 : 2;
+
+                                   return slots;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_StoreIntoAnArrayThatADerivedArrayCanStandFor_Reports()
+    {
+        // Arrays of reference types are covariant: an object[] can be a string[], and a store or a writable reference
+        // checks the element type (measured 2026-12-05 with SDK 11.0.100,
+        // PartialUseGuardsTests.CovariantArrayChecksEveryWritableElement). The index is guarded in every member.
+        return VerifyAsync("""
+                           #nullable enable
+                           using System.Collections.Generic;
+                           using System.Linq;
+
+                           public interface IShape;
+
+                           public class Shape : IShape;
+
+                           [Fprog.FunctionalCore]
+                           public static class Covariant
+                           {
+                               public static object[] Assigned(object[] slots, object value)
+                               {
+                                   if (slots.Length >= 1)
+                                       {|FP0302:slots[0]|} = value;
+
+                                   return slots;
+                               }
+
+                               public static IShape[] Implementing(IShape[] shapes, IShape shape)
+                               {
+                                   if (shapes.Length >= 1)
+                                       {|FP0302:shapes[0]|} = shape;
+
+                                   return shapes;
+                               }
+
+                               public static Shape[] Deriving(Shape[] shapes, Shape shape)
+                               {
+                                   if (shapes.Length >= 1)
+                                       {|FP0302:shapes[0]|} = shape;
+
+                                   return shapes;
+                               }
+
+                               public static object[][] Nested(object[][] rows)
+                               {
+                                   if (rows.Length >= 1)
+                                       {|FP0302:rows[0]|} = new object[1];
+
+                                   return rows;
+                               }
+
+                               public static T[] Generic<T>(T[] items, T item)
+                               {
+                                   if (items.Length >= 1)
+                                       {|FP0302:items[0]|} = item;
+
+                                   return items;
+                               }
+
+                               public static object[] FromEnd(object[] slots, object value)
+                               {
+                                   if (slots.Length >= 1)
+                                       {|FP0302:slots[^1]|} = value;
+
+                                   return slots;
+                               }
+
+                               public static object?[] Coalesced(object?[] slots, object value)
+                               {
+                                   if (slots.Length >= 1)
+                                       {|FP0302:slots[0]|} ??= value;
+
+                                   return slots;
+                               }
+
+                               public static object[] Concatenated(object[] slots)
+                               {
+                                   if (slots.Length >= 1)
+                                       {|FP0302:slots[0]|} += "!";
+
+                                   return slots;
+                               }
+
+                               public static object[] Deconstructed(object[] slots, object first, object second)
+                               {
+                                   if (slots.Length >= 2)
+                                       ({|FP0302:slots[0]|}, {|FP0302:slots[1]|}) = (first, second);
+
+                                   return slots;
+                               }
+
+                               public static bool OutArgument(object[] slots) => slots.Length >= 1 && Make(out {|FP0302:slots[0]|});
+
+                               public static bool RefArgument(object[] slots) => slots.Length >= 1 && Touch(ref {|FP0302:slots[0]|});
+
+                               public static object RefLocal(object[] slots)
+                               {
+                                   if (slots.Length == 0)
+                                       return 0;
+
+                                   ref var first = ref {|FP0302:slots[0]|};
+                                   return first;
+                               }
+
+                               public static ref object RefReturn(object[] slots, ref object fallback)
+                               {
+                                   if (slots.Length > 0)
+                                       return ref {|FP0302:slots[0]|};
+
+                                   return ref fallback;
+                               }
+
+                               public static object RefAssigned(object[] slots, object fallback)
+                               {
+                                   ref var target = ref fallback;
+                                   if (slots.Length > 0)
+                                       target = ref {|FP0302:slots[0]|};
+
+                                   return target;
+                               }
+
+                               public static object[] CreatedAsAnotherType(object value)
+                               {
+                                   object[] texts = new string[1];
+                                   {|FP0302:texts[0]|} = value;
+                                   return texts;
+                               }
+
+                               public static object[] FromACall(IEnumerable<object> values, object value)
+                               {
+                                   var copy = values.ToArray();
+                                   if (copy.Length > 0)
+                                       {|FP0302:copy[0]|} = value;
+
+                                   return copy;
+                               }
+
+                               private static bool Make(out object value)
+                               {
+                                   value = 1;
+                                   return true;
+                               }
+
+                               private static bool Touch(ref object value) => value is not null;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_StoreIntoAnArrayOfExactlyItsElementType_NoReport()
+    {
+        // An array that the member creates with the local's own type, an array of a sealed or value type, a null store,
+        // a read, an in argument and a ref readonly local meet no element type check.
+        return VerifyAsync("""
+                           #nullable enable
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public static class Exact
+                           {
+                               public static object[] Created(object first, object second)
+                               {
+                                   var pair = new object[2];
+                                   pair[0] = first;
+                                   pair[1] = second;
+                                   return pair;
+                               }
+
+                               public static object[] Listed(object first, object second)
+                               {
+                                   object[] pair = [first, first];
+                                   pair[1] = second;
+                                   return pair;
+                               }
+
+                               public static object[] Initialized(object value)
+                               {
+                                   var row = new object[] { value, value };
+                                   row[0] = value;
+                                   return row;
+                               }
+
+                               public static object[] Copied(IEnumerable<object> values, object value)
+                               {
+                                   object[] copy = [.. values];
+                                   if (copy.Length > 0)
+                                       copy[0] = value;
+
+                                   return copy;
+                               }
+
+                               public static string[] Sealed(string[] names, string name)
+                               {
+                                   if (names.Length > 0)
+                                       names[0] = name;
+
+                                   return names;
+                               }
+
+                               public static int[] Values(int[] numbers)
+                               {
+                                   if (numbers.Length > 0)
+                                       numbers[0] = 1;
+
+                                   return numbers;
+                               }
+
+                               public static T[] Structs<T>(T[] items, T item) where T : struct
+                               {
+                                   if (items.Length > 0)
+                                       items[0] = item;
+
+                                   return items;
+                               }
+
+                               public static object?[] Cleared(object?[] slots)
+                               {
+                                   if (slots.Length > 0)
+                                       slots[0] = null;
+
+                                   return slots;
+                               }
+
+                               public static object Read(object[] slots) => slots.Length > 0 ? slots[0] : 0;
+
+                               public static bool InArgument(object[] slots) => slots.Length > 0 && Peek(in slots[0]);
+
+                               public static object ReadOnlyReference(object[] slots)
+                               {
+                                   if (slots.Length == 0)
+                                       return 0;
+
+                                   ref readonly var first = ref slots[0];
+                                   return first;
+                               }
+
+                               private static bool Peek(in object value) => value is string;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_CovariantStoreMessage_Reports()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Slots
+                           {
+                               public static object[] Write(object[] slots, object value)
+                               {
+                                   if (slots.Length > 0)
+                                       {|#0:slots[0]|} = value;
+
+                                   return slots;
+                               }
+                           }
+                           """,
+            new DiagnosticResult("FP0302", DiagnosticSeverity.Error)
+                .WithLocation(0)
+                .WithMessage("'this[]' fails for some inputs; instead of 'this[]': write into an array that this member creates with new T[n], an array initializer or a collection expression, or build an ImmutableArray<T>, since an array of a derived element type throws ArrayTypeMismatchException for a value of another type. Return the failure as Fprog.Option<T> or Fprog.Result<T, TError> (which the package compiles into the project that defines FPROG_TYPES) rather than a stand-in value such as 0, \"\" or an empty collection, and fail the whole result, not each element, when a batch fails on any bad element."));
+    }
+
+    [TestMethod]
+    public Task FP0302_FloatingPointVectorDivision_NoReport()
+    {
+        // floating(T): Vector<float> and Vector<double> divide by zero to an infinity or NaN and throw nothing (measured
+        // 2026-12-05 with SDK 11.0.100, MemberTableRuntimeTests.VectorDivision_FloatingPointByZeroThrowsNothing).
+        return VerifyAsync("""
+                           using System.Numerics;
+
+                           [Fprog.FunctionalCore]
+                           public static class Scaling
+                           {
+                               public static Vector<double> Divided(Vector<double> values, double divisor) => Vector.Divide(values, divisor);
+
+                               public static Vector<double> DividedByLanes(Vector<double> values, Vector<double> divisors) => Vector.Divide(values, divisors);
+
+                               public static Vector<float> Operator(Vector<float> values, float divisor) => values / divisor;
+
+                               public static Vector<float> OperatorByLanes(Vector<float> values, Vector<float> divisors) => values / divisors;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_IntegerOrOpenVectorDivision_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Numerics;
+
+                           [Fprog.FunctionalCore]
+                           public static class Scaling
+                           {
+                               public static Vector<int> DividedByLanes(Vector<int> values, Vector<int> divisors) => Vector.{|FP0302:Divide|}(values, divisors);
+
+                               public static Vector<long> OperatorByLanes(Vector<long> values, Vector<long> divisors) => values {|FP0302:/|} divisors;
+
+                               public static Vector<T> Generic<T>(Vector<T> values, T divisor) where T : struct => Vector.{|FP0302:Divide|}(values, divisor);
                            }
                            """);
     }

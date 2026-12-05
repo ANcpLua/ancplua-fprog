@@ -24,7 +24,18 @@ internal static partial class PartialUseGuards
             return false;
 
         var guard = new Guard(use, collection);
-        return guard.PositionFailure(indices[0]) is { } bad && guard.Excludes(bad);
+        return guard.PositionFailure(indices[0]) is { } bad && guard.StoreKeepsSize() && guard.Excludes(bad);
+    }
+
+    /// <summary>
+    ///     True when <paramref name="collection" /> is an array of exactly its static type: a local that holds, from its
+    ///     only assignment, its initializer, an array that the initializer creates with the local's own type
+    ///     (<c>new T[n]</c>, an array initializer or a collection expression), while nothing aliases the local. No array
+    ///     of a derived element type can stand in for it (docs/rules/FP0302.md, covariant arrays).
+    /// </summary>
+    public static bool HoldsExactArray(IOperation use, IOperation collection)
+    {
+        return new Guard(use, collection).HoldsExactArray();
     }
 
     /// <summary>Integer or <c>decimal</c> division and remainder: the bad state is a zero divisor.</summary>
@@ -207,6 +218,19 @@ internal static partial class PartialUseGuards
                     when !expression.Elements.Any(static element => element is ISpreadOperation) => (null, expression.Elements.Length),
                 _ => default
             };
+        }
+
+        /// <summary>The array of the use is a local created with its own type (<see cref="PartialUseGuards.HoldsExactArray" />).</summary>
+        public bool HoldsExactArray()
+        {
+            if (_collection is not ILocalReferenceOperation { Local: { IsRef: false } local }
+                || !_body.Declarators.TryGetValue(local, out var declarator)
+                || _body.Of(local).Count != 0 || _body.Aliased.Contains(local))
+                return false;
+
+            var created = Unwrap(DeclaredValue(declarator));
+            return created is IArrayCreationOperation or ICollectionExpressionOperation
+                   && SymbolEqualityComparer.Default.Equals(created.Type, local.Type);
         }
 
         // The size the creation states, read as a condition reads a value: a size operand that the member writes

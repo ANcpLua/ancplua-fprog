@@ -22,6 +22,34 @@ file under [docs/rules](docs/rules).
   `Count` plus a constant, an unsigned size, a local that holds such a size from its initializer, a sum of these such
   as `first.Length + second.Count`, or a test such as `size >= 0` ([Array sizes](docs/rules/FP0302.md#array-sizes)).
   `new int[size]` over an `int` parameter, `new int[values.Length - 1]` and `new int[size * 2]` now report.
+* FP0302 reports a positional write whose right side can change the size of the collection it writes into. A setter
+  checks its index when it runs, after the right side of `=`, `op=` and `??=` and after the whole right side of a
+  deconstruction, while `list[^1]` takes the size at the access (measured 2026-12-05 with SDK 11.0.100: each threw
+  `ArgumentOutOfRangeException` after the right side removed an element). 0.12.0 ended the guard's reach at the
+  element access, so `if (list.Count > 0) list[0] = list.Remove(x) ? 1 : 0;`, the same with `??=`, `+=`,
+  `list[^1] = …` or `list[list.Count - 1] = …`, and `(list[0], list[1]) = (a, list.Remove(x) ? b : c)` stayed silent
+  and now report. A right side that only reads, writes an element, or changes a fresh local or another array stays
+  silent. FP0302 is an error in the core, so a core with such a write fails to build after the update: change the
+  collection before the size test or after the write.
+* FP0302 reports a write into an element of an array that an array of a derived element type can stand in for: an
+  array of a class that is not sealed (`object[]` among them), of an interface, of such arrays, or of a type parameter
+  without a `struct` or `unmanaged` constraint. The runtime checks such a write against the type the array was created
+  with and throws `ArrayTypeMismatchException` for a value of another type, with the index in range (measured
+  2026-12-05 with SDK 11.0.100 for `=`, `??=`, a deconstruction, a `ref` or `out` argument, a `ref` local and a `ref`
+  return; [Covariant arrays](docs/rules/FP0302.md#covariant-arrays)). The write reports unless the stored value is the
+  `null` constant or the array is a local that holds, from its initializer, an array it creates with its own type
+  (`new object[n]`, an array initializer, a collection expression). So `slots[0] = value` on an `object[]` parameter
+  and after `var copy = values.ToArray();` now report, while `object[] copy = [.. values];` and arrays of `string`, of
+  value types and of sealed classes stay silent. FP0302 is an error in the core, so a core with such a write fails to
+  build after the update: create the array in the member or build an `ImmutableArray<T>`.
+* FP0302 no longer reports division of `Vector<float>` and `Vector<double>`, which gives infinities or NaN for a zero
+  divisor and throws nothing (measured 2026-12-05 with SDK 11.0.100; `Vector<int>` throws `DivideByZeroException`). The
+  new fact `floating(T)` holds for a `float` or `double` type argument
+  ([The member table](docs/model/purity.md#the-member-table)), and four rows use it:
+  * `System.Numerics.Vector.Divide<T>(Vector<T>, Vector<T>)` and `Vector<T>.op_Division(Vector<T>, Vector<T>)`:
+    `floating(T)`, so an integer element type still reports at every use
+  * `System.Numerics.Vector.Divide<T>(Vector<T>, T)` and `Vector<T>.op_Division(Vector<T>, T)`:
+    `floating(T) || right != 0`
 * FP0302 knows that a local assigned once, by its initializer, from `c.Length` or `c.Count` plus a constant `k` is at
   least `k`, so `var count = list.Count;` guards `new int[count]`, and a division by `count + 1`, also after the list
   changes.

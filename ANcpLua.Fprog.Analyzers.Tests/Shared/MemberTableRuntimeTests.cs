@@ -6,11 +6,28 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace ancplua_fprog.Tests.Shared;
 
 /// <summary>
-///     Runtime measurements backing member table rows (docs/rules/FP0102.md).
+///     Runtime measurements backing member table rows (docs/model/purity.md, "The member table"; docs/rules/FP0102.md).
 /// </summary>
 [TestClass]
 public sealed class MemberTableRuntimeTests(TestContext testContext)
 {
+    /// <summary>
+    ///     floating(T): a division of <c>Vector&lt;float&gt;</c> or <c>Vector&lt;double&gt;</c> by zero gives an infinity or
+    ///     NaN and throws nothing, while <c>Vector&lt;int&gt;</c> throws <see cref="DivideByZeroException" />
+    ///     (docs/model/purity.md, "The member table").
+    /// </summary>
+    [TestMethod]
+    public void VectorDivision_FloatingPointByZeroThrowsNothing()
+    {
+        Assert.IsTrue(double.IsPositiveInfinity(System.Numerics.Vector.Divide(new System.Numerics.Vector<double>(1.0), 0.0)[0]));
+        Assert.IsTrue(double.IsNaN(System.Numerics.Vector.Divide(System.Numerics.Vector<double>.Zero, System.Numerics.Vector<double>.Zero)[0]));
+        Assert.IsTrue(float.IsPositiveInfinity((new System.Numerics.Vector<float>(1f) / 0f)[0]));
+        Assert.IsTrue(float.IsNaN((System.Numerics.Vector<float>.Zero / System.Numerics.Vector<float>.Zero)[0]));
+        var zero = 0;
+        Assert.ThrowsExactly<DivideByZeroException>(() => new System.Numerics.Vector<int>(1) / zero);
+        Assert.ThrowsExactly<DivideByZeroException>(() => System.Numerics.Vector.Divide(new System.Numerics.Vector<int>(1), System.Numerics.Vector<int>.Zero));
+    }
+
     private const string RegisteredScheme = "fprog-probe-reg";
     private const string UnregisteredScheme = "fprog-probe-unreg";
 

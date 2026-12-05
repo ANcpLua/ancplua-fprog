@@ -63,6 +63,39 @@ internal static partial class PartialUseGuards
                    || SameFunction(test, _use) && !Left(test) && !Changed(test, path, HasDirectSize(_collection?.Type));
         }
 
+        /// <summary>
+        ///     True unless the use is the target of a store that runs other code of its assignment first, and that code
+        ///     can change the size of a resizable collection. A setter checks the index when it runs: after the right
+        ///     side of <c>c[i] = v</c>, <c>c[i] op= v</c> and <c>c[i] ??= v</c>, and after the whole right side of a
+        ///     deconstruction into <c>c[i]</c>. A change there lies between the access and the check (docs/rules/FP0302.md,
+        ///     stable).
+        /// </summary>
+        public bool StoreKeepsSize()
+        {
+            if (_fixedSize || _collectionPath is not { } path || StoreOf(_use) is not { } store)
+                return true;
+
+            var end = store.Syntax.Span.End;
+            return !Left(_use, end) && !Changed(_use, path, HasDirectSize(_collection?.Type), end);
+        }
+
+        // The assignment that stores into the use after it evaluates other code: c[i] = v, c[i] op= v, c[i] ??= v, or
+        // a deconstruction with c[i] among its targets. A ++, a -- and a ref or out argument run nothing in between.
+        private static IOperation? StoreOf(IOperation use)
+        {
+            if (use.Parent is IAssignmentOperation assignment && assignment.Target == use)
+                return assignment;
+
+            var current = use;
+            while (current.Parent is ITupleOperation tuple)
+                current = tuple;
+
+            return current != use && current.Parent is IDeconstructionAssignmentOperation deconstruction
+                                  && deconstruction.Target == current
+                ? deconstruction
+                : null;
+        }
+
         // The symbols whose writes change the path: its own, and for storage of a struct instance, this. That is a
         // field reached through this, or a primary-constructor parameter that the struct keeps.
         private IEnumerable<ISymbol> WrittenAs(Path path)
@@ -78,10 +111,13 @@ internal static partial class PartialUseGuards
                 yield return ThisKey(owner);
         }
 
-        /// <summary>True when an await, a yield return or a function pointer call runs between the test and the use.</summary>
-        private bool Left(IOperation test)
+        /// <summary>
+        ///     True when an await, a yield return or a function pointer call runs between the test and the use, or the
+        ///     text position <paramref name="useEnd" /> where the use reads what the test read.
+        /// </summary>
+        private bool Left(IOperation test, int? useEnd = null)
         {
-            return Between(_body.Events, test).Any(static e => e.Kind == EventKind.Leave);
+            return Between(_body.Events, test, useEnd).Any(static e => e.Kind == EventKind.Leave);
         }
 
         /// <summary>
@@ -91,14 +127,14 @@ internal static partial class PartialUseGuards
         ///     time. A write to a fresh local other than the path's root, or to the own storage of a value-type local or
         ///     parameter, reaches nothing the path reads.
         /// </summary>
-        private bool Changed(IOperation test, Path path, bool preserveDirectSize = false)
+        private bool Changed(IOperation test, Path path, bool preserveDirectSize = false, int? useEnd = null)
         {
             var own = FunctionOf(_use);
             return _body.Events.All.Any(e => e.Kind == EventKind.Change
                                              && (e.Anytime || !SymbolEqualityComparer.Default.Equals(e.Function, own))
                                              && !_body.Independent(e, path.Root, preserveDirectSize))
-                   || Between(_body.Events, test).Any(e => e.Kind == EventKind.Change
-                                                           && !_body.Independent(e, path.Root, preserveDirectSize));
+                   || Between(_body.Events, test, useEnd).Any(e => e.Kind == EventKind.Change
+                                                                    && !_body.Independent(e, path.Root, preserveDirectSize));
         }
 
         /// <summary>The kinds of storage on <paramref name="path" /> that a write to its own symbols does not show.</summary>
@@ -169,24 +205,28 @@ internal static partial class PartialUseGuards
 
         // ---- Order ---------------------------------------------------------------------------------------------
 
-        /// <summary>The marks that can run after <paramref name="test" /> and before the use.</summary>
-        private IEnumerable<T> Between<T>(Timeline<T> timeline, IOperation test) where T : Mark
+        /// <summary>
+        ///     The marks that can run after <paramref name="test" /> and before the use, or before the text position
+        ///     <paramref name="useEnd" /> when the use reads what the test read later than where it ends.
+        /// </summary>
+        private IEnumerable<T> Between<T>(Timeline<T> timeline, IOperation test, int? useEnd = null) where T : Mark
         {
             if (timeline.Count == 0)
                 yield break;
 
+            var last = useEnd ?? _use.Syntax.Span.End;
             var seen = new HashSet<T>();
-            foreach (var (start, end) in Ranges(test))
+            foreach (var (start, end) in Ranges(test, last))
                 foreach (var mark in timeline.EndingWithin(start, end))
-                    if (seen.Add(mark) && Between(mark.Operation, mark.End, test))
+                    if (seen.Add(mark) && Between(mark.Operation, mark.End, test, last))
                         yield return mark;
         }
 
         // The spans that can hold such marks: the text between the test and the use, the loops around the use that
         // repeat without the test, a for body before its incrementor, and the try block before a catch filter.
-        private IEnumerable<(int Start, int End)> Ranges(IOperation test)
+        private IEnumerable<(int Start, int End)> Ranges(IOperation test, int last)
         {
-            yield return (test.Syntax.Span.End, _use.Syntax.Span.End);
+            yield return (test.Syntax.Span.End, last);
             foreach (var ancestor in _useAncestors)
             {
                 if (ancestor is ILoopOperation loop && !InsideRepeated(test, loop))
@@ -208,13 +248,13 @@ internal static partial class PartialUseGuards
         ///     repeats it without repeating the test, or a <c>finally</c> runs it between a catch filter and its
         ///     handler. A <c>for</c> incrementor runs after the body.
         /// </summary>
-        private bool Between(IOperation operation, int end, IOperation test)
+        private bool Between(IOperation operation, int end, IOperation test, int last)
         {
             // Reading the subject, in the test or in the use, is no change between them.
             if (Inside(operation, test) || _subjectOperands.Any(operand => Inside(operation, operand)))
                 return false;
 
-            var between = test.Syntax.Span.End <= end && end <= _use.Syntax.Span.End && !Inside(_use, operation);
+            var between = test.Syntax.Span.End <= end && end <= last && !Inside(_use, operation);
             foreach (var ancestor in _useAncestors)
             {
                 if (ancestor is IForLoopOperation loop)
