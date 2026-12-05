@@ -3583,7 +3583,9 @@ public sealed class Fp0302Tests(TestContext testContext)
 
                            public readonly record struct Counted(int X, int Y)
                            {
-                               public int X { get => X; init => X = value; }
+                               private readonly int _x = X;
+
+                               public int X { get => _x + 1; init => _x = value; }
                            }
 
                            [Fprog.FunctionalCore]
