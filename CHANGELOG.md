@@ -3,13 +3,6 @@
 What each release changes for a project that references the package. The exact definition of every rule is in its
 file under [docs/rules](docs/rules).
 
-## 0.13.1 (unreleased)
-
-* FP0302's message for `AsSpan<T>(T[], Index)`, `AsSpan<T>(T[], Range)`, `AsMemory<T>(T[], Index)` and
-  `AsMemory<T>(T[], Range)`, which report at every use, now names `AsSpan(start)`, `AsSpan(start, length)`,
-  `AsMemory(start)` or `AsMemory(start, length)` after a test of the bounds, which stays silent on an array of exactly
-  `T[]`. The old text named the test alone, which leaves these overloads reported.
-
 ## 0.13.0
 
 FP0302 and FP0102 are errors in the core, so a core with one of the uses below fails to build after the update. They
@@ -99,6 +92,10 @@ report for the first time:
 * FP0302 knows that a local assigned once, by its initializer, from `c.Length` or `c.Count` plus a constant `k` is at
   least `k`, so `var count = list.Count;` guards `new int[count]`, and a division by `count + 1`, also after the list
   changes.
+* FP0302's message for `AsSpan<T>(T[], Index)`, `AsSpan<T>(T[], Range)`, `AsMemory<T>(T[], Index)` and
+  `AsMemory<T>(T[], Range)`, which report at every use, now names `AsSpan(start)`, `AsSpan(start, length)`,
+  `AsMemory(start)` or `AsMemory(start, length)` after a test of the bounds, which stays silent on an array of exactly
+  `T[]`. The old text named the test alone, which leaves these overloads reported.
 
 ## 0.12.0
 
