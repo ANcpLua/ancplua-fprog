@@ -2447,6 +2447,14 @@ public sealed class Fp0302Tests(TestContext testContext)
                                    return items;
                                }
 
+                               public static System.ValueType[] Boxed(System.ValueType[] values, System.ValueType value)
+                               {
+                                   if (values.Length >= 1)
+                                       {|FP0302:values[0]|} = value;
+
+                                   return values;
+                               }
+
                                public static object[] FromEnd(object[] slots, object value)
                                {
                                    if (slots.Length >= 1)
@@ -2601,6 +2609,14 @@ public sealed class Fp0302Tests(TestContext testContext)
                                        items[0] = item;
 
                                    return items;
+                               }
+
+                               public static System.Enum[] Enums(System.Enum[] days, System.Enum day)
+                               {
+                                   if (days.Length > 0)
+                                       days[0] = day;
+
+                                   return days;
                                }
 
                                public static object?[] Cleared(object?[] slots)

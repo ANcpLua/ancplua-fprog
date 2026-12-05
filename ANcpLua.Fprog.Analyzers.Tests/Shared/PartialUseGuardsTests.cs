@@ -556,6 +556,7 @@ public sealed class PartialUseGuardsTests(TestContext testContext)
         Assert.ThrowsExactly<ArrayTypeMismatchException>(() => Store(out slots[0]));
         Assert.ThrowsExactly<ArrayTypeMismatchException>(() => Touch(ref slots[0]));
         Assert.ThrowsExactly<ArrayTypeMismatchException>(() => ThroughRefLocal(slots));
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => ThroughRefAssignment(slots));
         Assert.ThrowsExactly<ArrayTypeMismatchException>(() => First(slots));
 
         slots[0] = null;
@@ -569,6 +570,11 @@ public sealed class PartialUseGuardsTests(TestContext testContext)
         exact[0] = 1;
         Store(out exact[0]);
         Assert.AreEqual(1, exact[0]);
+
+        // An Enum[] holds no array of another type, since only value types derive from Enum; a ValueType[] can hold one.
+        Assert.IsFalse(typeof(Enum[]).IsAssignableFrom(typeof(DayOfWeek[])));
+        var values = (ValueType[])Array.CreateInstance(typeof(Enum), 1);
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => values[0] = 1);
         return;
 
         static void Store(out object? value) => value = 1;
@@ -580,6 +586,14 @@ public sealed class PartialUseGuardsTests(TestContext testContext)
         {
             ref var first = ref array[0];
             first = "unreached";
+        }
+
+        static void ThroughRefAssignment(object?[] array)
+        {
+            object? fallback = null;
+            ref var target = ref fallback;
+            target = ref array[0];
+            target = "unreached";
         }
     }
 

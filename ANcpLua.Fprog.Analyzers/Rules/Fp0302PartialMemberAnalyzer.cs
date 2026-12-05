@@ -149,14 +149,15 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
     }
 
     // Arrays of reference types are covariant: an E[] can be an array of a type derived from E or implementing it, and
-    // the runtime checks each store into it (docs/rules/FP0302.md, covariant arrays). A sealed class, a value type and a
-    // type parameter constrained to value types admit no such array.
+    // the runtime checks each store into it (docs/rules/FP0302.md, covariant arrays). A sealed class, a value type, a
+    // type parameter constrained to value types and System.Enum, from which only value types derive, admit no such array.
     private static bool AdmitsDerivedArray(ITypeSymbol element)
     {
         return element switch
         {
             IArrayTypeSymbol inner => AdmitsDerivedArray(inner.ElementType),
             ITypeParameterSymbol parameter => parameter is { HasValueTypeConstraint: false, HasUnmanagedTypeConstraint: false },
+            { SpecialType: SpecialType.System_Enum } => false,
             { IsReferenceType: true } => !element.IsSealed,
             _ => false
         };
