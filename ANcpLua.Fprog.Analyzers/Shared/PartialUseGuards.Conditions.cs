@@ -660,6 +660,8 @@ internal static partial class PartialUseGuards
 
         public IEnumerable<int> Variables => _coefficients.Keys;
 
+        public IEnumerable<KeyValuePair<int, int>> Terms => _coefficients;
+
         public static bool InRange(decimal value)
         {
             return Math.Abs(value) <= Limit;

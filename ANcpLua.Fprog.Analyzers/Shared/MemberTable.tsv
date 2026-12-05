@@ -2137,6 +2137,10 @@ M:System.Linq.ImmutableArrayExtensions.SingleOrDefault``1(System.Collections.Imm
 M:System.Linq.ImmutableArrayExtensions.SingleOrDefault``1(System.Collections.Immutable.ImmutableArray{``0},System.Func{``0,System.Boolean})	partial		Where(predicate).Take(2) matched with a list pattern
 M:System.Linq.ImmutableArrayExtensions.Single``1(System.Collections.Immutable.ImmutableArray{``0})	partial	n == 1	a list pattern: source is [var only]
 M:System.Linq.ImmutableArrayExtensions.Single``1(System.Collections.Immutable.ImmutableArray{``0},System.Func{``0,System.Boolean})	partial		Where(predicate).Take(2) matched with a list pattern
+M:System.Linq.ImmutableArrayExtensions.ToDictionary``2(System.Collections.Immutable.ImmutableArray{``1},System.Func{``1,``0})	partial	distinct(immutableArray, keySelector)	GroupBy the key first to resolve duplicates, or ToLookup
+M:System.Linq.ImmutableArrayExtensions.ToDictionary``2(System.Collections.Immutable.ImmutableArray{``1},System.Func{``1,``0},System.Collections.Generic.IEqualityComparer{``0})	partial	distinct(immutableArray, keySelector, comparer)	GroupBy the key first to resolve duplicates, or ToLookup
+M:System.Linq.ImmutableArrayExtensions.ToDictionary``3(System.Collections.Immutable.ImmutableArray{``2},System.Func{``2,``0},System.Func{``2,``1})	partial	distinct(immutableArray, keySelector)	GroupBy the key first to resolve duplicates, or ToLookup
+M:System.Linq.ImmutableArrayExtensions.ToDictionary``3(System.Collections.Immutable.ImmutableArray{``2},System.Func{``2,``0},System.Func{``2,``1},System.Collections.Generic.IEqualityComparer{``0})	partial	distinct(immutableArray, keySelector, comparer)	GroupBy the key first to resolve duplicates, or ToLookup
 M:System.Math.Abs(System.Decimal)	total		
 M:System.Math.Abs(System.Double)	total		
 M:System.Math.Abs(System.Int16)	limit		

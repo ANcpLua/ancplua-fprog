@@ -8209,6 +8209,220 @@ public sealed class Fp0302Tests(TestContext testContext)
                            """);
     }
 
+    [TestMethod]
+    public Task FP0302_ImmutableArrayToDictionaryWithDistinctKeys_NoReport()
+    {
+        // distinct(immutableArray, keySelector[, comparer]): the ImmutableArrayExtensions overloads, which overload
+        // resolution prefers over Enumerable's for an ImmutableArray<T>, with pairwise distinct constant keys.
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+                           using System.Linq;
+
+                           [Fprog.FunctionalCore]
+                           public static class Keys
+                           {
+                               public static Dictionary<string, string> Selected() => ((ImmutableArray<string>)["a", "b"]).ToDictionary(name => name);
+
+                               public static Dictionary<string, string> Compared()
+                                   => ((ImmutableArray<string>)["a", "B"]).ToDictionary(name => name, StringComparer.OrdinalIgnoreCase);
+
+                               public static Dictionary<string, int> Elements()
+                                   => ((ImmutableArray<(string Name, int Size)>)[("a", 1), ("b", 2)]).ToDictionary(item => item.Name, item => item.Size);
+
+                               public static Dictionary<string, int> ElementsCompared()
+                                   => ((ImmutableArray<(string Name, int Size)>)[("a", 1), ("b", 2)]).ToDictionary(item => item.Name, item => item.Size, StringComparer.Ordinal);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ImmutableArrayToDictionaryWithRepeatedOrUnknownKeys_Reports()
+    {
+        // Each overload throws ArgumentException on a repeated key, as Enumerable.ToDictionary does (measured
+        // 2026-12-05 with SDK 11.0.100): a repeated constant, keys that the comparer makes equal, and keys the rule
+        // cannot read.
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+                           using System.Linq;
+
+                           [Fprog.FunctionalCore]
+                           public static class Keys
+                           {
+                               public static Dictionary<string, string> Selected() => ((ImmutableArray<string>)["a", "a"]).{|FP0302:ToDictionary|}(name => name);
+
+                               public static Dictionary<string, string> Compared()
+                                   => ((ImmutableArray<string>)["a", "A"]).{|FP0302:ToDictionary|}(name => name, StringComparer.OrdinalIgnoreCase);
+
+                               public static Dictionary<string, int> Elements(ImmutableArray<string> names)
+                                   => names.{|FP0302:ToDictionary|}(name => name, name => name.Length);
+
+                               public static Dictionary<string, int> ElementsCompared(ImmutableArray<string> names, IEqualityComparer<string> comparer)
+                                   => names.{|FP0302:ToDictionary|}(name => name, name => name.Length, comparer);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ArraySizeConstantSizeOrTested_NoReport()
+    {
+        // A size that cannot be negative: a constant, a Length or Count plus a constant, an unsigned value, a size
+        // tested against 0 on the way to the creation.
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+
+                           [Fprog.FunctionalCore]
+                           public static class Sizes
+                           {
+                               private const int Width = 4;
+
+                               public static int[] Constant() => new int[3];
+
+                               public static int[] Named() => new int[Width];
+
+                               public static int[] Listed() => new[] { 1, 2 };
+
+                               public static int[] Copy(int[] values) => new int[values.Length];
+
+                               public static int[] OneMore(string text) => new int[text.Length + 1];
+
+                               public static string[] FromList(List<string> names) => new string[names.Count];
+
+                               public static int[] FromImmutable(ImmutableArray<int> values) => new int[values.Length];
+
+                               public static int[] Unsigned(uint size) => new int[size];
+
+                               public static int[] Narrow(byte size) => new int[size];
+
+                               public static int[] Tested(int size) => size >= 0 ? new int[size] : [];
+
+                               public static int[] Pattern(long size) => size is >= 0 ? new int[size] : [];
+
+                               public static int[] Early(int size)
+                               {
+                                   if (size < 0)
+                                       return [];
+
+                                   return new int[size];
+                               }
+
+                               public static int[] Shorter(int count) => count > 0 ? new int[count - 1] : [];
+
+                               public static int[,] Grid(int rows, int columns) => rows >= 0 && columns >= 0 ? new int[rows, columns] : new int[0, 0];
+
+                               public static int[][] Jagged(int[] lengths) => new int[lengths.Length][];
+
+                               public static int[] Held(List<int> values)
+                               {
+                                   var count = values.Count + 2;
+                                   values.Clear();
+                                   return new int[count - 2];
+                               }
+
+                               public static int Share(List<int> values, int total)
+                               {
+                                   var count = values.Count;
+                                   values.Clear();
+                                   return total / (count + 1);
+                               }
+
+                               public static int[] Concatenated(int[] first, List<int> second) => new int[first.Length + second.Count];
+
+                               public static int[] HeldSum(List<int> first, string second)
+                               {
+                                   var count = first.Count - 1;
+                                   return new int[count + second.Length + 1];
+                               }
+
+                               public static int Three() => Total(1, 2, 3);
+
+                               private static int Total(params int[] values) => values.Length;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ArraySizeThatCanBeNegative_Reports()
+    {
+        // new T[size] throws OverflowException for a negative size (measured 2026-12-05 with SDK 11.0.100): a size
+        // from a parameter, a Length minus a constant, a test that leaves a negative value, a size changed after its
+        // test, a product the rule does not read, and a search position, which is -1 for a miss.
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Sizes
+                           {
+                               public static int[] Given(int size) => new int[{|FP0302:size|}];
+
+                               public static long[] Wide(long size) => new long[{|FP0302:size|}];
+
+                               public static int[] Shorter(int[] values) => new int[{|FP0302:values.Length - 1|}];
+
+                               public static int[] Loose(int size) => size > -2 ? new int[{|FP0302:size|}] : [];
+
+                               public static int[] Scaled(int size) => size >= 0 ? new int[{|FP0302:size * 2|}] : [];
+
+                               public static int[,] Grid(int rows) => new int[{|FP0302:rows|}, 2];
+
+                               public static int[][] Jagged(int size) => new int[{|FP0302:size|}][];
+
+                               public static int[] Found(string text) => new int[{|FP0302:text.IndexOf('a')|}];
+
+                               public static int[] Changed(int size)
+                               {
+                                   if (size < 0)
+                                       return [];
+
+                                   size--;
+                                   return new int[{|FP0302:size|}];
+                               }
+
+                               public static int[] HeldLess(int[] values)
+                               {
+                                   var count = values.Length - 1;
+                                   return new int[{|FP0302:count|}];
+                               }
+
+                               public static int[] Rewritten(int[] values, int by)
+                               {
+                                   var count = values.Length;
+                                   count -= by;
+                                   return new int[{|FP0302:count|}];
+                               }
+
+                               public static int[] Difference(int[] first, int[] second) => new int[{|FP0302:first.Length - second.Length|}];
+
+                               public static int[] Mixed(int[] first, int more) => new int[{|FP0302:first.Length + more|}];
+
+                               public static int[] WrittenInLambda(int[] values)
+                               {
+                                   var count = values.Length;
+                                   System.Action reset = () => count = -1;
+                                   reset();
+                                   return new int[{|FP0302:count|}];
+                               }
+
+                               public static int[] WrittenAsOut(int[] values, string text)
+                               {
+                                   var count = values.Length;
+                                   _ = int.TryParse(text, out count);
+                                   return new int[{|FP0302:count|}];
+                               }
+
+                               public static int[] WrittenThroughAlias(int[] values)
+                               {
+                                   var count = values.Length;
+                                   ref var alias = ref count;
+                                   alias = -1;
+                                   return new int[{|FP0302:count|}];
+                               }
+                           }
+                           """);
+    }
+
     private Task VerifyAsync(string source, params DiagnosticResult[] expected)
     {
         return FpAnalyzerTestHost.VerifyRuleAsync("FP0302", source, testContext.CancellationToken, expected);

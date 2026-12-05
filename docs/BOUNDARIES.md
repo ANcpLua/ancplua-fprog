@@ -98,18 +98,27 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   a parameter or a local holds, or that `var` or a lambda without a written return type infers, is left to the
   author. So are `bool?` next to a value, whose element type is `Nullable<bool>`, and `System.Tuple<…>`, a class that
   C# does not treat as a tuple type.
-- Totality stops at the numeric limit. An operation that fails only at the edge of a numeric or representable
-  range is left to the author: `decimal` and `checked` arithmetic, `Math.Abs(int.MinValue)`, `int.MinValue / -1`,
-  a sum that overflows, a date beyond year 9999. Reporting these would flag every `decimal` sum in money code. The
-  member table gives such members the class `limit`, which no rule reports (`Math.Abs(int)`, `DateTime.AddDays`,
-  `Enumerable.Sum`, `StringBuilder.Append` past its default `maxCapacity` of `int.MaxValue`). C# counts the
-  arithmetic and the conversions of `decimal` as predefined, so they carry no operator method and the table's
-  `decimal` operator rows reach no C# expression: `(int)amount` passes, although it throws outside the `int` range.
-- A member of a Pure type without a signal in the reference pack has no row in the member table and is trusted,
-  as is every member of a type named in `fprog_pure_apis`. Such a member can fail: as of the 11.0.100 reference
-  pack, `new DateOnly(year, month, day)` documents no exception and has no row. A gap of this kind closes with a
-  row in `scripts/member_hand_candidates.tsv`, as the span overloads of `Encoding.GetString`, `GetCharCount` and
-  `GetByteCount` got theirs on 2026-12-01.
+- Totality stops at the numeric limit. An operation that fails only at the edge of a numeric or representable range is
+  left to the author: `decimal` and `checked` arithmetic, `Math.Abs(int.MinValue)`, `int.MinValue / -1`, a sum that
+  overflows, a date beyond year 9999, an array longer than `Array.MaxLength`. Reporting these would flag every
+  `decimal` sum in money code. The member table gives such members the class `limit`, which no rule reports
+  (`Math.Abs(int)`, `DateTime.AddDays`, `Enumerable.Sum`, `StringBuilder.Append` past its default `maxCapacity` of
+  `int.MaxValue`). C# counts the arithmetic and the conversions of `decimal` as predefined, so they carry no operator
+  method and the table's `decimal` operator rows reach no C# expression: `(int)amount` passes, although it throws
+  outside the `int` range.
+- A member of a Pure type without a signal in the reference pack has no row in the member table and is trusted, as is
+  every member of a type named in `fprog_pure_apis`. Such a member can fail: as of the 11.0.100 reference pack,
+  `new DateOnly(year, month, day)` documents no exception and has no row. A gap of this kind closes with a row in
+  `scripts/member_hand_candidates.tsv`, as the span overloads of `Encoding.GetString`, `GetCharCount` and
+  `GetByteCount` got theirs on 2026-12-01. A static mirror of an `Enumerable` candidate gets its signal from the
+  member it mirrors (signal 5, [The member table](model/purity.md#the-member-table)): the 11.0.100 reference pack
+  documents `ImmutableArrayExtensions.ToDictionary` without its `ArgumentException`, and on 2026-12-05 that signal
+  gave its four overloads their rows.
+- A `stackalloc` span with a negative size is not reported. Measured on 2026-12-05 with SDK 11.0.100 (.NET 11.0.0,
+  osx-arm64): `Span<int> s = stackalloc int[n];` with `n = -1` threw no exception the code could catch; the process
+  ended with "Stack overflow". Roslyn 5.12.0 gives `stackalloc` no operation of its own (`OperationKind.None`), so the
+  array size form of FP0302, which reads `IArrayCreationOperation`, does not see it. Test the size before the
+  `stackalloc`, or create an array.
 - A fact decides what it reads at the call. A format, key or comparer that arrives in a variable, a key computed by
   an expression, a selector other than a lambda that returns its parameter or one member of it, a comparer outside the
   known ones, and a source with a spread leave the fact unknown, so the use reports: `value.ToString(format, provider)`,

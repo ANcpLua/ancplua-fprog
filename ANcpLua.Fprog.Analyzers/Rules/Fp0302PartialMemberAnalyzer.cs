@@ -27,6 +27,8 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
 
     private const string DivisionInstead = "check that the divisor is not 0 first";
 
+    private const string SizeInstead = "check that the size is not negative first, or take it from a Length or Count";
+
     private static readonly DiagnosticDescriptor Rule = FpDescriptors.Functional(
         "FP0302",
         "Use total operations in the functional core",
@@ -44,7 +46,7 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
             OperationKind.Invocation, OperationKind.MethodReference, OperationKind.ObjectCreation, OperationKind.PropertyReference,
             OperationKind.FieldReference, OperationKind.ArrayElementReference, OperationKind.ImplicitIndexerReference,
             OperationKind.BinaryOperator, OperationKind.UnaryOperator, OperationKind.Increment, OperationKind.Decrement,
-            OperationKind.CompoundAssignment, OperationKind.Conversion);
+            OperationKind.CompoundAssignment, OperationKind.Conversion, OperationKind.ArrayCreation);
     }
 
     private static void Analyze(OperationAnalysisContext context)
@@ -55,6 +57,9 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
         // The operation forms first: they also cover arrays, built-in operators and casts, which are no members.
         switch (context.Operation)
         {
+            case IArrayCreationOperation creation:
+                AnalyzeArraySizes(context, creation.DimensionSizes);
+                return;
             case IArrayElementReferenceOperation array:
                 AnalyzePosition(context, array.ArrayReference, array.Indices);
                 return;
@@ -199,6 +204,15 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
     private static bool IsSystemType(ITypeSymbol type, string metadataName)
     {
         return type.ContainingType is null && type.MetadataName == metadataName && SystemTypes.IsSystemNamespace(type.ContainingNamespace);
+    }
+
+    // A negative size throws OverflowException at the creation (measured 2026-12-05 with SDK 11.0.100); a negative
+    // constant size is the compiler's error CS0248.
+    private static void AnalyzeArraySizes(OperationAnalysisContext context, ImmutableArray<IOperation> sizes)
+    {
+        foreach (var size in sizes)
+            if (!size.ConstantValue.HasValue && !PartialUseGuards.GuardsArraySize(context.Operation, size))
+                Report(context, size.Syntax.GetLocation(), "new[]", SizeInstead);
     }
 
     private static void AnalyzeDivision(OperationAnalysisContext context, IOperation divisor, SyntaxToken token)

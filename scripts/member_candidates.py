@@ -9,7 +9,9 @@ operator or field of a type that Purity.cs classes as Pure, with at least one si
 2. its type has the Try sibling: a method X and a method TryX;
 3. one of the hand lists that FP0102, FP0302 and FP0106 carried before the member table (commit 64efc5e) names
    it, see listed();
-4. member_hand_candidates.tsv next to this script names it.
+4. member_hand_candidates.tsv next to this script names it;
+5. it mirrors a candidate of System.Linq.Enumerable, see mirrors(): the reference pack documents a mirror such as
+   ImmutableArrayExtensions.ToDictionary without the exceptions of the Enumerable method it stands in for.
 
 The reference pack is the one the SDK pinned in global.json bundles, found through `dotnet --list-sdks`, so the
 script runs wherever that SDK is installed. Each output row is: id, signals, documented exceptions. Rows are sorted
@@ -572,6 +574,44 @@ def pure_members(members, shell_under_text=SHELL_UNDER_TEXT):
     return pure
 
 
+def canonical(types):
+    """The parameter types with each method type parameter renamed by its first appearance, so that
+    ToDictionary<TKey, T>(ImmutableArray<T>, Func<T, TKey>) and ToDictionary<TSource, TKey>(IEnumerable<TSource>,
+    Func<TSource, TKey>) read alike."""
+    order = {}
+
+    def rename(match):
+        return order.setdefault(match.group(0), f"T{len(order)}")
+
+    return tuple(re.sub(r"``\d+", rename, text) for text in types)
+
+
+def mirrors(members, signalled):
+    """Signal 5: map the id of each mirror to the Enumerable member it mirrors. A mirror is a static method of a Pure
+    type other than Enumerable with the name of an Enumerable method whose first parameter is IEnumerable<T>, a first
+    parameter of its own that is generic over that T (ImmutableArray<T>, ImmutableArray<T>.Builder,
+    ReadOnlySpan<T>), and the same other parameters, type parameters compared by their order of appearance. The
+    mirror counts when the Enumerable method has one of the signals 1 to 4 (`signalled`)."""
+    enumerable = {}
+    for member_id, member in members.items():
+        if member_id[0] == "M" and (member.namespace, member.inner) == ("System.Linq", "Enumerable") and member.parameters:
+            types = canonical([kind for _, kind in member.parameters])
+            if types[0] == "System.Collections.Generic.IEnumerable{T0}":
+                enumerable.setdefault((member_name(member), types[1:]), []).append(member_id)
+    found = {}
+    for member_id, member in members.items():
+        if member_id[0] != "M" or not member.static or not member.parameters \
+                or (member.namespace, member.inner) == ("System.Linq", "Enumerable"):
+            continue
+        types = canonical([kind for _, kind in member.parameters])
+        if "{T0}" not in types[0]:
+            continue
+        for mirrored in enumerable.get((member_name(member), types[1:]), ()):
+            if mirrored in signalled:
+                found.setdefault(member_id, mirrored)
+    return found
+
+
 def candidates(members, exceptions, hand):
     """Yield (member, signals, documented exceptions) for every candidate."""
     methods_by_type = {}
@@ -582,6 +622,7 @@ def candidates(members, exceptions, hand):
     missing = sorted(set(hand) - set(members))
     if missing:
         raise SystemExit("Hand candidates that are no public member of a Pure type:\n" + "\n".join(missing))
+    found = {}
     for member in members.values():
         signals = []
         documented = sorted(exceptions.get(member.id, set()) - IGNORED_EXCEPTIONS)
@@ -594,6 +635,11 @@ def candidates(members, exceptions, hand):
             signals.append("3")
         if member.id in hand:
             signals.append("4")
+        found[member.id] = (member, signals, documented)
+    mirrored = mirrors(members, {member_id for member_id, (_, signals, _) in found.items() if signals})
+    for member_id, (member, signals, documented) in found.items():
+        if member_id in mirrored:
+            signals.append("5")
         if signals:
             yield member, signals, documented
 

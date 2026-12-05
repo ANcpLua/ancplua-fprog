@@ -34,6 +34,13 @@ internal static partial class PartialUseGuards
         return guard.DivisorFailure(divisor) is { } bad && guard.Excludes(bad);
     }
 
+    /// <summary>An array creation <c>new T[size]</c>: the bad state is a negative size.</summary>
+    public static bool GuardsArraySize(IOperation use, IOperation size)
+    {
+        var guard = new Guard(use, null);
+        return guard.SizeFailure(size) is { } bad && guard.Excludes(bad);
+    }
+
     /// <summary><c>Nullable&lt;T&gt;.Value</c>: the bad state is a null receiver.</summary>
     private static bool GuardsNullableValue(IPropertyReferenceOperation use)
     {
@@ -239,6 +246,50 @@ internal static partial class PartialUseGuards
             return Compare(value, BinaryOperatorKind.Equals, Linear.Zero);
         }
 
+        /// <summary>The bad state of an array creation: the size is negative. Null if the size is not understood.</summary>
+        public Formula? SizeFailure(IOperation size)
+        {
+            _subjectOperands.Add(size);
+            _registering = true;
+            try
+            {
+                if (Numeric(size) is not { } value)
+                    return null;
+
+                // The search bounds differences of two variables, so it cannot add up a sum of sizes such as
+                // a.Length + b.Length; each term is at least its known lower bound.
+                return value.VariableCount > 1 && LowerBound(value) is >= 0
+                    ? Formula.False
+                    : Compare(value, BinaryOperatorKind.LessThan, Linear.Zero);
+            }
+            finally
+            {
+                _registering = false;
+            }
+        }
+
+        // The least value of a sum whose variables all have a positive coefficient and a known lower bound: 0 for a
+        // size or an unsigned value, k for a local that holds a size plus k. Null for any other sum.
+        private decimal? LowerBound(Linear value)
+        {
+            var low = value.Offset;
+            foreach (var term in value.Terms)
+            {
+                if (term.Value <= 0 || _variables[term.Key] is not { Path: { } path } variable)
+                    return null;
+
+                decimal? bound = SystemTypes.IsUnsigned(variable.Reference?.Type) || IsSize(path)
+                    ? 0
+                    : path is { Root: ILocalSymbol local, Members.IsEmpty: true } ? HeldSizeOffset(local) : null;
+                if (bound is not { } known)
+                    return null;
+
+                low += term.Value * known;
+            }
+
+            return low;
+        }
+
         /// <summary>Registers the receiver of <c>Value</c> as the subject whose bad state is null.</summary>
         public bool NullSubject(IOperation? receiver)
         {
@@ -286,12 +337,62 @@ internal static partial class PartialUseGuards
                     facts.Add(Compare(value, BinaryOperatorKind.GreaterThanOrEqual, Linear.Zero));
 
                 if (path is { Root: ILocalSymbol local, Members.IsEmpty: true })
+                {
+                    if (HeldSizeOffset(local) is { } offset)
+                        facts.Add(Compare(value, BinaryOperatorKind.GreaterThanOrEqual, Linear.Constant(offset)));
+
                     facts.Add(LoopVariableFacts(local, value));
+                }
             }
 
             // Last, since reading a loop variable's start can read a search.
             facts.AddRange(_positionFacts);
             return Formula.All(facts, true);
+        }
+
+        /// <summary>
+        ///     A local assigned once, by its initializer, and not aliased holds the value it got there. When that is the
+        ///     <c>Length</c> or <c>Count</c> of a System collection, string or span plus or minus a constant k, the local
+        ///     is at least k wherever it is read, whatever happens to the collection afterwards.
+        /// </summary>
+        private decimal? HeldSizeOffset(ILocalSymbol local)
+        {
+            if (local.IsRef || local.IsConst || !_body.Declarators.TryGetValue(local, out var declarator)
+                || _body.Of(local).Count != 0 || _body.Aliased.Contains(local) || DeclaredValue(declarator) is not { } initializer)
+                return null;
+
+            return SizePlusConstant(initializer, 0);
+
+            static decimal? SizePlusConstant(IOperation operation, int depth)
+            {
+                if (depth >= NestingLimit)
+                    return null;
+
+                switch (UnwrapValue(operation))
+                {
+                    case IBinaryOperation { OperatorKind: BinaryOperatorKind.Add or BinaryOperatorKind.Subtract, OperatorMethod: null } sum
+                        when !SystemTypes.IsUnsigned(sum.Type):
+                        var subtract = sum.OperatorKind == BinaryOperatorKind.Subtract;
+                        if (ConstantOf(sum.RightOperand) is { } right && SizePlusConstant(sum.LeftOperand, depth + 1) is { } left)
+                            return subtract ? left - right : left + right;
+
+                        return !subtract && ConstantOf(sum.LeftOperand) is { } first && SizePlusConstant(sum.RightOperand, depth + 1) is { } second
+                            ? first + second
+                            : null;
+                    case { } value when PathOf(value) is { } path && IsSize(path):
+                        return 0;
+                    default:
+                        return null;
+                }
+            }
+
+            static decimal? ConstantOf(IOperation operation)
+            {
+                return operation.ConstantValue is { HasValue: true, Value: { } constant } && Linear.ToDecimal(constant) is { } number
+                                                                                         && Linear.InRange(number)
+                    ? number
+                    : null;
+            }
         }
 
         // The Length or Count of a System collection, string or span is a size, so it is not negative.

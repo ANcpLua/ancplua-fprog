@@ -31,12 +31,12 @@ Generated from `python3 demo/count.py --json`.
 | Project | Errors | Warnings | Infos |
 | --- | --- | --- | --- |
 | HappyPath | 0 | 0 | 0 |
-| UnhappyPath | 232 | 19 | 0 |
+| UnhappyPath | 233 | 19 | 0 |
 | KnownGaps | 0 | 0 | 0 |
 
 | UnhappyPath by category | Errors | Warnings |
 | --- | --- | --- |
-| `Functional` (the other rules) | 232 | 0 |
+| `Functional` (the other rules) | 233 | 0 |
 | `Unions` (FP0403, FP0404, FP0501, FP0502, FP0503) | 0 | 18 |
 | `Compiler` (CS8509) | 0 | 1 |
 
@@ -97,6 +97,7 @@ Generated from `python3 demo/count.py --json`.
 | `Fp0302_FactsAtTheCall.cs` | 7 | 0 | FP0302 x7 |
 | `Fp0302_GuardThatProvesNothing.cs` | 5 | 0 | FP0302 x5 |
 | `Fp0302_MethodGroup.cs` | 5 | 0 | FP0102 x2, FP0302 x3 |
+| `Fp0302_NegativeArraySize.cs` | 1 | 0 | FP0302 x1 |
 | `Fp0302_ParseExactAndConvert.cs` | 3 | 0 | FP0102 x1, FP0302 x2 |
 | `Fp0302_PartialCollectionMembers.cs` | 2 | 0 | FP0302 x2 |
 | `Fp0302_PartialMathMembers.cs` | 2 | 0 | FP0302 x2 |

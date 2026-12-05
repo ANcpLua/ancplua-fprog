@@ -44,8 +44,14 @@ analyzer DLL, so the DLL carries the table as data and reads no resource.
   than `ArgumentNullException` and `ObjectDisposedException`; (2) its type has a method `X` and a method `TryX`;
   (3) the hand lists of FP0102, FP0302 or FP0106 named it before the table replaced them; (4)
   `scripts/member_hand_candidates.tsv` names it, with the rule that added it, for holes in the documentation such as
-  `ImmutableArray<T>.RemoveAt`. `scripts/member_candidates.py` lists the candidates; two runs over one SDK write the
-  same bytes.
+  `ImmutableArray<T>.RemoveAt`; (5) it mirrors a member of `System.Linq.Enumerable` with one of the signals 1 to 4: a
+  static method of another Pure type with the same name, a first parameter generic over the element type of the
+  `IEnumerable<T>` that the `Enumerable` member takes first (`ImmutableArray<T>`, `ImmutableArray<T>.Builder`,
+  `ReadOnlySpan<T>`), and the same other parameters, with type parameters compared by their order of appearance. As
+  of the 11.0.100 reference pack, `ImmutableArrayExtensions.ToDictionary` documents no exception, while
+  `Enumerable.ToDictionary` documents `ArgumentException` for a repeated key; signal 5 makes its four overloads
+  candidates, and every other mirror it finds already had a signal. `scripts/member_candidates.py` lists the
+  candidates; two runs over one SDK write the same bytes.
 - **Classes**, one or more per row:
 
   | Class | Meaning | Reported by |

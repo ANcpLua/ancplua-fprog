@@ -3,6 +3,29 @@
 What each release changes for a project that references the package. The exact definition of every rule is in its
 file under [docs/rules](docs/rules).
 
+## 0.13.0 (unreleased)
+
+* FP0302 reports `ImmutableArray<T>.ToDictionary(...)` with a key that can repeat, as it reports
+  `Enumerable.ToDictionary`: each overload throws `ArgumentException` on a repeated key (measured 2026-12-05 with SDK
+  11.0.100), and a source of pairwise distinct constant keys written in place stays silent (`distinct(...)`). The
+  member table gains rows for these newly reported members:
+  * `System.Linq.ImmutableArrayExtensions.ToDictionary<TKey, T>(ImmutableArray<T>, Func<T, TKey>)`
+  * `System.Linq.ImmutableArrayExtensions.ToDictionary<TKey, T>(ImmutableArray<T>, Func<T, TKey>, IEqualityComparer<TKey>)`
+  * `System.Linq.ImmutableArrayExtensions.ToDictionary<TKey, TElement, T>(ImmutableArray<T>, Func<T, TKey>, Func<T, TElement>)`
+  * `System.Linq.ImmutableArrayExtensions.ToDictionary<TKey, TElement, T>(ImmutableArray<T>, Func<T, TKey>, Func<T, TElement>, IEqualityComparer<TKey>)`
+
+  The reference pack documents these overloads without an exception, so `scripts/member_candidates.py` had no signal
+  for them. Signal 5 now makes a static mirror of a signalled `Enumerable` member a candidate
+  ([The member table](docs/model/purity.md#the-member-table)).
+* FP0302 reports an array creation `new T[size]` whose size can be negative, which throws `OverflowException`
+  (measured 2026-12-05 with SDK 11.0.100), unless a test or a known fact excludes it: a constant, a `Length` or
+  `Count` plus a constant, an unsigned size, a local that holds such a size from its initializer, a sum of these such
+  as `first.Length + second.Count`, or a test such as `size >= 0` ([Array sizes](docs/rules/FP0302.md#array-sizes)).
+  `new int[size]` over an `int` parameter, `new int[values.Length - 1]` and `new int[size * 2]` now report.
+* FP0302 knows that a local assigned once, by its initializer, from `c.Length` or `c.Count` plus a constant `k` is at
+  least `k`, so `var count = list.Count;` guards `new int[count]`, and a division by `count + 1`, also after the list
+  changes.
+
 ## 0.12.0
 
 * FP0302 keeps a prior `Count`/`Length` guard on a concrete direct-size collection (`List<T>`,
