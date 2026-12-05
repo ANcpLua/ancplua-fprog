@@ -32,7 +32,7 @@ the first time:
     positional element store when an operand is not proved free of user `ToString()` (or user `IFormattable` /
     `ISpanFormattable` / `IUtf8SpanFormattable` for interpolation). Enums, `T : Enum`, arrays, delegates, built-in
     primitives, sealed classes and structs without a `ToString()` override, source `record struct` and `sealed record`
-    types with synthesized `ToString()` over auto-properties/public fields of safe types, listed pure `System` types
+    types with synthesized `ToString()` over positional or automatic properties (`{ get; init; }`) and public fields of safe types, listed pure `System` types
     (`StringBuilder`, `Complex`, `Range`, `Index`, `Guid`, `DateTime`, `BigInteger`, `Span<T>` / `Memory<T>`, etc.),
     and `Nullable<T>`, tuples and `KeyValuePair<TKey, TValue>` of safe types stay silent; unsealed types (such as
     `object` or `Uri`), explicit user `ToString()` overrides and other `System` overrides report

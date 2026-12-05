@@ -631,7 +631,9 @@ internal static partial class PartialUseGuards
                         when contract.GetMethod is not { IsImplicitlyDeclared: true }:
                         return false;
                     case IPropertySymbol { DeclaredAccessibility: Accessibility.Public, IsIndexer: false, GetMethod: { } getter } property:
-                        if (!getter.IsImplicitlyDeclared || !HasKnownSafeToString(property.Type, false, depth))
+                        // A positional property or an automatic one ({ get; init; }) reads its backing field.
+                        if (!getter.IsImplicitlyDeclared && !Body.ComputeAutomatic(property.OriginalDefinition.PartialImplementationPart ?? property.OriginalDefinition)
+                            || !HasKnownSafeToString(property.Type, false, depth))
                             return false;
                         break;
                     case IFieldSymbol { DeclaredAccessibility: Accessibility.Public, IsConst: false } field:

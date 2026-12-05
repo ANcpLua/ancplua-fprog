@@ -85,7 +85,8 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   stays guarded under `list.Count >= 2`, measured 2026-12-04 with SDK 11.0.100); interfaces (`IList<T>`, `IList`,
   `IReadOnlyList<T>`), virtual/eventing setters (`Collection<T>`, `ObservableCollection<T>`, `KeyedCollection<TKey, TItem>`,
   `ArrayList`), `OrderedDictionary`, shadowed subclass indexers or `Count`/`Length`, keyed indexers, user-defined
-  compound operators or conversions, dynamic compound assignments, `++` and `--`, `Deconstruct` calls, `ref`/`out` element arguments and
+  compound operators or conversions, dynamic compound assignments, `++` and `--`, string concatenation or interpolation
+  that can run a user `ToString()`, `Deconstruct` calls, `ref`/`out` element arguments and
   dynamic getters still invalidate the guard (measured 2026-12-04: `ObservableCollection<int>` and a `Collection<int>`
   subclass can clear themselves inside an in-range `set_Item`). This holds for a deconstruction too, whose stores run
   one after the other: to write several elements of such a collection, copy into an array or `List<T>`. The size of an array is known without a test only where a local holds it from its creation

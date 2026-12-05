@@ -444,7 +444,8 @@ internal static partial class PartialUseGuards
         }
 
         // A write that runs no user code before its store (RunsUserCode): a dynamic or user-defined operator or
-        // conversion, or a Deconstruct method of user code, can change the collection.
+        // conversion, a string concatenation or interpolation that calls a user ToString() or formatter, or a
+        // Deconstruct method of user code, can change the collection.
         private static bool IsPlainElementWrite(IOperation operation)
         {
             return operation is ISimpleAssignmentOperation or ICoalesceAssignmentOperation or ICompoundAssignmentOperation
@@ -546,7 +547,7 @@ internal static partial class PartialUseGuards
             return automatic;
         }
 
-        private static bool ComputeAutomatic(IPropertySymbol property)
+        public static bool ComputeAutomatic(IPropertySymbol property)
         {
             if (property.GetMethod is not { } getter
                 || (property.IsVirtual || property.IsAbstract || property.IsOverride) && !property.IsSealed && !property.ContainingType.IsSealed)

@@ -10416,6 +10416,7 @@ public sealed class Fp0302Tests(TestContext testContext)
                                    public string ToString(string? format, IFormatProvider? provider) => "x";
                                }
                                public readonly record struct BadRecordGetter(int X) { public int Y => X + 1; }
+                               public sealed record BadNominalRecord { public int Size { get => field + 1; init => field = value; } }
                                public readonly record struct BadRecordField(object Value);
                                public readonly record struct BadRecordPrint(int X)
                                {
@@ -10457,6 +10458,7 @@ public sealed class Fp0302Tests(TestContext testContext)
                                    BadSealed sealedOverride,
                                    DerivedFromBadBase derivedOverride,
                                    BadRecordGetter badGetter,
+                                   BadNominalRecord badNominal,
                                    BadRecordField badField,
                                    BadRecordPrint badPrint,
                                    (int, object) badTuple,
@@ -10465,6 +10467,7 @@ public sealed class Fp0302Tests(TestContext testContext)
                                    if (slots.Count >= 1) {|FP0302:slots[0]|} += sealedOverride;
                                    if (slots.Count >= 1) {|FP0302:slots[0]|} += derivedOverride;
                                    if (slots.Count >= 1) {|FP0302:slots[0]|} += badGetter;
+                                   if (slots.Count >= 1) {|FP0302:slots[0]|} += badNominal;
                                    if (slots.Count >= 1) {|FP0302:slots[0]|} += badField;
                                    if (slots.Count >= 1) {|FP0302:slots[0]|} += badPrint;
                                    if (slots.Count >= 1) {|FP0302:slots[0]|} += badTuple;
@@ -10543,6 +10546,7 @@ public sealed class Fp0302Tests(TestContext testContext)
                                public readonly struct PlainStruct { public int X { get; init; } }
                                public readonly record struct SafeRecordStruct(int X, string Y);
                                public sealed record SafeSealedRecord(int X, string Y);
+                               public sealed record SafeNominalRecord { public string Name { get; init; } = ""; public int Size { get; private set; } }
                                public sealed class FormattableNoOverride : IFormattable
                                {
                                    public string ToString(string? format, IFormatProvider? provider) => "x";
@@ -10559,6 +10563,7 @@ public sealed class Fp0302Tests(TestContext testContext)
                                    PlainStruct plainStruct,
                                    SafeRecordStruct recStruct,
                                    SafeSealedRecord recClass,
+                                   SafeNominalRecord nominal,
                                    FormattableNoOverride formattable,
                                    System.Text.StringBuilder builder,
                                    Complex complex,
@@ -10584,6 +10589,7 @@ public sealed class Fp0302Tests(TestContext testContext)
                                        slots[0] += plainStruct;
                                        slots[0] += recStruct;
                                        slots[0] += recClass;
+                                       slots[0] += nominal;
                                        slots[0] += formattable;
                                        slots[0] += builder;
                                        slots[0] += complex;
