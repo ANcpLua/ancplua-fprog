@@ -2202,10 +2202,10 @@ M:System.MemoryExtensions.AsMemory(System.String,System.Int32,System.Int32)	part
 M:System.MemoryExtensions.AsMemory``1(System.ArraySegment{``0},System.Int32)	partial		check 0 <= start <= segment.Count first and back the segment with an exact T[] (not a covariant array)
 M:System.MemoryExtensions.AsMemory``1(System.ArraySegment{``0},System.Int32,System.Int32)	partial		check start and length against segment.Count first and use an exactly typed array
 M:System.MemoryExtensions.AsMemory``1(``0[])	partial	exact(array)	use an array whose runtime type is exactly T[], such as one the member creates with [.. values], or AsMemory to a ReadOnlyMemory<T>
-M:System.MemoryExtensions.AsMemory``1(``0[],System.Index)	partial		check the resolved index against array.Length first and use an exactly typed array
+M:System.MemoryExtensions.AsMemory``1(``0[],System.Index)	partial		test the start against array.Length and call AsMemory(start), which the test guards, on an array of exactly T[]
 M:System.MemoryExtensions.AsMemory``1(``0[],System.Int32)	partial	exact(array) && start >= 0 && start <= n	check 0 <= start <= array.Length first and pass an exact T[] (not a covariant array)
 M:System.MemoryExtensions.AsMemory``1(``0[],System.Int32,System.Int32)	partial	exact(array) && start >= 0 && length >= 0 && start + length <= n	check start and length against array.Length first and use an exactly typed array
-M:System.MemoryExtensions.AsMemory``1(``0[],System.Range)	partial		check the range against array.Length first and use an exactly typed array
+M:System.MemoryExtensions.AsMemory``1(``0[],System.Range)	partial		test start and length against array.Length and call AsMemory(start, length), which the test guards, on an array of exactly T[]
 M:System.MemoryExtensions.AsSpan(System.String,System.Index)	partial		check the resolved index against text.Length first
 M:System.MemoryExtensions.AsSpan(System.String,System.Int32)	partial	start >= 0 && start <= n	check start <= text.Length first
 M:System.MemoryExtensions.AsSpan(System.String,System.Int32,System.Int32)	partial	start >= 0 && length >= 0 && start + length <= n	check start and length against text.Length first
@@ -2214,10 +2214,10 @@ M:System.MemoryExtensions.AsSpan``1(System.ArraySegment{``0},System.Index)	parti
 M:System.MemoryExtensions.AsSpan``1(System.ArraySegment{``0},System.Int32)	partial		check 0 <= start <= segment.Count first and back the segment with an exact T[] (not a covariant array)
 M:System.MemoryExtensions.AsSpan``1(System.ArraySegment{``0},System.Int32,System.Int32)	partial		check start and length against segment.Count first and use an exactly typed array
 M:System.MemoryExtensions.AsSpan``1(``0[])	partial	exact(array)	use an array whose runtime type is exactly T[], such as one the member creates with [.. values], or a ReadOnlySpan<T>
-M:System.MemoryExtensions.AsSpan``1(``0[],System.Index)	partial		check the resolved index against array.Length first and use an exactly typed array
+M:System.MemoryExtensions.AsSpan``1(``0[],System.Index)	partial		test the start against array.Length and call AsSpan(start), which the test guards, on an array of exactly T[]
 M:System.MemoryExtensions.AsSpan``1(``0[],System.Int32)	partial	exact(array) && start >= 0 && start <= n	check 0 <= start <= array.Length first and pass an exact T[] (not a covariant array)
 M:System.MemoryExtensions.AsSpan``1(``0[],System.Int32,System.Int32)	partial	exact(array) && start >= 0 && length >= 0 && start + length <= n	check start and length against array.Length first and use an exactly typed array
-M:System.MemoryExtensions.AsSpan``1(``0[],System.Range)	partial		check the range against array.Length first and use an exactly typed array
+M:System.MemoryExtensions.AsSpan``1(``0[],System.Range)	partial		test start and length against array.Length and call AsSpan(start, length), which the test guards, on an array of exactly T[]
 M:System.MemoryExtensions.BinarySearch``1(System.ReadOnlySpan{``0},System.IComparable{``0})	total		
 M:System.MemoryExtensions.BinarySearch``1(System.Span{``0},System.IComparable{``0})	total		
 M:System.MemoryExtensions.BinarySearch``2(System.ReadOnlySpan{``0},``0,``1)	partial	comparable(T) || comparer(comparer)	pass a comparer that orders the elements (not Comparer<T>.Default over a type without IComparable<T>)
