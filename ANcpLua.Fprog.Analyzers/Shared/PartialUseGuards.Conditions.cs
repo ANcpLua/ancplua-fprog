@@ -456,7 +456,7 @@ internal static partial class PartialUseGuards
                 if (_registering && (SystemTypes.IsBuiltInIntegralOrDecimal(value.Type)
                                      || SystemTypes.IsWideInteger(SystemTypes.UnderlyingType(value.Type))))
                 {
-                    _variables.Add(new Variable(value, path));
+                    _variables.Add(new Variable(value, path, !SystemTypes.IsDecimal(value.Type)));
                     return Input.Numeric(Linear.Of(_variables.Count - 1), value.Type);
                 }
             }
@@ -524,7 +524,10 @@ internal static partial class PartialUseGuards
             return _collection is not null && Unwrap(operation) is { } candidate && SameReference(_collection, candidate);
         }
 
-        /// <summary>Builds the formula <c>left kind right</c> over the integer variables.</summary>
+        /// <summary>
+        ///     Builds the formula <c>left kind right</c>. Rounds bounds to integers only when both variables are
+        ///     integral; keeps exact decimal value and strictness when either variable is <c>decimal</c>.
+        /// </summary>
         private Formula Compare(Linear left, BinaryOperatorKind kind, Linear right)
         {
             if (left.Minus(right) is not { } difference || !difference.TrySplit(out var positive, out var negative))
@@ -532,21 +535,22 @@ internal static partial class PartialUseGuards
 
             // positive - negative kind bound
             var bound = -difference.Offset;
-            var floor = (long)Math.Floor(bound);
-            var ceiling = (long)Math.Ceiling(bound);
-            var integral = floor == ceiling;
+            var bothIntegral = _variables[positive].IsIntegral && _variables[negative].IsIntegral;
+            var whole = bound == decimal.Truncate(bound);
             return kind switch
             {
-                BinaryOperatorKind.LessThanOrEqual => Formula.Bound(positive, negative, floor),
-                BinaryOperatorKind.LessThan => Formula.Bound(positive, negative, ceiling - 1),
-                BinaryOperatorKind.GreaterThanOrEqual => Formula.Bound(negative, positive, -ceiling),
-                BinaryOperatorKind.GreaterThan => Formula.Bound(negative, positive, -floor - 1),
-                BinaryOperatorKind.Equals => integral
-                    ? Formula.And(Formula.Bound(positive, negative, floor), Formula.Bound(negative, positive, -floor))
-                    : Formula.False,
-                BinaryOperatorKind.NotEquals => integral
-                    ? Formula.Or(Formula.Bound(positive, negative, floor - 1), Formula.Bound(negative, positive, -floor - 1))
-                    : Formula.True,
+                BinaryOperatorKind.LessThanOrEqual => Formula.Bound(positive, negative, bound, false, bothIntegral),
+                BinaryOperatorKind.LessThan => Formula.Bound(positive, negative, bound, true, bothIntegral),
+                BinaryOperatorKind.GreaterThanOrEqual => Formula.Bound(negative, positive, -bound, false, bothIntegral),
+                BinaryOperatorKind.GreaterThan => Formula.Bound(negative, positive, -bound, true, bothIntegral),
+                BinaryOperatorKind.Equals => bothIntegral && !whole
+                    ? Formula.False
+                    : Formula.And(Formula.Bound(positive, negative, bound, false, bothIntegral),
+                        Formula.Bound(negative, positive, -bound, false, bothIntegral)),
+                BinaryOperatorKind.NotEquals => bothIntegral && !whole
+                    ? Formula.True
+                    : Formula.Or(Formula.Bound(positive, negative, bound, true, bothIntegral),
+                        Formula.Bound(negative, positive, -bound, true, bothIntegral)),
                 _ => Formula.Unknown
             };
         }
@@ -696,8 +700,9 @@ internal static partial class PartialUseGuards
                 coefficients = sum == 0 ? coefficients.Remove(pair.Key) : coefficients.SetItem(pair.Key, sum);
             }
 
-            var offset = Offset + sign * other.Offset;
-            return InRange(offset) ? new Linear(coefficients, offset) : null;
+            return TryAddExact(Offset, sign * other.Offset, out var offset) && InRange(offset)
+                ? new Linear(coefficients, offset)
+                : null;
         }
 
         /// <summary>Splits the variables into <c>positive - negative</c>; variable 0 stands for an absent side.</summary>

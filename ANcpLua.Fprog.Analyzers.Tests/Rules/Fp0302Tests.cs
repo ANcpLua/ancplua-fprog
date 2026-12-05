@@ -10633,6 +10633,155 @@ public sealed class Fp0302Tests(TestContext testContext)
                            """);
     }
 
+    [TestMethod]
+    public Task FP0302_DecimalBounds_Reports()
+    {
+        // Decimal variables keep exact decimal bounds and strictness instead of rounding to integers
+        // (measured 2026-12-05 with SDK 11.0.100, MemberTableRuntimeTests.DecimalBounds_Measure).
+        return VerifyAsync("""
+                           using System;
+
+                           [Fprog.FunctionalCore]
+                           public static class DecimalBoundsBad
+                           {
+                               public static decimal ClampGtNegHalf(decimal d)
+                                   => d > -0.5m ? Math.{|FP0302:Clamp|}(1m, 0m, d) : 0m;
+
+                               public static decimal ClampGeNegHalf(decimal d)
+                                   => d >= -0.5m ? Math.{|FP0302:Clamp|}(1m, 0m, d) : 0m;
+
+                               public static decimal ClampGtNegOne(decimal d)
+                                   => d > -1m ? Math.{|FP0302:Clamp|}(1m, 0m, d) : 0m;
+
+                               public static decimal ClampGtZeroMinOne(decimal d)
+                                   => d > 0m ? Math.{|FP0302:Clamp|}(1m, 1m, d) : 0m;
+
+                               public static decimal ClampNegatedLeZero(decimal d)
+                               {
+                                   if (d <= 0m) return 0m;
+                                   return Math.{|FP0302:Clamp|}(1m, 1m, d);
+                               }
+
+                               public static decimal ClampOpenUnitInterval(decimal d)
+                                   => d > 0m && d < 1m ? Math.{|FP0302:Clamp|}(1m, 2m, d) : 0m;
+
+                               public static decimal ClampEqHalf(decimal d)
+                                   => d == 0.5m ? Math.{|FP0302:Clamp|}(1m, 2m, d) : 0m;
+
+                               public static decimal ClampNeZeroUnit(decimal d)
+                                   => d != 0m && d > -1m && d < 1m ? Math.{|FP0302:Clamp|}(1m, 2m, d) : 0m;
+
+                               public static decimal ClampForLoopFromNegHalf()
+                               {
+                                   var sum = 0m;
+                                   for (decimal d = -0.5m; d <= 10m; d += 1m)
+                                       sum += Math.{|FP0302:Clamp|}(1m, 0m, d);
+                                   return sum;
+                               }
+
+                               public static decimal DecimalStaticClamp(decimal d)
+                                   => d > -0.5m ? decimal.{|FP0302:Clamp|}(1m, 0m, d) : 0m;
+
+                               public static decimal TwoDecimals(decimal a, decimal b)
+                                   => a > b ? Math.{|FP0302:Clamp|}(0m, b + 1m, a) : 0m;
+
+                               public static decimal NullableDecimal(decimal? d)
+                                   => d > -0.5m ? Math.{|FP0302:Clamp|}(1m, 0m, d.Value) : 0m;
+
+                               public static decimal MixedIntAndDecimal(int i, decimal d)
+                                   => i < d ? Math.{|FP0302:Clamp|}(0m, i + 1m, d) : 0m;
+
+                               public static decimal DecimalDoesNotTightenLikeInt(decimal x, decimal d)
+                                   => d == 0.5m && x >= d ? Math.{|FP0302:Clamp|}(0m, d + 0.5m, x) : 0m;
+
+                               public static byte ToByteBelowMin(decimal d)
+                                   => d >= -0.6m && d < 255.5m ? Convert.{|FP0302:ToByte|}(d) : (byte)0;
+
+                               public static byte ToByteAtUpperHalf(decimal d)
+                                   => d >= -0.5m && d <= 255.5m ? Convert.{|FP0302:ToByte|}(d) : (byte)0;
+
+                               public static byte ToByteAboveUpper(decimal d)
+                                   => d >= -0.5m && d <= 255.9m ? Convert.{|FP0302:ToByte|}(d) : (byte)0;
+
+                               public static decimal PrecisionLossReports(decimal d)
+                               {
+                                   // Adding 1e12m and 1e-24m loses precision in 96-bit decimal; stay conservative.
+                                   if (d - 1000000000000m > 0.000000000000000000000001m)
+                                       return Math.{|FP0302:Clamp|}(0m, 1000000000000m, d);
+                                   return 0m;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_DecimalBounds_NoReport()
+    {
+        return VerifyAsync("""
+                           using System;
+
+                           [Fprog.FunctionalCore]
+                           public static class DecimalBoundsSafe
+                           {
+                               public static decimal ClampGeZero(decimal d)
+                                   => d >= 0m ? Math.Clamp(1m, 0m, d) : 0m;
+
+                               public static decimal ClampGtZero(decimal d)
+                                   => d > 0m ? Math.Clamp(1m, 0m, d) : 0m;
+
+                               public static decimal ClampGeHalf(decimal d)
+                                   => d >= 0.5m ? Math.Clamp(1m, 0m, d) : 0m;
+
+                               public static decimal ClampGtHalf(decimal d)
+                                   => d > 0.5m ? Math.Clamp(1m, 0.5m, d) : 0m;
+
+                               public static decimal ClampEqHalf(decimal d)
+                                   => d == 0.5m ? Math.Clamp(0m, 0.25m, d) : 0m;
+
+                               public static decimal ClampNegatedLtZero(decimal d)
+                               {
+                                   if (d < 0m) return 0m;
+                                   return Math.Clamp(1m, 0m, d);
+                               }
+
+                               public static decimal ClampNegatedLeHalf(decimal d)
+                               {
+                                   if (d <= 0.5m) return 0m;
+                                   return Math.Clamp(1m, 0.5m, d);
+                               }
+
+                               public static decimal ClampForLoopFromHalf()
+                               {
+                                   var sum = 0m;
+                                   for (decimal d = 0.5m; d <= 10m; d += 0.25m)
+                                       sum += Math.Clamp(1m, 0m, d);
+                                   return sum;
+                               }
+
+                               public static decimal TwoDecimals(decimal a, decimal b)
+                                   => a >= b + 0.5m ? Math.Clamp(0m, b, a) : 0m;
+
+                               public static int IntStillTightensWithFractional(int i)
+                                   => i > -0.5m ? Math.Clamp(1, 0, i) : 0;
+
+                               public static int IntStillTightensStrict(int i)
+                                   => i > 0 ? Math.Clamp(1, 1, i) : 0;
+
+                               public static decimal MixedIntTightensThroughDecimal(int i, decimal d)
+                                   => d == 0.5m && i >= d ? Math.Clamp(0m, d + 0.5m, i) : 0m;
+
+                               public static decimal TinyPositiveDivisor(decimal d)
+                                   => d > 0.0000000000000000000000000001m ? 1m / d : 0m;
+
+                               public static byte ToByteExact(decimal d)
+                                   => d >= -0.5m && d < 255.5m ? Convert.ToByte(d) : (byte)0;
+
+                               public static byte ToByteWhole(decimal d)
+                                   => d >= 0m && d <= 255m ? Convert.ToByte(d) : (byte)0;
+                           }
+                           """);
+    }
+
     private Task VerifyAsync(string source, params DiagnosticResult[] expected)
     {
         return FpAnalyzerTestHost.VerifyRuleAsync("FP0302", source, testContext.CancellationToken, expected);
