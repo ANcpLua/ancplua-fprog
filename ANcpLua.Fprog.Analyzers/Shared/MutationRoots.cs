@@ -633,7 +633,7 @@ internal sealed class MutationRoots(
     private static bool SharesStorage(ITypeSymbol? type)
     {
         return Mutators.MayBeReference(type) || Mutators.IsView(type) || Mutators.IsSystemType(type, "ArraySegment", 1)
-               || Mutators.IsAlternateLookup(type);
+               || Mutators.IsAlternateLookup(type) || Mutators.IsBuilderHandler(type);
     }
 
     private static bool SharesProjectedValue(ImmutableArray<LocalAliases.Read> reads)

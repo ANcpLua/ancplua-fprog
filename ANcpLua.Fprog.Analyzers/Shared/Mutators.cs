@@ -227,13 +227,19 @@ internal static class Mutators
                && row.EffectTargets.Any(static target => target != MemberRow.Global);
     }
 
+    // The target of an assignment, an increment or a deconstruction; an element of a tuple that is only read, as in
+    // (lazy.Value, 0), is a read.
     private static bool IsWriteTarget(IOperation reference)
     {
-        return reference.Parent switch
+        var current = reference;
+        while (current.Parent is ITupleOperation tuple)
+            current = tuple;
+
+        return current.Parent switch
         {
-            IAssignmentOperation assignment => assignment.Target == reference,
-            IIncrementOrDecrementOperation => true,
-            ITupleOperation => true,
+            IDeconstructionAssignmentOperation deconstruction => current != reference && deconstruction.Target == current,
+            IAssignmentOperation assignment => current == reference && assignment.Target == reference,
+            IIncrementOrDecrementOperation => current == reference,
             _ => false
         };
     }
@@ -272,13 +278,20 @@ internal static class Mutators
 
     /// <summary>
     ///     The collection that a new wrapper shares its storage with: the collection of a <c>Collection&lt;T&gt;</c> or of
-    ///     a read-only view in <c>System.Collections.ObjectModel</c>, and the array of an <c>ArraySegment&lt;T&gt;</c>, a
-    ///     span or a memory. Null for any other creation, whose object starts fresh.
+    ///     a read-only view in <c>System.Collections.ObjectModel</c>, the array of an <c>ArraySegment&lt;T&gt;</c>, a
+    ///     span or a memory, and the builder of a <c>StringBuilder.AppendInterpolatedStringHandler</c>. Null for any other
+    ///     creation, whose object starts fresh.
     /// </summary>
     public static IOperation? WrappedStorage(IObjectCreationOperation creation)
     {
         if (creation.Arguments.IsEmpty || creation.Type is not INamedTypeSymbol type)
             return null;
+
+        // The handler that StringBuilder.Append($"...") builds appends to the builder it was created over.
+        if (IsBuilderHandler(type))
+            foreach (var argument in creation.Arguments)
+                if (argument.Parameter is { Name: "stringBuilder", RefKind: RefKind.None })
+                    return argument.Value;
 
         var first = creation.Arguments[0];
         var wraps = IsCollectionsChild(type.ContainingNamespace, "ObjectModel")
@@ -432,6 +445,15 @@ internal static class Mutators
     }
 
     public static bool IsNestedBuilder(ITypeSymbol type) => type is { Name: "Builder", ContainingType: not null };
+
+    /// <summary>
+    ///     <c>StringBuilder.AppendInterpolatedStringHandler</c>, a struct that holds the builder it appends to, so a copy
+    ///     of it still appends there.
+    /// </summary>
+    public static bool IsBuilderHandler(ITypeSymbol? type)
+    {
+        return type is INamedTypeSymbol { Name: "AppendInterpolatedStringHandler", ContainingType: { } builder } && IsStringBuilder(builder);
+    }
 
     public static bool IsStringBuilder(ITypeSymbol type)
     {

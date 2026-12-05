@@ -3339,6 +3339,46 @@ public sealed class Fp0104Tests(TestContext testContext)
                                    list.{|FP0104:AddFirst|}(node);
                                    return list.Count;
                                }
+
+                               // The receivers are fresh, so only the argument the row names can report.
+                               public static int Copy(ArraySegment<int> destination)
+                               {
+                                   if (destination.Count < 4)
+                                       return 0;
+
+                                   new ArraySegment<int>(new int[4]).{|FP0104:CopyTo|}(destination);
+                                   return 4;
+                               }
+
+                               public static int Save(System.Runtime.Serialization.SerializationInfo info)
+                               {
+                                   new System.Collections.Hashtable().{|FP0104:GetObjectData|}(info, default);
+                                   return info.MemberCount;
+                               }
+
+                               // Register sets the scheme and port on the parser the caller passed.
+                               public static int Register(UriParser parser)
+                               {
+                                   UriParser.{|FP0104:Register|}(parser, "fprog", 80);
+                                   return 0;
+                               }
+
+                               // A getter that writes its receiver also reports when its value only fills a tuple.
+                               public static (int, int) Pair(Lazy<int> lazy) => (lazy.{|FP0104:Value|}, 0);
+
+                               public static int Split(Lazy<int> lazy)
+                               {
+                                   var (first, second) = (lazy.{|FP0104:Value|}, 1);
+                                   return first + second;
+                               }
+
+                               // A handler created over the caller's builder appends to that builder.
+                               public static int Append(StringBuilder builder)
+                               {
+                                   var handler = new StringBuilder.AppendInterpolatedStringHandler(1, 0, builder);
+                                   handler.{|FP0104:AppendLiteral|}("x");
+                                   return builder.Length;
+                               }
                            }
                            """);
     }
@@ -3374,6 +3414,13 @@ public sealed class Fp0104Tests(TestContext testContext)
                                {
                                    Array.Resize(ref values, values.Length + 1);
                                    return values;
+                               }
+
+                               // Pinning changes no value or element of the memory; FP0102 reports it as process-wide state.
+                               public static int Pinned(Memory<int> memory)
+                               {
+                                   using var handle = memory.Pin();
+                                   return memory.Length;
                                }
                            }
                            """);

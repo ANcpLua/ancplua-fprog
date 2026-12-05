@@ -254,7 +254,7 @@ def check(rows, candidate_ids, members):
 
     # Which candidate each row belongs to, which parameter and type parameter names its precondition may use, and
     # whether a fact may name the receiver as this.
-    names_of, param_types_of, type_names_of, instance_of = {}, {}, {}, {}
+    names_of, param_types_of, type_names_of, instance_of, setters = {}, {}, {}, {}, set()
     for member_id in candidate_ids:
         member = members[member_id]
         names = [name for name, _ in member.parameters]
@@ -267,6 +267,7 @@ def check(rows, candidate_ids, members):
             getter, setter = accessor_ids(member)
             names_of[getter] = names
             names_of[setter] = names + ["value"]
+            setters.add(setter)
             param_types_of[getter] = param_types
             param_types_of[setter] = {**param_types, "value": member.returns}
             type_names_of[getter] = type_names_of[setter] = member.type_parameters
@@ -297,9 +298,10 @@ def check(rows, candidate_ids, members):
         if reason:
             problems.append(f"{where}: {reason}")
             continue
+        # A setter's value is the assigned value, not storage the member writes.
+        effect_names = names_of[member_id][:-1] if member_id in setters else names_of[member_id]
         problems += [f"{where}: {problem}" for problem in
-                     effect_problems(effect_targets(classes), [name for name in names_of[member_id] if name != "value"],
-                                     instance_of[member_id])]
+                     effect_problems(effect_targets(classes), effect_names, instance_of[member_id])]
         reported = any(kind in classes for kind in REPORTED)
         if reported and not instead:
             problems.append(f"{where}: a reported row ({classes}) without an instead")

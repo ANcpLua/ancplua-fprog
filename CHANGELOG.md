@@ -12,7 +12,8 @@ report a write to a receiver or an argument passed by value that is reached from
 process-wide state. Before, FP0104 and FP0105 knew a write only by the name list in `Mutators.cs`, and no rule read the
 `effect` class (`demo/KnownGaps/Fp0104_EffectWithoutOwner.cs`, now the pairs `Fp0104_EffectRowWrite` and
 `Fp0102_ProcessWideStateChange`). They report for the first time, when the receiver or argument named by the row is
-reached from a parameter (FP0104) or a field (FP0105), 210 rows (read 2026-12-05 against the name list of `49bb803`):
+reached from a parameter (FP0104) or a field (FP0105), 220 rows (counted 2026-12-05 against the name list of
+`Mutators.cs` at `49bb803`):
 
 * `BinaryPrimitives`: `ReverseEndianness` and the 28 `Write…BigEndian` / `Write…LittleEndian` members (`destination`)
 * `BitConverter.TryWriteBytes` (13), `BigInteger.TryWriteBytes`, `Decimal.GetBits(decimal, Span<int>)`,
@@ -32,13 +33,17 @@ reached from a parameter (FP0104) or a field (FP0105), 210 rows (read 2026-12-05
   `DateTimeFormatInfo.SetAllDateTimePatterns`, `Hashtable.GetObjectData`, `BadImageFormatException.GetObjectData`
   (`info`), and `OnDeserialization` of `Dictionary<TKey, TValue>`, `HashSet<T>`, `LinkedList<T>`, `SortedSet<T>` and
   `Hashtable`
-* the node argument of `LinkedList<T>.AddFirst`, `AddLast`, `AddBefore`, `AddAfter` and `Remove`
-* `HashCode.Add` and `AddBytes` on a held `HashCode`; `Memory<T>.Pin` and `ReadOnlyMemory<T>.Pin`;
-  `ArgIterator.GetNextArg`; `UriBuilder.GetHashCode`; the getters `Lazy<T>.Value` and `UriBuilder.Uri`; the methods of
-  `StringBuilder.AppendInterpolatedStringHandler` when called by name
+* the node argument of `LinkedList<T>.AddFirst`, `AddLast`, `AddBefore`, `AddAfter` and `Remove`;
+  `ArraySegment<T>.CopyTo(ArraySegment<T>)` (`destination`); the parser passed to `UriParser.Register`, which sets its
+  scheme and port (measured in `MemberTableRuntimeTests.UriParserRegister_Measure`)
+* `HashCode.Add` and `AddBytes` on a held `HashCode`; `ArgIterator.GetNextArg`; `UriBuilder.GetHashCode`; the getters
+  `Lazy<T>.Value` and `UriBuilder.Uri`, also when their value only fills a tuple; the methods of
+  `StringBuilder.AppendInterpolatedStringHandler` called by name, on a handler that holds a builder reached from a
+  parameter or a field (a handler counts as a wrapper over the builder it was created with)
 
 FP0102 reports for the first time `Encoding.RegisterProvider` and the three `Type.InvokeMember` overloads (which also
-write `target` and `args`). On rows that FP0102 already reported as `hidden(global)`, and on the setters of
+write `target` and `args`). On rows that FP0102 already reported as `hidden(global)`, on `Memory<T>.Pin` and
+`ReadOnlyMemory<T>.Pin` (a pinned handle holds the memory in place for the whole process), and on the setters of
 `CultureInfo.CurrentCulture`, `CurrentUICulture`, `DefaultThreadCurrentCulture` and `DefaultThreadCurrentUICulture`,
 the message now says "process-wide state that it changes" and gives the row's instead.
 

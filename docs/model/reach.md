@@ -11,8 +11,9 @@
   read from something reached; `?:`, `??` or a switch expression with a reached branch; a span or memory made from
   something reached by `AsSpan`, `AsMemory`, slicing or an implicit conversion; a wrapper created over something
   reached that shares its storage (`new Collection<T>(list)`, a read-only view of `System.Collections.ObjectModel`
-  over its collection, and an `ArraySegment<T>`, span or memory constructed over an array); something reached after
-  a conversion that keeps the reference; or a local that stands for something reached. A local stands for it when
+  over its collection, an `ArraySegment<T>`, span or memory constructed over an array, and a
+  `StringBuilder.AppendInterpolatedStringHandler` over its builder); something reached after a conversion that keeps
+  the reference; or a local that stands for something reached. A local stands for it when
   each of its assignments is such an expression: declared locals, `ref` locals, `foreach` variables, pattern
   variables at any depth, deconstruction variables. Each element of a tuple local is followed on its own, by
   its declared name or its `ItemN` position. Assigning the whole tuple supplies every element. Assigning

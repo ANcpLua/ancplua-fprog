@@ -143,7 +143,7 @@ analyzer DLL, so the DLL carries the table as data and reads no resource.
   `Span<T>` as the target's `op_Implicit(T[])`, which the compiler calls for it, and the `Add` calls of a collection
   initializer. A constant operator or conversion runs no member and has no row to read, and neither has a use of a
   constant member that succeeds at analysis time. FP0104 and FP0105 read the `effect(target)` classes of calls and
-  property reads, FP0102 also of method groups.
+  getters; FP0102 reads `effect(global)` on every use above.
 - **Gate**: `make member-table`, the first step of `make check` and of CI, regenerates the candidates from the pinned
   SDK and fails, naming the member, when a candidate has no row, a row has no candidate, a settable property has both
   its `P:` row and accessor rows or a row for one accessor, a row breaks the format (classes, the grammar

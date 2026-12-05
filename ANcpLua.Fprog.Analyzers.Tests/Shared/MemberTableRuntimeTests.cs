@@ -806,6 +806,21 @@ public sealed class MemberTableRuntimeTests(TestContext testContext)
     }
 
     /// <summary>
+    ///     <c>UriParser.Register</c> writes the parser it receives as well as the process-wide registry, so its row is
+    ///     <c>effect(uriParser),effect(global)</c>: a second <c>Register</c> of the same instance throws
+    ///     <see cref="InvalidOperationException" /> naming the scheme the first call gave it (measured 2026-12-05 with SDK
+    ///     11.0.100; read by reflection the same day, the parser's <c>_scheme</c>, <c>_port</c> and flags changed).
+    /// </summary>
+    [TestMethod]
+    public void UriParserRegister_Measure()
+    {
+        var parser = new GenericUriParser(GenericUriParserOptions.Default);
+        UriParser.Register(parser, "fprog-measure-a", 81);
+        var error = Assert.ThrowsExactly<InvalidOperationException>(() => UriParser.Register(parser, "fprog-measure-b", 82));
+        Assert.Contains("fprog-measure-a", error.Message);
+    }
+
+    /// <summary>
     ///     Measures the 94 generic <c>Vector</c> / <c>Vector&lt;T&gt;</c> members surfaced by candidate signal 6
     ///     (docs/model/purity.md, "The member table"): every one throws <see cref="NotSupportedException" /> on
     ///     unsupported element types, <c>CreateHarmonicSequence</c> also throws <see cref="DivideByZeroException" /> on

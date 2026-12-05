@@ -102,7 +102,7 @@ M:System.Array.Sort``2(``0[],``1[],System.Collections.Generic.IComparer{``0})	pa
 M:System.Array.Sort``2(``0[],``1[],System.Int32,System.Int32)	partial,effect(keys),effect(items)		a sorted copy of the checked range of pairs with OrderBy and an explicit comparer
 M:System.Array.Sort``2(``0[],``1[],System.Int32,System.Int32,System.Collections.Generic.IComparer{``0})	partial,effect(keys),effect(items)		zip keys and items and OrderBy the key with an explicit comparer into new arrays after checking index and length
 M:System.ArraySegment`1.#ctor(`0[],System.Int32,System.Int32)	partial	offset >= 0 && count >= 0 && offset + count <= n	check offset >= 0, count >= 0 and offset + count <= array.Length first (for two variable bounds, slice ReadOnlySpan<T> view = array in two steps: view.Slice(offset) then Slice(0, count))
-M:System.ArraySegment`1.CopyTo(System.ArraySegment{`0})	partial,effect(this)		a fresh array from ((ReadOnlySpan<T>)segment).ToArray() instead of writing into destination
+M:System.ArraySegment`1.CopyTo(System.ArraySegment{`0})	partial,effect(destination)		a fresh array from ((ReadOnlySpan<T>)segment).ToArray() instead of writing into destination
 M:System.ArraySegment`1.CopyTo(`0[])	partial,effect(destination)		a fresh array from ((ReadOnlySpan<T>)segment).ToArray() instead of writing into destination
 M:System.ArraySegment`1.CopyTo(`0[],System.Int32)	partial,effect(destination)		a fresh array from ((ReadOnlySpan<T>)segment).ToArray() instead of writing into destination
 M:System.ArraySegment`1.GetEnumerator	partial		iterate a ReadOnlySpan<T> (ReadOnlySpan<T> view = segment), which is empty for a default segment
@@ -569,7 +569,7 @@ M:System.Collections.Hashtable.Add(System.Object,System.Object)	partial,effect(t
 M:System.Collections.Hashtable.Clear	effect(this)		use an empty immutable dictionary (ImmutableDictionary<object,object>.Empty) instead of clearing
 M:System.Collections.Hashtable.CopyTo(System.Array,System.Int32)	partial,effect(array)		copy the entries into a new array: table.Cast<DictionaryEntry>().ToArray()
 M:System.Collections.Hashtable.GetHash(System.Object)	hidden(hash)		use a hash computed from the key's value with a fixed algorithm, or take it from the shell
-M:System.Collections.Hashtable.GetObjectData(System.Runtime.Serialization.SerializationInfo,System.Runtime.Serialization.StreamingContext)	partial,effect(this)		pass a new SerializationInfo for each call; to read the entries, enumerate the table into an ImmutableDictionary
+M:System.Collections.Hashtable.GetObjectData(System.Runtime.Serialization.SerializationInfo,System.Runtime.Serialization.StreamingContext)	partial,effect(info)		pass a new SerializationInfo for each call; to read the entries, enumerate the table into an ImmutableDictionary
 M:System.Collections.Hashtable.OnDeserialization(System.Object)	partial,effect(this)		build the table from its entries instead of completing deserialization
 M:System.Collections.Hashtable.Remove(System.Object)	effect(this)		ImmutableDictionary.Remove, which returns a new dictionary
 M:System.Collections.Hashtable.get_Item(System.Object)	total		
@@ -2259,7 +2259,7 @@ M:System.Memory`1.#ctor(`0[])	partial	exact(array)	use an array whose runtime ty
 M:System.Memory`1.#ctor(`0[],System.Int32,System.Int32)	partial	exact(array) && start >= 0 && length >= 0 && start + length <= n	check start and length against array.Length first and use an exactly typed array
 M:System.Memory`1.CopyTo(System.Memory{`0})	partial,effect(destination)		ToArray() for a copy instead of writing into a destination
 M:System.Memory`1.GetHashCode	hidden(hash)		compare contents with Span.SequenceEqual instead of hashing
-M:System.Memory`1.Pin	partial,hidden(hash),effect(this)		keep pinning in the shell; pass Span<T> or arrays to core code
+M:System.Memory`1.Pin	partial,hidden(hash),effect(global)		keep pinning in the shell; pass Span<T> or arrays to core code
 M:System.Memory`1.Slice(System.Int32)	partial	start >= 0 && start <= n	check 0 <= start <= Length first
 M:System.Memory`1.Slice(System.Int32,System.Int32)	partial	start >= 0 && length >= 0 && start + length <= n	check start and length against Length first
 M:System.Memory`1.op_Implicit(System.ArraySegment{`0})~System.Memory{`0}	partial	exact(segment)	use an ArraySegment<T> backed by a local exact T[], or assign ReadOnlyMemory<T> view = segment
@@ -2940,7 +2940,7 @@ M:System.ReadOnlyMemory`1.#ctor(`0[])	total
 M:System.ReadOnlyMemory`1.#ctor(`0[],System.Int32,System.Int32)	partial		check start and length against array.Length first
 M:System.ReadOnlyMemory`1.CopyTo(System.Memory{`0})	partial,effect(destination)		ToArray() for a copy instead of writing into a destination
 M:System.ReadOnlyMemory`1.GetHashCode	hidden(hash)		compare contents with Span.SequenceEqual instead of hashing
-M:System.ReadOnlyMemory`1.Pin	partial,hidden(hash),effect(this)		pin in the shell and pass a span or indexes into core
+M:System.ReadOnlyMemory`1.Pin	partial,hidden(hash),effect(global)		pin in the shell and pass a span or indexes into core
 M:System.ReadOnlyMemory`1.Slice(System.Int32)	partial	start >= 0 && start <= n	check 0 <= start <= Length first
 M:System.ReadOnlyMemory`1.Slice(System.Int32,System.Int32)	partial	start >= 0 && length >= 0 && start + length <= n	check start and length against Length first
 M:System.ReadOnlySpan`1.#ctor(System.Void*,System.Int32)	partial		take a span over managed memory (an array or stackalloc); a pointer span needs an unmanaged T and length >= 0
@@ -3750,7 +3750,7 @@ M:System.UriBuilder.set_Port(System.Int32)	partial,effect(this)	value >= -1 && v
 M:System.UriBuilder.set_Scheme(System.String)	partial,effect(this)		check Uri.CheckSchemeName(value) first; build a new Uri instead of mutating a builder
 M:System.UriParser.GetComponents(System.Uri,System.UriComponents,System.UriFormat)	partial		uri.GetComponents(components, format) after checking uri.IsAbsoluteUri
 M:System.UriParser.IsKnownScheme(System.String)	partial,hidden(global)		check Uri.CheckSchemeName(schemeName) first and compare with a fixed list of schemes
-M:System.UriParser.Register(System.UriParser,System.String,System.Int32)	partial,hidden(global),effect(global)		register custom parsers once at startup in the shell
+M:System.UriParser.Register(System.UriParser,System.String,System.Int32)	partial,hidden(global),effect(uriParser),effect(global)		register custom parsers once at startup in the shell
 M:System.UriParser.Resolve(System.Uri,System.Uri,System.UriFormatException@)	partial		Uri.TryCreate(baseUri, relativeUri, out var uri)
 M:System.UriTypeConverter.ConvertFrom(System.ComponentModel.ITypeDescriptorContext,System.Globalization.CultureInfo,System.Object)	partial,hidden(platform),hidden(global)		parse the URI in the shell with Uri.TryCreate(text, UriKind.RelativeOrAbsolute, out var uri) and pass it in
 M:System.UriTypeConverter.ConvertTo(System.ComponentModel.ITypeDescriptorContext,System.Globalization.CultureInfo,System.Object,System.Type)	partial,hidden(global)		read uri.OriginalString directly, or keep the Uri value
