@@ -47,7 +47,7 @@ write `target` and `args`). On rows that FP0102 already reported as `hidden(glob
 `CultureInfo.CurrentCulture`, `CurrentUICulture`, `DefaultThreadCurrentCulture` and `DefaultThreadCurrentUICulture`,
 the message now says "process-wide state that it changes" and gives the row's instead.
 
-FP0302 reports less, and one instead changes:
+Further changes to FP0302 and FP0102:
 
 * FP0302 no longer reports a write into a readonly field, or a writable span or memory over it, when the field's
   initializer and its assignments in its own type all create an array of exactly its declared type
