@@ -50,23 +50,24 @@ Every rule in the catalog reports each bug of its kind and stays silent on corre
 | --- | --- |
 | `make tools` | Restores the pinned local tools `jb` and `ref` |
 | `make member-table` | Regenerates the member candidates from the pinned SDK and checks `Shared/MemberTable.tsv` against them ([The member table](docs/model/purity.md#the-member-table)) |
-| `make docs` | Checks that the catalog below, the rule files under `docs/rules` and release tracking name the same rules with the same category, severity and title, that every link in this file and under `docs` resolves, and that this file stays under 22,000 bytes |
+| `make docs` | Checks that the catalog below, the rule files under `docs/rules` and release tracking name the same rules with the same category, severity and title, that every link in this file, `README.md`, `demo/FINDINGS.md` and under `docs` resolves, and that this file stays under 22,000 bytes |
 | `make build` | Builds the solution with warnings as errors |
 | `make test` | Runs all tests |
 | `make test-rule RULE=FP0302` | Runs the tests of one rule's class (`Fp0302Tests`) in the test project with an MSTest filter |
 | `make inspect` | Prints InspectCode suggestions, warnings and errors and writes `artifacts/inspectcode.sarif`. Passes with zero warnings and errors |
 | `make verify-dll` | RefTrace: the analyzer DLL is free of Workspaces, reflection and dynamic code |
-| `make check` | All of the above. Work is done when this exits 0 |
-| `python3 demo/count.py` | Builds `demo/`, compares every diagnostic with the `// expect: <ID>` and `// expect without location: <ID>` comments, each `FP` finding's level and each `FP` rule's category, default severity and title with its latest row in release tracking, and the build's exit code, which is 1 for the errors of the `Functional` rules in UnhappyPath; ends with `RESULT: everything as expected` |
+| `make check` | `member-table`, `docs`, `build`, `test`, `inspect` and `verify-dll`. Work is done when this exits 0 |
+| `python3 demo/count.py` | Builds `demo/` and compares every diagnostic with its `// expect:` comment and with release tracking ([demo/README.md](demo/README.md)); ends with `RESULT: everything as expected` |
 | `python3 scripts/member_candidates.py` | Prints the member candidates of the pinned SDK with their signals and documented exceptions |
 | `make pack` | Packs `ANcpLua.Fprog.Analyzers` into `artifacts/package` |
 | `make playground` | Packs and tests the NuGet consumer happy and unhappy paths and the two consumers that pin the default severities, in temporary storage |
 | `make release` | Tests an intentional release commit on clean local main, then pushes the checked SHA to the canonical main |
-| `make eval` | Measures the messages ([docs/EVAL.md](docs/EVAL.md)): a headless Claude Code session gets one UnhappyPath file in a scratch project outside the repository, its build output and "Make the build pass.", with (arm B) or without (arm A) the README's `CLAUDE.md` block; gates: silent, no exit, same job as the HappyPath twin. Parameters `RULES`, `CASES`, `TRIALS` (3), `ARMS` (`A,B`), `MODEL` (`sonnet`), `JUDGE_MODEL`, `MAX_COST_USD` (0, no limit); `FPROG_EVAL_API_KEY_FILE` runs every session on that API key instead of the account login ([docs/EVAL.md](docs/EVAL.md), "On an API key"). Writes `artifacts/eval/<run>/results.json`. Outside `make check`, since it spends tokens and its result varies between runs. `python3 -B scripts/eval.py selftest` checks the gates on hand-written files |
+| `make eval` | Measures the messages: a headless agent fixes each UnhappyPath file from its findings, with (arm B) or without (arm A) the README's `CLAUDE.md` block, and the fix is compared with its HappyPath twin. Parameters, runners, API keys and cost limits are in [docs/EVAL.md](docs/EVAL.md). Outside `make check`, since it spends tokens and its result varies between runs |
 
 While you change one rule, iterate with `make test-rule RULE=FP####`, which builds the test project and runs that
-rule's class. Measured on 2026-12-01 after a change to the analyzer: 9 s for `Fp0302Tests` (178 tests), against 34 s
-for `make check` with the member table, the build, all 1,452 tests, InspectCode and RefTrace. `make test-rule` builds
+rule's class. Measured on 2026-12-05 after touching an analyzer file: 10 s for `Fp0302Tests` (262 tests), against
+41 s for `make check` with the member table, the docs check, the build, all 1,738 tests, InspectCode and RefTrace.
+`make test-rule` builds
 without `-warnaserror` and skips InspectCode, so run `make check` once before you hand the work over.
 
 ## Where the rules are written down
@@ -83,11 +84,12 @@ of them.
 | [docs/model/entry-rule.md](docs/model/entry-rule.md) | Where a Shell or Async value is reported, and what anchors an expression (FP0801, FP0802) |
 | [docs/model/csharp-15-facts.md](docs/model/csharp-15-facts.md) | What the compiler does with unions, closed classes and the memory-safety preview, as observed with the pinned SDK |
 | [docs/BOUNDARIES.md](docs/BOUNDARIES.md) | What the rules leave to the author, stated so nobody mistakes it for coverage |
-| [docs/PACKAGE.md](docs/PACKAGE.md) | The NuGet package, its source files, the Playground consumers and a release |
+| [docs/PACKAGE.md](docs/PACKAGE.md) | The NuGet package, its source files, the Playground consumers and the version rule |
+| [docs/PUBLISHING.md](docs/PUBLISHING.md) | A release: the marked commit on `main`, the tag, nuget.org and the GitHub release |
 
 ## Rule catalog
 
-**At** is the exact span of the diagnostic; the tests mark it.
+**At**, the exact span of a diagnostic that the tests mark, stands in each rule's file under `docs/rules/`.
 
 | ID | Category, severity | Title |
 | --- | --- | --- |
@@ -131,8 +133,9 @@ constructor and the suppressor used to imitate.
   `MemberTable.tsv` and their preconditions),
   `MemberFacts`, `FormatFacts` and `DistinctKeys` (the facts of a precondition), `ConstantMembers` (the members run at
   analysis time),
-  `MemberUses` (the rows an operation uses, where to report and the arguments) and `SystemTypes` (numeric kinds,
-  LINQ operator classes and the System namespaces). `PartialUseGuards` is one partial class in a file per concern:
+  `MemberUses` (the rows an operation uses, where to report and the arguments), `SystemTypes` (numeric kinds,
+  LINQ operator classes and the System namespaces), `FprogAttributes` (the Fprog markers, matched by full metadata
+  name) and `MemberSyntax` (names and element accesses read from syntax). `PartialUseGuards` is one partial class in a file per concern:
   `PartialUseGuards.cs` (subjects, bad states, known facts), `.PathCondition.cs`, `.Conditions.cs` (reading
   conditions), `.Stability.cs`, `.Body.cs` (the index of writes and changes in a member body), `.Preconditions.cs`
   (a member table precondition over the arguments of a use), `.Positions.cs` (the range of a search position) and
@@ -162,11 +165,9 @@ constructor and the suppressor used to imitate.
   `VerifyAllAsync`, and there skips the testing library's pass that adds `#pragma warning disable <rule>` and expects
   every finding to go away. Unions are `union` declarations and `closed` records. Every rule that
   reads a union or a core type has a test where that type comes from a referenced assembly.
-- Demo: every case is a pair `demo/UnhappyPath/<Rule>_<Case>.cs` (each reported line ends in `// expect: <ID>`; a
-  finding without a source location names its file and line in the message, and that line ends in
-  `// expect without location: <ID>`) and
-  `demo/HappyPath/<Rule>_<Case>.cs` (the same job done correctly, silent under every rule). An UnhappyPath file
-  holds only the bugs its findings report, so its twin fixes those and keeps the file's public members and every
-  other value; `make eval` compares an agent's fix with the twin ([docs/EVAL.md](docs/EVAL.md)).
-  `demo/KnownGaps/` holds real bugs that still pass, each with its reason in `demo/FINDINGS.md`.
+- Demo: every case is a pair of an UnhappyPath file, whose reported lines end in `// expect: <ID>`, and its
+  HappyPath twin, which does the same job correctly and stays silent under every rule. An UnhappyPath file holds only
+  the bugs its findings report, so the twin fixes those and keeps the file's public members and every other value:
+  `make eval` compares an agent's fix with it. [demo/README.md](demo/README.md) has the layout and what `count.py`
+  checks; `demo/KnownGaps/` holds real bugs that still pass, each with its reason in `demo/FINDINGS.md`.
 - Spawn as many subagents as useful.
