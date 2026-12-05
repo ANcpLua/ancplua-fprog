@@ -20,13 +20,13 @@ public sealed class MemberTableRuntimeTests(TestContext testContext)
     [TestMethod]
     public void VectorDivision_FloatingPointByZeroThrowsNothing()
     {
-        Assert.IsTrue(double.IsPositiveInfinity(System.Numerics.Vector.Divide(new System.Numerics.Vector<double>(1.0), 0.0)[0]));
-        Assert.IsTrue(double.IsNaN(System.Numerics.Vector.Divide(System.Numerics.Vector<double>.Zero, System.Numerics.Vector<double>.Zero)[0]));
-        Assert.IsTrue(float.IsPositiveInfinity((new System.Numerics.Vector<float>(1f) / 0f)[0]));
-        Assert.IsTrue(float.IsNaN((System.Numerics.Vector<float>.Zero / System.Numerics.Vector<float>.Zero)[0]));
+        Assert.IsTrue(double.IsPositiveInfinity(Vector.Divide(new Vector<double>(1.0), 0.0)[0]));
+        Assert.IsTrue(double.IsNaN(Vector.Divide(Vector<double>.Zero, Vector<double>.Zero)[0]));
+        Assert.IsTrue(float.IsPositiveInfinity((new Vector<float>(1f) / 0f)[0]));
+        Assert.IsTrue(float.IsNaN((Vector<float>.Zero / Vector<float>.Zero)[0]));
         var zero = 0;
-        Assert.ThrowsExactly<DivideByZeroException>(() => new System.Numerics.Vector<int>(1) / zero);
-        Assert.ThrowsExactly<DivideByZeroException>(() => System.Numerics.Vector.Divide(new System.Numerics.Vector<int>(1), System.Numerics.Vector<int>.Zero));
+        Assert.ThrowsExactly<DivideByZeroException>(() => new Vector<int>(1) / zero);
+        Assert.ThrowsExactly<DivideByZeroException>(() => Vector.Divide(new Vector<int>(1), Vector<int>.Zero));
     }
 
     private const string RegisteredScheme = "fprog-probe-reg";
@@ -143,15 +143,15 @@ public sealed class MemberTableRuntimeTests(TestContext testContext)
                 Order(DateTime.MinValue, DateTime.MaxValue),
                 Order((1, 'ä'), (1, 'z')),
                 Order<DayOfWeek?>(DayOfWeek.Sunday, null),
-                OrderOneAfterZero<System.Numerics.BFloat16>(),
-                OrderOneAfterZero<System.Numerics.Decimal32>(),
-                OrderOneAfterZero<System.Numerics.Decimal64>(),
-                OrderOneAfterZero<System.Numerics.Decimal128>()
+                OrderOneAfterZero<BFloat16>(),
+                OrderOneAfterZero<Decimal32>(),
+                OrderOneAfterZero<Decimal64>(),
+                OrderOneAfterZero<Decimal128>()
             ];
             return (text, free);
         }
 
-        static int OrderOneAfterZero<T>() where T : System.Numerics.INumberBase<T>
+        static int OrderOneAfterZero<T>() where T : INumberBase<T>
         {
             return Order(T.One, T.Zero);
         }
@@ -194,16 +194,16 @@ public sealed class MemberTableRuntimeTests(TestContext testContext)
         };
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => (observed[0], observed[1]) = (1, 2));
 
-        Assert.ThrowsExactly<NotSupportedException>(() => _ = default(System.Numerics.Vector<decimal>) / 1m);
-        Assert.ThrowsExactly<NotSupportedException>(() => _ = System.Numerics.Vector.Divide(default(System.Numerics.Vector<char>), 'a'));
-        Assert.IsTrue(System.Numerics.Vector<byte>.IsSupported && System.Numerics.Vector<sbyte>.IsSupported
-                      && System.Numerics.Vector<short>.IsSupported && System.Numerics.Vector<ushort>.IsSupported
-                      && System.Numerics.Vector<int>.IsSupported && System.Numerics.Vector<uint>.IsSupported
-                      && System.Numerics.Vector<long>.IsSupported && System.Numerics.Vector<ulong>.IsSupported
-                      && System.Numerics.Vector<nint>.IsSupported && System.Numerics.Vector<nuint>.IsSupported
-                      && System.Numerics.Vector<float>.IsSupported && System.Numerics.Vector<double>.IsSupported);
-        Assert.IsFalse(System.Numerics.Vector<decimal>.IsSupported || System.Numerics.Vector<char>.IsSupported
-                       || System.Numerics.Vector<Half>.IsSupported || System.Numerics.Vector<bool>.IsSupported);
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = default(Vector<decimal>) / 1m);
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = Vector.Divide(default(Vector<char>), 'a'));
+        Assert.IsTrue(Vector<byte>.IsSupported && Vector<sbyte>.IsSupported
+                      && Vector<short>.IsSupported && Vector<ushort>.IsSupported
+                      && Vector<int>.IsSupported && Vector<uint>.IsSupported
+                      && Vector<long>.IsSupported && Vector<ulong>.IsSupported
+                      && Vector<nint>.IsSupported && Vector<nuint>.IsSupported
+                      && Vector<float>.IsSupported && Vector<double>.IsSupported);
+        Assert.IsFalse(Vector<decimal>.IsSupported || Vector<char>.IsSupported
+                       || Vector<Half>.IsSupported || Vector<bool>.IsSupported);
 
         Assert.ThrowsExactly<ArrayTypeMismatchException>(() => Array.Fill(covariant, 1));
         Array.Fill(covariant, "text");
@@ -475,7 +475,7 @@ public sealed class MemberTableRuntimeTests(TestContext testContext)
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => ln[0] = new ClearingNullable(ln));
         var ld = new System.Collections.Generic.List<BaseItem> { new(), new() };
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => ld[0] = new ClearingDerived(ld));
-        var lb = new System.Collections.Generic.List<System.Numerics.BigInteger> { 1, 2 };
+        var lb = new System.Collections.Generic.List<BigInteger> { 1, 2 };
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => lb[0] = (int)new ClearingBig(lb));
 
         // F7: string += object invokes virtual object.ToString() before set_Item.
@@ -494,15 +494,15 @@ public sealed class MemberTableRuntimeTests(TestContext testContext)
         Assert.ThrowsExactly<ArrayTypeMismatchException>(() => covSeg[^1] = 1);
 
         // F6: all 24 generic Vector / Vector<T> rows throw NotSupportedException on decimal and succeed on int.
-        var d0 = default(System.Numerics.Vector<decimal>);
-        var d1 = default(System.Numerics.Vector<decimal>);
+        var d0 = default(Vector<decimal>);
+        var d1 = default(Vector<decimal>);
         var decBuf = new decimal[16];
-        Assert.ThrowsExactly<NotSupportedException>(() => _ = System.Numerics.Vector.Abs(d0));
-        Assert.ThrowsExactly<NotSupportedException>(() => _ = System.Numerics.Vector.Clamp(d0, d0, d1));
-        Assert.ThrowsExactly<NotSupportedException>(() => _ = System.Numerics.Vector.Count(d0, 0m));
-        Assert.ThrowsExactly<NotSupportedException>(() => _ = System.Numerics.Vector.Dot(d0, d1));
-        Assert.ThrowsExactly<NotSupportedException>(() => _ = System.Numerics.Vector.Sum(d0));
-        Assert.ThrowsExactly<NotSupportedException>(() => _ = System.Numerics.Vector.ToScalar(d0));
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = Vector.Abs(d0));
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = Vector.Clamp(d0, d0, d1));
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = Vector.Count(d0, 0m));
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = Vector.Dot(d0, d1));
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = Vector.Sum(d0));
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = Vector.ToScalar(d0));
         Assert.ThrowsExactly<NotSupportedException>(() => _ = d0.Equals(d1));
         Assert.ThrowsExactly<NotSupportedException>(() => _ = d0.Equals((object)d1));
         Assert.ThrowsExactly<NotSupportedException>(() => _ = d0 + d1);
@@ -519,13 +519,13 @@ public sealed class MemberTableRuntimeTests(TestContext testContext)
         Assert.ThrowsExactly<NotSupportedException>(() => _ = -d0);
         Assert.ThrowsExactly<NotSupportedException>(() => _ = +d0);
         Assert.ThrowsExactly<NotSupportedException>(() => _ = d0.TryCopyTo(decBuf));
-        Assert.ThrowsExactly<NotSupportedException>(() => System.Numerics.Vector.StoreUnsafe(d0, ref decBuf[0]));
-        Assert.ThrowsExactly<NotSupportedException>(() => System.Numerics.Vector.StoreUnsafe(d0, ref decBuf[0], 0));
+        Assert.ThrowsExactly<NotSupportedException>(() => Vector.StoreUnsafe(d0, ref decBuf[0]));
+        Assert.ThrowsExactly<NotSupportedException>(() => Vector.StoreUnsafe(d0, ref decBuf[0], 0));
 
-        var i0 = default(System.Numerics.Vector<int>);
-        var i1 = default(System.Numerics.Vector<int>);
-        Assert.AreEqual(0, System.Numerics.Vector.Dot(i0 + i1, System.Numerics.Vector.Abs(i0)));
-        Assert.IsTrue(i0.TryCopyTo(new int[System.Numerics.Vector<int>.Count]));
+        var i0 = default(Vector<int>);
+        var i1 = default(Vector<int>);
+        Assert.AreEqual(0, Vector.Dot(i0 + i1, Vector.Abs(i0)));
+        Assert.IsTrue(i0.TryCopyTo(new int[Vector<int>.Count]));
 
         // F7: += "a" + obj, = $"{obj}", and IFormattable interpolation clear the list before set_Item;
         // += on an IFormattable without ToString() override calls object.ToString() and leaves the list intact.
@@ -634,7 +634,7 @@ public sealed class MemberTableRuntimeTests(TestContext testContext)
 
     private sealed class DerivedItem : BaseItem;
 
-    private sealed class ClearingBig(System.Collections.Generic.List<System.Numerics.BigInteger> list)
+    private sealed class ClearingBig(System.Collections.Generic.List<BigInteger> list)
     {
         public static implicit operator int(ClearingBig value)
         {
@@ -642,7 +642,7 @@ public sealed class MemberTableRuntimeTests(TestContext testContext)
             return 0;
         }
 
-        private readonly System.Collections.Generic.List<System.Numerics.BigInteger> _list = list;
+        private readonly System.Collections.Generic.List<BigInteger> _list = list;
     }
 
     private sealed class ClearingToString(System.Collections.Generic.List<string> list)
@@ -690,8 +690,8 @@ public sealed class MemberTableRuntimeTests(TestContext testContext)
     ///     Measures the 94 generic <c>Vector</c> / <c>Vector&lt;T&gt;</c> members surfaced by candidate signal 6
     ///     (docs/model/purity.md, "The member table"): every one throws <see cref="NotSupportedException" /> on
     ///     unsupported element types, <c>CreateHarmonicSequence</c> also throws <see cref="DivideByZeroException" /> on
-    ///     integral zero lane denominators (succeeding on <c>float</c>/<c>double</c>), the 12 supported types succeed on
-    ///     all 80 lane/shift members and 3 other sequence factories, and <c>Vector&lt;T&gt;.IsSupported</c> never throws.
+    ///     integral zero lane denominators (succeeding on <c>float</c>/<c>double</c>), the 80 lane and shift members and 3
+    ///     other sequence factories succeed on <c>float</c>, with spot checks on <c>int</c> and <c>double</c>, and <c>Vector&lt;T&gt;.IsSupported</c> never throws.
     /// </summary>
     [TestMethod]
     public void VectorSignal6Candidates_Measure()

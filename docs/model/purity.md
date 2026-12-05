@@ -55,7 +55,7 @@ analyzer DLL, so the DLL carries the table as data and reads no resource.
   generic form of it), excluding `IsSupported` itself and compiler-named C# 14 extension grouping members (`<G>$...`,
   covered by their static implementation accessors such as `Vector.get_E<T>`, resolved via
   `AssociatedExtensionImplementation`). On the
-  11.0.100 reference pack, only `System.Numerics.Vector<T>` declares `IsSupported`, and signal 6 adds 94 previously
+  11.0.100 reference pack, `System.Numerics.Vector<T>` is the only generic Pure type that declares `IsSupported`, and signal 6 adds 94 previously
   undocumented generic `Vector` / `Vector<T>` candidates (all measured to throw `NotSupportedException` for unsupported
   element types in `MemberTableRuntimeTests.VectorSignal6Candidates_Measure`). `scripts/member_candidates.py` lists
   the candidates; two runs over one SDK write the same bytes.
