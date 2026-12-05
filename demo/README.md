@@ -1,6 +1,7 @@
 # Demo for ANcpLua.Fprog.Analyzers
 
-One C# file per case, named after the rule and the case it tests. Every case exists twice:
+One C# file per case, named after the rule and the case it tests. Every case is a pair, and a gap the rules
+still miss would stand alone:
 
 | Folder | Content | Must report |
 | --- | --- | --- |
@@ -8,7 +9,7 @@ One C# file per case, named after the rule and the case it tests. Every case exi
 | `HappyPath/<Case>.cs` | the same job done correctly | nothing |
 | `KnownGaps/<Case>.cs` | real bugs that the analyzers do not report (open decisions, see `FINDINGS.md`) | nothing, on purpose |
 
-The three demo projects compile with the analyzers of this repository (`../ANcpLua.Fprog.Analyzers/ANcpLua.Fprog.Analyzers.csproj` as analyzer
+The four projects of `Demo.slnx` (the three below and `ReferencedTypes`) compile with the analyzers of this repository (`../ANcpLua.Fprog.Analyzers/ANcpLua.Fprog.Analyzers.csproj` as analyzer
 reference), with nullable enabled and .NET 11's default language version, C# 15.
 
 The demo sets no severity, so each finding has its rule's default severity. The rules of category `Functional` run

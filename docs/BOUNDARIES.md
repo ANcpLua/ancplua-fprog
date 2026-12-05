@@ -92,17 +92,14 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   (`new T[size]`, an array initializer, a collection expression without a spread). A `stackalloc` span, an array in a
   field and an array from a call need a test of their own size: after `var slots = values.ToArray();`, test
   `slots.Length`, since a test on `values` says nothing about `slots`. A write into a multidimensional array or into
-  an element of an element reports with or without a test, as the read does. In the same way an array is known to be
-  of exactly its static type only where a local holds it from its creation with that type
-  ([Covariant arrays](rules/FP0302.md#covariant-arrays)): a write into an `object[]`, an interface array or an array
-  of a class that is not sealed from a parameter, a field or a call reports also where that array happens to be
-  exact, as after `var copy = values.ToArray();`. Create the array in the member instead, as `object[] copy = [.. values];`.
-  The same holds for a writable `Span<T>` or `Memory<T>` over such an array or `ArraySegment<T>` (`exact(array)`,
-  `exact(segment)`) and for a store through `ArraySegment<T>`'s indexer (`exact(this)`): a non-covariant
-  `ArraySegment<T>`, or one built in place (or in a single-assignment, unaliased local) from `default`,
-  `new ArraySegment<T>()`, `ArraySegment<T>.Empty` or an exact array, passes once any `int` bounds (or the implicit
-  `System.Index` indexer `seg[^1]`) are proved, while a covariant `ArraySegment<T>` parameter reports and `AsSpan`'s
-  `Index`/`Range` overloads report at every use.
+  an element of an element reports with or without a test, as the read does. Which arrays are of exactly their static type
+  is defined in [Covariant arrays](rules/FP0302.md#covariant-arrays): an array created in place, and a local or a
+  readonly field that receives only arrays created with exactly that type. A write into an `object[]`, an interface
+  array or an array of a class that is not sealed from a parameter, a call, a field that is not readonly or receives
+  another value, or a field of a referenced assembly reports also where that array happens to be exact, as after
+  `var copy = values.ToArray();`. Create the array in the member instead, as `object[] copy = [.. values];`. The same
+  holds for a writable `Span<T>` or `Memory<T>` over such an array and for a store through `ArraySegment<T>`
+  (`exact(...)`, [The member table](model/purity.md#the-member-table)).
 - FP0303 (b) relies on nullable annotations.
 - FP0405 reads the result types that a member writes, the values its caller receives. A flag tuple that a field,
   a parameter or a local holds, or that `var` or a lambda without a written return type infers, is left to the
@@ -120,13 +117,8 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   every member of a type named in `fprog_pure_apis`. Such a member can fail: as of the 11.0.100 reference pack,
   `new DateOnly(year, month, day)` documents no exception and has no row. A gap of this kind closes with a row in
   `scripts/member_hand_candidates.tsv`, as the span overloads of `Encoding.GetString`, `GetCharCount` and
-  `GetByteCount` got theirs on 2026-12-01. A static mirror of an `Enumerable` candidate gets its signal from the
-  member it mirrors (signal 5, [The member table](model/purity.md#the-member-table)): the 11.0.100 reference pack
-  documents `ImmutableArrayExtensions.ToDictionary` without its `ArgumentException`, and on 2026-12-05 that signal
-  gave its four overloads their rows. Likewise, a member of a generic Pure type with a static `IsSupported` property
-  (and generic static methods taking or returning an uninstantiated form of it) gets signal 6: on 2026-12-05 that
-  surfaced the 94 XML-undocumented generic `Vector` / `Vector<T>` members (`Vector<T>.IsSupported` itself is excluded
-  and never throws).
+  `GetByteCount` got theirs on 2026-12-01; candidate signals 5 and 6 closed two such gaps on 2026-12-05
+  ([The member table](model/purity.md#the-member-table)).
 - A `Length` or `Count` that a System type declares is read as a size, so it is taken to be at least 0, also when the
   receiver is a source type that implements it, such as `IReadOnlyCollection<T>.Count` over a class whose `Count`
   returns -1 (read in `PartialUseGuards.IsSize` on 2026-12-05). Such a type breaks the contract of the interface;
@@ -177,16 +169,14 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   DateTimeFormatInfo.InvariantInfo)` passes, although that provider leaves numbers to the current culture.
 - Format and constant facts are decided by the runtime that runs the compiler, .NET 11 with the pinned SDK, and a
   sample stands for every value of its type: whether a format is valid does not depend on the value, apart from the
-  edge of a representable range (the numeric limit below). `DateOnly`, `TimeOnly`, `Half`, `Int128`, `UInt128`,
+  edge of a representable range (the numeric limit above). `DateOnly`, `TimeOnly`, `Half`, `Int128`, `UInt128`,
   `nint`, `nuint` and the types of `System.Numerics` other than `BigInteger` and `Complex` have no sample, so their
   format rows report at every use; as of the 11.0.100 reference pack, `DateOnly.ToString(format)` and `DateOnly.TryParseExact` have no
   row. `ParseExact` keeps reporting with a valid constant format, since it throws on text that does not match.
-- Hidden-unless conditions exist for `DateTime.ToString(format, provider)`, the `TryParseExact` overloads of
-  `DateTime` and `DateTimeOffset`, the ten untyped `Array` and `ArrayList` `Sort` and `BinarySearch` overloads that
-  take an `IComparer` (`comparer(comparer) || culturefree(comparer)`), and the string-only `Uri.TryCreate` overloads (`(string, UriKind, out Uri)`,
-  `(string, in UriCreationOptions, out Uri)`) and `Uri.IsWellFormedUriString(string, UriKind)` (`address(...)`). Other
-  `hidden` rows report at every use, among them `DateTime.ToString(format)`, `ParseExact`, the `CultureInfo` lookups by
-  name, and the base-`Uri` overloads of `Uri.TryCreate`.
+- Only the rows with a hidden-unless condition ([FP0102](rules/FP0102.md), [The member
+  table](model/purity.md#the-member-table)) can stay silent on a `hidden` member; every other `hidden` row reports at
+  every use, among them `DateTime.ToString(format)`, `ParseExact`, the `CultureInfo` lookups by name, and the
+  base-`Uri` overloads of `Uri.TryCreate`.
 - Results of transcendental floating-point functions (`Math.Sin`, `Math.Exp`, `Math.Pow`, …) can differ in their
   last bits between platforms. The member table gives them no `hidden` class, it records their failures at most, and
   no rule reports the difference.
@@ -196,12 +186,9 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   pointers or byref-like types; those rows rest on the two passes. Three blind samples, each measured afresh, found
   a wrong class or precondition in 3 of 120 rows (2.5 %), 4 of 100 (4 %) and 3 of 100 (3.0 %), 10 of 320 in all;
   each pattern behind an error was then corrected across the table. On 2026-12-04 an audit checked all 3,740 rows
-  again, each with a probe on SDK 11.0.100 (linux-x64, ICU 74.2, invariant culture, UTC): 3,044 rows stood, 178
-  differed, and 518 depend on the platform, the time zone, the culture or ICU data, which one Linux machine does not
-  decide. Of the 178, 164 differed in their class or precondition (4.4 % of the table) and 14 in their instead alone.
-  The probes behind the 178 ran again the same day on osx-arm64, under the audit's conditions and under the Mac's own
-  culture and zone (en-AT, Europe/Vienna): each member failed and succeeded where the audit recorded it, and 161 rows
-  went into the table, six of them with an instead that differs from the proposal. Seventeen stay as they were. Five describe an indexer that the positional or the dictionary form
+  again with a probe each on SDK 11.0.100 (linux-x64, ICU 74.2, invariant culture, UTC) and its differences were
+  measured again on osx-arm64; what went into the table is in the CHANGELOG under 0.12.0. Seventeen proposed changes
+  stay out, and these uses pass for that reason. Five describe an indexer that the positional or the dictionary form
   decides before the table: `((IList)new int[2, 1])[0]` and `ArrayList.Adapter(new int[2, 1])[0]` threw
   `ArgumentException` with a `Count` of 2, and the second key without `IComparable` written through the indexer of a
   `SortedDictionary<TKey, TValue>`, a `SortedList<TKey, TValue>` or the builder of an
@@ -214,25 +201,14 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   `Type`, also `typeof(Order).GetInterfaces()`, which cannot fail: they threw on the modified type of a field, and all
   but `GetGenericArguments` on a signature type from `Type.MakeGenericMethodParameter`. One would report `SetItems`
   of an `ImmutableSortedDictionary<TKey, TValue>` by its key type, also on a dictionary created with a comparer that
-  orders the keys, where it cannot fail and which its instead names as the way out. Four the audit itself rated low. The two rows of
-  `string.Join(separator, value, startIndex, count)` went in with both: the test of the range that the audit asked
-  for, since `Skip` and `Take` alone give fewer elements in place of a failure, and then `Skip` and `Take`, since the
-  rows have no precondition and the test alone would leave the finding in place. The 518 platform-, zone-, culture-
-  and ICU-dependent rows were then measured on osx-arm64 the same day (including supplementary multi-culture and
-  overload probes, plus the `hidden` kinds of the rows changed earlier): 53 rows went in (1 added, 52 updated,
-  bringing the table to 3,741 rows): `Comparer.Default` and 18 untyped `Array`/`ArrayList` `Sort` and `BinarySearch`
-  overloads (`hidden(culture)`, guarded by `comparer(comparer)` on the 10 `IComparer` overloads), 11 `string` and
-  `StringNormalizationExtensions` normalization overloads (`hidden(platform)`), and 23 `Vector`/`Vector<T>` messages
-  (19 that previously named the Shell type `Vector128`, plus `CreateScalarUnsafe`, `Vector<T>.CopyTo(Span<byte>)`,
-  `TryCopyTo(Span<byte>)` and the indexer `Vector<T>.Item`, which previously named `Vector.CreateScalar`, the
-  `Vector<T>` indexer or `Vector<T>.Count`). Two proposed `Decimal64` explicit conversions to `IntPtr` and
-  `UIntPtr` stay out because both measured machines are 64-bit (`IntPtr.Size == 8`). The two rows of `new string(sbyte*)` keep
-  `hidden(platform)` although linux-x64 and osx-arm64 both decoded the bytes as UTF-8, like `Encoding.UTF8`: no
-  Windows machine, where the system code page could apply, was measured, and FP0107 reports the pointer in the core
-  in any case. The remaining rows of the 518
-  stood. A remaining error reports correct code or leaves a failing use silent; correct its row, and
-  `make member-table` checks the format. The probes, raw output and summaries of the 2026-12-04 audit, the osx-arm64 ledgers and harness, and the
-  review verdicts are in the private repository `ANcpLua/neon-handoff-2026-12-04`, folder `fprog-evidence`.
+  orders the keys, where it cannot fail and which its instead names as the way out. Four the audit itself rated low.
+  Two proposed `Decimal64` explicit conversions to `IntPtr` and `UIntPtr` stay out because both measured machines are
+  64-bit (`IntPtr.Size == 8`). The two rows of `new string(sbyte*)` keep `hidden(platform)` although linux-x64 and
+  osx-arm64 both decoded the bytes as UTF-8, like `Encoding.UTF8`: no Windows machine, where the system code page could
+  apply, was measured, and FP0107 reports the pointer in the core in any case. A remaining error reports correct code
+  or leaves a failing use silent; correct its row, and `make member-table` checks the format. The probes, raw output
+  and summaries of the 2026-12-04 audit, the osx-arm64 ledgers and harness, and the review verdicts are in the
+  private repository `ANcpLua/neon-handoff-2026-12-04`, folder `fprog-evidence`.
 - A value returned in place of a failure, such as `-1`, `0m` or `""`, looks like any other value. No rule tells
   it from a real result.
 - FP0901 reports switches in source. `[assembly: SuppressMessage("…", "FP0901")]` or `[module: …]` without a target
@@ -246,10 +222,9 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
 - Removing `[Fprog.FunctionalCore]` from a type takes it out of the core, and the core rules with it. The README
   leads with `[assembly: Fprog.FunctionalCore]` on the project that owns the domain, where no per-type attribute
   exists to remove; the per-type attribute is the form for a project that mixes core and shell types.
-- The analyzers other than FP0901 skip generated code (`GeneratedCodeAnalysisFlags.None`). FP0901 reports
-  `[GeneratedCode]` (including `[assembly:]` and `[module:]`, only where the walk through symbols with one
-  declaration reaches it), `<auto-generated>` headers and generated file names that cover a declaration carrying
-  `[Fprog.FunctionalCore]` in the same declaration part, in source. What stays a boundary: a file with
+- The analyzers other than FP0901 skip generated code (`GeneratedCodeAnalysisFlags.None`); FP0901 reports the marks of
+  generated code over a declaration that carries `[Fprog.FunctionalCore]` ([FP0901](rules/FP0901.md)). What stays a
+  boundary: a file with
   `generated_code = true` in `.editorconfig` or `.globalconfig` (the consuming project's switch), marks over code
   without `[Fprog.FunctionalCore]` in the marked declaration part (the generated part of a partial type whose attribute
   stands in the hand-written part, and everything under `[assembly: Fprog.FunctionalCore]` alone), and the package's

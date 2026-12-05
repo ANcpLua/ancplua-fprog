@@ -1,4 +1,5 @@
 > The rule files under [rules](rules) are the source of truth for the analyzer catalog, and [CLAUDE.md](../CLAUDE.md) lists them. This document explains its functional-programming principles.
+> A bullet under "C# Semantic Violations" marked **(keine Regel)** states a principle that no rule of the catalog checks; the bullet says which rule covers the neighbouring case. As of 2026-12-05 four bullets carry the mark.
 
 # Textbook Specification: Functional Programming (FP) Rules for C# Static Analysis
 
@@ -13,7 +14,7 @@
   * **Starke Reinheit:** Keinerlei Mutation, auch nicht lokal.
   * **Beobachtbare Reinheit (Weak / Observational Purity):** Eine Funktion darf intern lokal begrenzten, veränderlichen Zustand nutzen (z. B. lokale Schleifenvariablen, `Span<T>` oder einen lokalen `StringBuilder`), solange dieser Zustand niemals nach außen entweicht und die Funktion nach außen streng deterministisch und referenziell transparent bleibt.
 * **C# Semantic Violations (Analyzer Rules):**
-  * **Kein Ergebnis ohne Eingabe / Kein Aufruf ohne Rückgabe:** Eine reine Funktion darf weder `void` noch ein untypisiertes `Task`/`ValueTask` zurückgeben (ein Aufruf ohne Rückgabewert existiert nur für seinen Seiteneffekt). Eine parameterlose Funktion ist nur dann rein, wenn sie eine unveränderliche Konstante zurückgibt.
+  * **Kein Ergebnis ohne Eingabe / Kein Aufruf ohne Rückgabe:** Eine reine Funktion darf weder `void` noch ein untypisiertes `Task`/`ValueTask` zurückgeben (ein Aufruf ohne Rückgabewert existiert nur für seinen Seiteneffekt); FP0101 meldet `void`, FP0802 jeden Typ aus `System.Threading.Tasks` im Kern. **(keine Regel)** Eine parameterlose Funktion ist nur dann rein, wenn sie eine unveränderliche Konstante zurückgibt; keine Regel prüft die Parameterzahl, FP0102 meldet die versteckten Eingaben, die eine solche Funktion stattdessen liest.
   * **Keine impliziten Eingaben (Hidden Inputs):** Verbot von Lesezugriffen auf veränderliche statische Felder, globale Singletons, Uhren (`DateTime.Now`), Zufallsgeneratoren (`Random`, `Guid.NewGuid`) oder Umgebungsvariablen.
   * **Keine impliziten Ausgaben (Hidden Outputs):** Verbot von `ref`- und `out`-Parametern, von Mutation des Speichers des Aufrufers (auch über Referenzen in Werttypen) und von I/O-Operationen.
 
@@ -44,7 +45,7 @@
 * **C# Semantic Violations (Analyzer Rules):**
   * **Exceptions als Kontrollfluss:** Das Werfen von Exceptions (`throw`) oder das Aufrufen bekannter partieller Methoden (`int.Parse`, `.First()`, Dictionary-Indexer `dict[key]`) innerhalb der Domänenlogik.
   * **Null als impliziter Fehlerwert:** Rückgabe von `null` statt eines expliziten `Option<T>`- oder Union-Typs.
-  * **Ungeprüfte Konstruktoren auf Value Objects:** Öffentliche Konstruktoren auf eingeschränkten Domänentypen, die das Umgehen der Smart-Constructor-Fabrikmethode (`TryCreate` / `Parse` -> `Result<T>`) erlauben.
+  * **Ungeprüfte Konstruktoren auf Value Objects (keine Regel):** Keine Regel prüft Konstruktoren auf Value Objects; FP0301 meldet im Kern das `throw` eines Konstruktors, der ungültige Eingaben ablehnt. Öffentliche Konstruktoren auf eingeschränkten Domänentypen, die das Umgehen der Smart-Constructor-Fabrikmethode (`TryCreate` / `Parse` -> `Result<T>`) erlauben.
 
 ---
 
@@ -57,7 +58,7 @@
   * **Prinzip „Make Illegal States Unrepresentable“:** Wenn ein Zustand nur in bestimmten Phasen gültige Felder besitzt (z. B. hat eine Frage nur im Zustand `Answered` einen Antworttext, nicht im Zustand `Pending`), darf dies *nicht* als Produkttyp mit optionalen Feldern (`bool IsAnswered; string? AnswerText;`) modelliert werden, sondern muss als Summentyp (`Pending | Answered(string Text) | Dismissed`) definiert sein.
 * **C# Semantic Violations (Analyzer Rules):**
   * **Offene Vererbungshierarchien für ADTs:** Ein Summentyp muss eine geschlossene Menge an Varianten bilden. Basistypen müssen `abstract` mit eingeschränkter Vererbung sein, und jede konkrete Variante (Leaf Type) muss `sealed` sein.
-  * **Bool-Flags & Null-Kombinationen (Product Type Smell):** Records mit mehreren `bool`-Statusfeldern oder mehreren voneinander abhängigen Nullable-Properties, die implizite Zustandsautomaten darstellen.
+  * **Bool-Flags & Null-Kombinationen (Product Type Smell) (keine Regel):** Records mit mehreren `bool`-Statusfeldern oder mehreren voneinander abhängigen Nullable-Properties, die implizite Zustandsautomaten darstellen. Keine Regel prüft solche Records. FP0405 meldet nur das Flag-Tupel, ein Tupel aus einem `bool` und einem Element anderen Typs, im Ergebnistyp eines Members und in einem positionalen Record-Parameter; ein `bool`, der eigene Daten trägt, gehört laut FP0405 in einen Record.
 
 ---
 
@@ -91,7 +92,7 @@
   * Ändert sich die eingefangene Variable oder das eingefangene Objekt nach der Erzeugung der Closure, liefert dieselbe Funktion bei gleichen Argumenten zu unterschiedlichen Zeitpunkten unterschiedliche Ergebnisse – die Closure verliert ihre referenzielle Transparenz und wird zu einem versteckten, zustandsbehafteten Objekt.
 * **C# Semantic Violations (Analyzer Rules):**
   * **Capture veränderlicher Bindungen:** Eine Lambda-Funktion oder lokale Funktion fängt eine lokale Variable oder einen Parameter ein, der nach seiner Initialisierung (im äußeren Scope oder innerhalb der Closure) neu zugewiesen wird.
-  * **Capture veränderlicher Objekte (`this` oder Services):** Eine Closure fängt eine Referenz auf ein Objekt (inklusive `this`) ein, das nicht streng unveränderlich (gemäß Regel 2) ist oder I/O-Abhängigkeiten hält. (`static`-Lambdas sind immer sicher).
+  * **Capture veränderlicher Objekte (`this` oder Services) (keine Regel):** Eine Closure fängt eine Referenz auf ein Objekt (inklusive `this`) ein, das nicht streng unveränderlich (gemäß Regel 2) ist oder I/O-Abhängigkeiten hält. (`static`-Lambdas sind immer sicher). FP0701 prüft nur eingefangene lokale Variablen und Parameter, die nach ihrer Deklaration neu zugewiesen werden; die Felder und Properties eines Kerntyps, also den Zustand hinter `this`, halten FP0201 bis FP0203 unveränderlich, und FP0801 meldet Shell-Typen im Kern.
 
 ---
 

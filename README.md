@@ -76,8 +76,8 @@ The build fails with:
 
 ```text
 Orders.cs(9,24): error FP0101: 'AddLine' has a void result; return what it computes instead: the new state as a 'with' copy or a new record, a result value for an outcome that can fail, or a Func delegate in place of an Action delegate
-Orders.cs(9,76): error FP0104: Leave the data reached from parameter 'lines' unchanged and return a changed copy instead: a 'with' expression for a record, a new immutable collection for elements
-Orders.cs(11,61): error FP0302: 'First' fails for some inputs; return the failure as Fprog.Option<T> or Fprog.Result<T, TError>, which the package compiles into the project that defines FPROG_TYPES; instead of 'First': a list pattern [var first, ..], or FirstOrDefault() over a nullable element type
+Orders.cs(9,76): error FP0104: Leave the data reached from parameter 'lines' unchanged and return a changed copy instead: a 'with' expression for a record, a new immutable collection for elements. Change the return type to include the updated state alongside any computed result, instead of discarding the update.
+Orders.cs(11,61): error FP0302: 'First' fails for some inputs; instead of 'First': a list pattern [var first, ..], or FirstOrDefault() over a nullable element type. Return the failure as Fprog.Option<T> or Fprog.Result<T, TError> (which the package compiles into the project that defines FPROG_TYPES) rather than a stand-in value such as 0, "" or an empty collection, and fail the whole result, not each element, when a batch fails on any bad element.
 ```
 
 The attribute is the opt-in, so the rules it switches on report errors by default (category `Functional`): a finding
@@ -190,7 +190,7 @@ For a type parameter, the most derived class constraint determines those cases.
 | FP0105 | `Functional` | Error | a change of state after construction | return a new instance |
 | FP0106 | `Functional` | Error | formatting, parsing, comparing, sorting or searching by the current culture, including LINQ to Objects `orderby` on a string key, sorting with `Comparer<string>.Default`, searching a string span with a string as the comparable, and creating a sorted collection of strings without a comparer (`names.ToImmutableSortedSet()`, `ImmutableSortedSet<string>.Empty`, `new SortedSet<string>()`) | pass an explicit culture for formatting and parsing, `StringComparison.Ordinal` for comparison, or `StringComparer.Ordinal` for sorting, binary search and sorted collections, as in `names.ToImmutableSortedSet(StringComparer.Ordinal)` |
 | FP0107 | `Functional` | Error | a pointer or `unsafe` code | `Span<T>`, `ReadOnlySpan<T>`, `Memory<T>` |
-| FP0201 | `Functional` | Error | a field without `readonly` or `const` | `readonly`, and a new instance for a new value |
+| FP0201 | `Functional` | Error | a field without `readonly` or `const`, or a primary-constructor parameter that a member writes | `readonly`, and a new instance for a new value |
 | FP0202 | `Functional` | Error | a property with a `set` accessor | `init` or get-only, and a `with` copy |
 | FP0203 | `Functional` | Error | a mutable collection or writable memory in a field or property of a core type: record, class, struct, interface or static class, instance or static | `ImmutableArray<T>`, `ImmutableList<T>`, `ImmutableDictionary<TKey, TValue>`, a frozen collection; an `ImmutableSortedSet` or `ImmutableSortedDictionary` with `StringComparer.Ordinal` when the order leaves the collection |
 | FP0301 | `Functional` | Error | `throw`, a `Throw…` helper, a `[DoesNotReturn]` call | return `Fprog.Result<T, TError>` or `Fprog.Option<T>`, or an error case of a union of your own |
@@ -210,7 +210,7 @@ For a type parameter, the most derived class constraint determines those cases.
 
 | ID | Category | Severity | In the source, the rule reports | Write instead |
 | --- | --- | --- | --- | --- |
-| FP0901 | `Functional` | Error | a switch that turns a rule off for core code: a `#pragma warning disable` that names an `FP` rule, or no rule, over lines of a core type; a `[SuppressMessage]` or `[UnconditionalSuppressMessage]` with an `FP` check id on a core type or inside one, or at assembly or module level where it applies to core code. An attribute's finding has no location, since the attribute would suppress one inside its symbol; the message names its file and line | change the code as the finding says; a rule is switched off in the project's `.editorconfig` |
+| FP0901 | `Functional` | Error | a switch that turns a rule off for core code: a `#pragma warning disable` that names an `FP` rule, or no rule, over lines of a core type; a `[SuppressMessage]` or `[UnconditionalSuppressMessage]` with an `FP` check id on a core type or inside one, or at assembly or module level where it applies to core code. An attribute's finding has no location, since the attribute would suppress one inside its symbol; the message names its file and line. Also a mark of generated code over a declaration that carries `[Fprog.FunctionalCore]` ("Configure" below) | change the code as the finding says; a rule is switched off in the project's `.editorconfig` |
 
 The exact definition of each rule, including the span it reports, is in the rule's file under
 [docs/rules](https://github.com/ANcpLua/ancplua-fprog/tree/main/docs/rules).
@@ -239,7 +239,8 @@ the source visible in the core; in `.editorconfig` the decision is the project's
 
 `.editorconfig`, `.globalconfig`, the project files and `Directory.Build.*` hold the project's switches: a severity,
 `<NoWarn>`, `<WarningsNotAsErrors>`, `<TreatWarningsAsErrors>` and the analyzers a project references. FP0901
-reports the switches in the source, `#pragma warning disable` and `[SuppressMessage]`, and leaves these files alone,
+reports the switches in the source, `#pragma warning disable` and `[SuppressMessage]` (and the marks of generated code
+below), and leaves these files alone,
 so review them after an agent has worked on the repository.
 
 Generated code holds no findings, core types included: a file the compiler takes as generated by its name (such as
@@ -278,7 +279,7 @@ fail, read a hidden input or change state, covers the .NET framework. `System.Te
 
 ```bash
 make tools             # restore the local tools (ReSharper CLI, RefTrace)
-make check             # member table, build, tests, InspectCode, RefTrace
+make check             # member table, docs, build, tests, InspectCode, RefTrace
 python3 demo/count.py  # every rule on a wrong and a correct example
 make pack              # artifacts/package/ANcpLua.Fprog.Analyzers.<version>.nupkg
 ```

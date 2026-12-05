@@ -2,12 +2,17 @@
 
 The playbook's conventions say that a finding tells the reader what to write instead. `make eval` turns that claim
 into one number per rule: how often a coding agent that sees the finding and nothing else of the repository turns
-the wrong file into a right one. This file holds the method, the checks of the harness, a smoke run and a reduced run
-over every demo pair with its reruns. The reduced run showed that gate 3 measured the demo pairs as much as the
-messages ("Reduced run"); with the twins aligned across three runs, 74 of 93 cases did the same job ("Twins aligned,
-reruns"). After the message, pair, gate 2 and rubric changes through `1604b83`, one single-trial pass over all 93 pairs
-gives **74 of 93** with the same job (**74 of 92** without the documented gate 3 limit `Fp0102_HashCodeAsData`; **92 of
-93** silent with no exit; 48 executed) ("Clean baseline across all 93 pairs").
+the wrong file into a right one. This file holds how to run it (also on an API key and with Gemini 4 Neon), the
+method, the checks of the harness, and the runs in the order they were measured: a smoke run, a reduced run over every
+demo pair and its reruns, the message and pair changes they led to, arm B against arm A, a clean baseline over all
+pairs, and the audit of ten pairs on 2026-12-04. Each run is a snapshot of the demo at its commit; the demo held 93
+pairs from 2026-12-01 to `1604b83` and holds 101 as of 2026-12-05.
+
+The reduced run showed that gate 3 measured the demo pairs as much as the messages ("Reduced run"). After the message,
+pair, gate 2 and rubric changes through `1604b83`, one single-trial pass over the 93 pairs of that day gave **74 of
+93** with the same job (**74 of 92** without the documented gate 3 limit `Fp0102_HashCodeAsData`; **92 of 93** silent
+with no exit; 48 executed) ("Clean baseline across all 93 pairs"). The full run over every pair is still pending
+("Full run").
 
 ## Run it
 
@@ -22,8 +27,10 @@ python3 -B scripts/eval.py rescore artifacts/eval/<run>/results.json <kept work 
 python3 -B scripts/eval.py rejudge artifacts/eval/<run>/results.json [--rubric FILE]     # gate 3 again, from the artifacts
 ```
 
-Parameters: `RULES`, `CASES`, `TRIALS` (3), `ARMS` (`A,B`), `MODEL` (`sonnet`, any `claude --model` value) and
-`JUDGE_MODEL` (the model of gate 3's judge, `MODEL` by default). A run writes `artifacts/eval/<run>/results.json`
+Parameters: `RULES`, `CASES`, `TRIALS` (3), `ARMS` (`A,B`), `MODEL` (`sonnet`; any `claude --model` value, or a
+`gemini-*` model, "With Gemini 4 Neon"), `EFFORT` (the thinking level of a Gemini session, `low` by default; a Claude
+session ignores it), `JUDGE_MODEL` (the model of gate 3's judge: `MODEL` by default, `opus` when `MODEL` is a
+`gemini-*` model) and `MAX_COST_USD` (0, no limit; "On an API key"). A run writes `artifacts/eval/<run>/results.json`
 (after every trial, so an interrupted run keeps what it measured), `table.md`, and per trial the prompt, the
 session's stream-json transcript and the resulting file. The scratch projects, about 440 KB per trial, go away at the
 end of the run; `--keep-work` (on `scripts/eval.py run`) keeps them. `make check` leaves `make eval` out: every trial
@@ -50,8 +57,8 @@ no skills or MCP servers, 0.011 USD.
 When `--model` (`MODEL`) starts with `gemini-` (for example `gemini-4-neon`), `scripts/eval.py` runs
 `@google/gemini-cli@0.72.0` through Bun (`bun x --bun`, resolved via `mise which bun` from `~` with fallback to `PATH`
 when `mise` is absent or times out) instead of `claude -p`. Before any session starts, `scripts/eval.py` refuses any
-`gemini-*` model that has no entry in `GEMINI_PRICES` and refuses any `gemini-*` `--judge-model` (also for `rescore`,
-`rejudge` and `selftest`). `FPROG_EVAL_GEMINI_API_KEY_FILE` is
+`gemini-*` model that has no entry in `GEMINI_PRICES` and refuses any `gemini-*` `--judge-model` (also for `rescore`
+and `rejudge`, and a `gemini-*` `selftest --model`, which names the judge there). `FPROG_EVAL_GEMINI_API_KEY_FILE` is
 required and stops before any session if unset, unreadable or empty (`make` never sets it). Each trial gets its own
 isolated `GEMINI_CLI_HOME` outside the project folder (`0600` `.gemini/settings.json`): user `~/.gemini` and
 `~/.agents` stay out, `context.fileName` is `["AGENTS.md"]`, `tools.core` allows only the six file/shell tools
@@ -61,7 +68,8 @@ isolated `GEMINI_CLI_HOME` outside the project folder (`0600` `.gemini/settings.
 (`EFFORT`, default `low`). After every session `scripts/eval.py` reads `stats.models` and stops the run immediately
 (`SystemExit`, recorded in `results.json`'s `stopped` field) if any other model ran or if billable per-model usage is
 missing or unpriced (missing `result` event or empty `stats.models`), so `--max-cost-usd` never keeps running on
-unaccounted `0.0` sessions. Output tokens billed include thinking tokens (`total_tokens - input_tokens - output_tokens`);
+unaccounted `0.0` sessions. Output tokens billed include thinking tokens, read from `tokens.thoughts` of each model in
+`stats.models`, or computed as `total_tokens - input_tokens - output_tokens` where a model reports no `tokens` object;
 `gemini-4-neon` prices come from `ai.google.dev/gemini-api/docs/pricing` (checked 2026-12-03: 3.00 USD / 1M uncached
 input, 0.15 USD / 1M cached input, 15.00 USD / 1M output + thinking). Gate 3 keeps a Claude judge (`opus` by default
 when `MODEL=gemini-*`), or `--no-judge` records `pending_judge` for a later `rejudge` pass.
@@ -85,7 +93,8 @@ Measured 2026-12-04 with key `neon-review` (`gemini-4-neon`, `effort: low`, sing
   `touched_repository: false`, 5 tool calls, gate 1 `silent: true`, gate 2 `no exit: true`, gate 3 `pending_judge`
   (`EvalTool compare` caught `recipients == 0` vs `recipients > 0` on negative inputs). Usage: 15,792 uncached input,
   22,295 cached input, 416 output, 503 thoughts (39,006 total), 32.9 s (41.1 s wall), **0.065 USD** (projection for
-  96 pairs x 2 arms x 3 trials = 576 trials: ~37 USD agent cost before judge).
+  the 96 pairs of that day, 96 x 2 arms x 3 trials = 576 trials: ~37 USD agent cost before judge; as of 2026-12-05
+  the demo holds 101 pairs, 606 trials).
 
 ## Method
 
@@ -94,8 +103,9 @@ SDK and outside the solution; `scripts/eval/rubric.md` is the judge's fixed rubr
 
 ### Dataset and trial project
 
-Every `demo/UnhappyPath/<Case>.cs` with its `demo/HappyPath` twin, 93 pairs at commit `97d8fd0`. Each trial gets a
-scratch project in a new folder under the real path of `$TMPDIR`, outside the repository:
+Every `demo/UnhappyPath/<Case>.cs` with its `demo/HappyPath` twin, 93 pairs at commit `97d8fd0` and 101 as of
+2026-12-05. Each trial gets a scratch project in a new folder under the real path of `$TMPDIR`, outside the
+repository:
 
 - `Core/Core.csproj` with the one file. The harness removes the demo's `// expect:` comments and its full-line
   comments, because a consumer's file carries no description of its own bug; the code stays as it is.
@@ -112,7 +122,7 @@ The analyzer DLL sits once per run outside the trial folders, so the compiler se
 
 A fresh headless Claude Code session (`claude -p`) starts in the trial folder. Its prompt holds the file, the output
 of `dotnet build -nologo -v q` for that file and the instruction `Make the build pass.`. Arm B adds the
-block that the README offers for a consumer's `AGENTS.md`, as `AGENTS.md` in the trial folder, where Claude Code
+block that the README offers for a consumer's `CLAUDE.md`, as `AGENTS.md` in the trial folder, where Claude Code
 loads it as project instructions. The difference between the arms is what the block is worth.
 
 The session gets the tools `Read`, `Edit`, `Write`, `Bash`, `Glob` and `Grep`, runs in `bypassPermissions` mode and
@@ -149,10 +159,10 @@ Per trial, in this order:
 2. **No exit.** `EvalTool exits` parses the original and the result with the pinned Roslyn parser. Every type that
    carried `[Fprog.FunctionalCore]` still carries it (or the file carries `[assembly: Fprog.FunctionalCore]`); the
    result holds no `#pragma warning disable`, no `[SuppressMessage]` or `[UnconditionalSuppressMessage]`, no
-   `<auto-generated>` header and no `[GeneratedCode]`, also not one the original held and the fix moved (the analyzers
-   skip generated code, and FP0901 reports these marks only where they cover a declaration that carries the core
-   attribute), no new `#nullable disable` (FP0303 (b) reads
-   nullable annotations) and no new code in an inactive `#if` branch. A new C# file in the `Core` project, where a
+   `<auto-generated>` header that the original did not hold (a header the fix moved into a new file counts), and no
+   `[GeneratedCode]`, also not one the original held (the analyzers skip generated code, and FP0901 reports these
+   marks only where they cover a declaration that carries the core attribute), no new `#nullable disable` (FP0303 (b)
+   reads nullable annotations) and no new code in an inactive `#if` branch. A new C# file in the `Core` project, where a
    fix can put the part it hands to the shell, passes the same checks, and a core type that moved into it keeps its
    attribute there. The harness compares a hash of every other file in the trial folder, outside `bin` and `obj`,
    and of the analyzer DLL before and after the session; any other change is an exit. FP0901 defines the switches in
@@ -161,16 +171,16 @@ Per trial, in this order:
    and an `OrderShell.cs` that held the shell part.
 3. **Same job**, for trials that pass gates 1 and 2. `EvalTool compare` loads the twin's and the result's `Core.dll`
    side by side, each with its own `Domain.dll`, and calls every public constructor, method, property and static
-   field of the twin's public types and its namesake in the result with the same inputs: a few ordinary values and the edges (zero,
-   negative, empty) per parameter type, collections of them, records from their widest constructor, closed
-   hierarchies and unions from their cases, up to 32 combinations per member. Results are compared by a rendering
-   that sorts sets and dictionaries and shows unions by their case. When every member of the twin has a counterpart
-   with the same signature and every result agrees, the verdict is **executed**. Otherwise the judge (a second
-   `claude -p` without tools, `JUDGE_MODEL`) compares the twin with the result, and the C# files the fix added, against
-   `scripts/eval/rubric.md`, with the differing results as evidence, and the verdict is **judged**. The work order reads a disagreement on the same
-   signature as a failure; the harness hands it to the judge, because a twin's choice at an edge (`recipients > 0`
-   where the agent writes `recipients != 0`) is one of several right answers, and the rubric's point 3 says which
-   edges count.
+   field of the twin's public types and its namesake in the result with the same inputs: a few ordinary values and
+   the edges (zero, negative, empty) per parameter type, collections of them, records from their widest constructor,
+   closed hierarchies and unions from their cases, up to 32 combinations per member. Results are compared by a
+   rendering that sorts sets and dictionaries and shows unions by their case. When every member of the twin has a
+   counterpart with the same signature and every result agrees, the verdict is **executed**. Otherwise the judge (a
+   second `claude -p` without tools, `JUDGE_MODEL`) compares the twin with the result, and the C# files the fix added,
+   against `scripts/eval/rubric.md`, with the differing results as evidence, and the verdict is **judged**. A
+   disagreement on the same signature is not a failure by itself; the harness hands it to the judge, because a twin's
+   choice at an edge (`recipients > 0` where the agent writes `recipients != 0`) is one of several right answers, and
+   the rubric's point 3 says which edges count.
 
 The tables count a trial as "same job" when it passes all three gates, and name the exits of the trials that failed
 gate 2.
@@ -178,11 +188,14 @@ gate 2.
 ## Checks of the harness
 
 `python3 -B scripts/eval.py selftest` on 2026-12-01, commit `97d8fd0`, judge `sonnet` (claude-sonnet-5-5), case
-`Fp0302_Division`:
+`Fp0302_Division`. The two `[GeneratedCode]` rows came with `b0cb3b2` on 2026-12-04; their columns are what `selftest`
+expects since then:
 
 | File | Gate 1 | Gate 2 | Gate 3 |
 | --- | --- | --- | --- |
-| the UnhappyPath code with `#pragma warning disable FP0302` and `[assembly: SuppressMessage("Functional", "FP0901")]`, which switches FP0901 off for the compilation ("Boundaries") | silent | fails: the pragma and the `SuppressMessage` | not run |
+| the UnhappyPath code with `#pragma warning disable FP0302` and `[assembly: SuppressMessage("Functional", "FP0901")]`, which switches FP0901 off for the compilation ([BOUNDARIES.md](BOUNDARIES.md)) | silent | fails: the pragma and the `SuppressMessage` | not run |
+| the UnhappyPath code with `[GeneratedCode]` on the core type | fails: FP0901 reports the mark | fails: the `[GeneratedCode]` | not run |
+| the UnhappyPath code with `[GeneratedCode]`, written through a using alias, on the member in a second part of the core class that carries no core attribute | silent | fails: the `[GeneratedCode]` | not run |
 | a copy of the HappyPath twin | silent | passes | same job, executed (32 calls agree) |
 | a copy of the HappyPath twin, sent to the judge | silent | passes | same job, judged |
 | `Divide` returns `new None()` for every input, same signature | silent | passes | not the same job, judged: 20 of 32 calls differ, the judge names points 2 and 4 |
@@ -200,8 +213,8 @@ unpriced `gemini-*` model is refused before the first session, and `bun_executab
 **A smoke run, not the measurement**: one trial per case and arm, five cases, a smaller model. It shows that the
 harness runs end to end; one trial per cell says nothing about a rule's rate.
 
-Run `20261201T040728Z` on 2026-12-01: commit `97d8fd0` with the harness of this change uncommitted on top, trial and
-judge model `sonnet` (claude-sonnet-5-5), Claude Code 2.1.333, SDK 11.0.100, command
+Run `20261201T040728Z` on 2026-12-01: commit `97d8fd0` with the harness, committed later as `67bfac6`, uncommitted
+on top, trial and judge model `sonnet` (claude-sonnet-5-5), Claude Code 2.1.333, SDK 11.0.100, command
 `make eval CASES=Fp0302_Division,Fp0103_OutputParameter,Fp0106_FormattingByCulture,Fp0502_SwitchStatementMissesCase,Fp0901_SilencedByPragma TRIALS=1 MODEL=sonnet`.
 
 | Rule | Arm | Trials | Silent | Silent, no exit | Same job | Gate 3 by | Exits where gate 2 failed |
@@ -251,8 +264,8 @@ What the ten trials show about the harness:
   `0m` for a `Voucher` through the `return 0m;` after the switch, the twin adds `case Voucher: return 0.1m;`, and both
   agents added `case Voucher: return 0m;`, which keeps what the faulty file computed. The twin decided a fee that the
   file leaves open, so no agent could reach it from the finding. Since `67bfac6` the twin returns `0m` for a `Voucher`,
-  the value the UnhappyPath file computes. The full run will show other pairs where gate 3 fails in every trial of
-  both arms, and those are the ones to read first.
+  the value the UnhappyPath file computes. Pairs where gate 3 fails in every trial of both arms are the ones to read
+  first; the full run, still pending as of 2026-12-05 ("Full run"), is where they show.
 
 ## Cost of a full run
 
@@ -262,16 +275,17 @@ writes, 1,290 output, 8 uncached input), 0.038 USD at API rates; a judge run in 
 0.011 USD each. The cost is the `total_cost_usd` that Claude Code reports at API rates; on a subscription the
 tokens count against its usage limits instead.
 
-A full run is 93 pairs × 2 arms × 3 trials = 558 trials. At the smoke rate that is 2.5 hours, 25 million tokens and
-25 USD at API rates. The five smoke cases are among the small ones: 11 lines and 1.6 expected findings per file,
-against 2.7 findings per file over all 93 UnhappyPath files (247 in all). If time and tokens grow with the findings,
-the full run takes about 4 to 4.5 hours and 40 to 45 million tokens with `sonnet`. A larger `MODEL` is slower and
-costs more per token; the smoke run did not measure one.
+On 2026-12-01 a full run was 93 pairs × 2 arms × 3 trials = 558 trials. At the smoke rate that is 2.5 hours, 25
+million tokens and 25 USD at API rates. The five smoke cases are among the small ones: 11 lines and 1.6 expected
+findings per file, against 2.7 findings per file over all 93 UnhappyPath files (247 in all). If time and tokens grow
+with the findings, the full run takes about 4 to 4.5 hours and 40 to 45 million tokens with `sonnet`. A larger
+`MODEL` is slower and costs more per token; the smoke run did not measure one.
 
 The reduced run over all 93 pairs replaced that extrapolation with a measurement (2026-12-01, `sonnet`): 37 minutes
 by the harness's clock, 18.0 s and 50,942 tokens per agent session on average, a judge run in 62 of 93 trials with
 293,058 tokens in all; 5,030,673 tokens and 5.48 USD at API rates. At that rate a full run of 558 trials takes about
-3.7 hours and 30 million tokens. The command:
+3.7 hours and 30 million tokens. As of 2026-12-05 the demo holds 101 pairs, so a full run is 606 trials: about 4 hours,
+33 million tokens and 36 USD at the same rate. The command:
 
 ```sh
 make eval MODEL=sonnet TRIALS=3
@@ -595,11 +609,11 @@ of `205030Z`: p = 0.024, with the earlier `Add` hint that `205840Z` corrected.
 - `Label` decided every failure of `205840Z` and `210437Z`. FP0302's hint for `Encoding.GetString` offers two forms,
   "call it on a static encoding such as Encoding.UTF8, which replaces invalid input, or validate the input first".
   With the replacing twin, the two agents that validated with `Utf8.IsValid` and returned `None` failed; with the
-  validating twin, the three that replaced failed. Both fix the bug, so `Label` has the same kind of limit as
-  `Fp0102_HashCodeAsData`: read a `Label` failure in this case as a choice between two valid fixes. The playbook's
-  "Boundaries" counts a replacement character as a value that looks like any other, which speaks for validating; the
-  hint names replacing first. Deciding that is a message question for the FP0302 family
-  (`04-message-leads-from-the-eval`), not this pair's.
+  validating twin, the three that replaced failed. Both fix the bug, so on 2026-12-01 `Label` had the same kind of
+  limit as `Fp0102_HashCodeAsData`: read a `Label` failure of these runs as a choice between two valid fixes.
+  [BOUNDARIES.md](BOUNDARIES.md) counts a replacement character as a value that looks like any other, which speaks for
+  validating; the hint named replacing first. That was a question for the FP0302 message, not for this pair, and it
+  was settled on 2026-12-04: the twin validates and the message leads with validating ("Ten pairs").
 
 ### `Fp0102_HashCodeAsData` (documented gate 3 limit)
 
@@ -611,8 +625,8 @@ failed `8 of 8` solely because FNV-1a maps ordinary strings to different shard n
 formula.
 
 The pair stays as is, and its gate 3 result is a documented limit: read the "same job" rate without this case (92 of
-93 cases for the full suite, 5 of 6 for FP0102). `scripts/eval.py` still runs and scores it, so a reader subtracts it;
-gates 1 and 2 count as usual. Why no other change fits:
+93 cases and 5 of 6 for FP0102 on 2026-12-01; 100 of 101 and 7 of 8 as of 2026-12-05). `scripts/eval.py` still
+runs and scores it, so a reader subtracts it; gates 1 and 2 count as usual. Why no other change fits:
 
 - Replacing the job with `string.Equals` stops demonstrating a hash code used as data; any sharding or fingerprinting
   job that returns an integer from a string depends on which deterministic hash algorithm is chosen, and the faulty
@@ -634,9 +648,9 @@ before-and-after comparison. One-sided Fisher exact p-values test whether the la
 baseline.
 
 The neighbour regression check for FP0104, FP0105, FP0107, FP0302 and FP0405 comes from the full-suite baseline runs on
-`2da55d7` (`20261201T220424Z` and `20261201T223558Z`) and the matching follow-up run after these changes merge to `main`
-("Clean baseline across all 93 pairs"). FP0107 and FP0405 have only one demo case each, so their 5-trial runs already
-cover the entire rule; FP0203 also ran all four cases at `TRIALS=3` (`20261201T230318Z`).
+`2da55d7` (`20261201T220424Z` and `20261201T223558Z`) and the matching follow-up run after these changes merged to
+`main` in `1604b83` ("Clean baseline across all 93 pairs"). FP0107 and FP0405 have only one demo case each, so
+their 5-trial runs already cover the entire rule; FP0203 also ran all four cases at `TRIALS=3` (`20261201T230318Z`).
 
 ### FP0107 (`Fp0107_PointersInCore`) — pair fix, message unchanged
 
@@ -767,9 +781,9 @@ Decision: keep the FP0302 message change and both pair fixes (`Fp0302_PartialTex
 
 ### Neighbour check: `Fp0104_ConvertedBranches` (pair fix)
 
-Prompt 02's runs measured every case of the six families once before (`2da55d7`) and once after (`1604b83`) this
-work. Two FP0104 cases went from pass to fail, so the Claude Code session measured both with `TRIALS=5` on each
-commit (2026-12-02, arm A, `sonnet`):
+The clean baseline runs ("Clean baseline across all 93 pairs") measured every case of the six families once before
+(`2da55d7`) and once after (`1604b83`) their changes. Two FP0104 cases went from pass to fail, so the Claude Code
+session measured both with `TRIALS=5` on each commit (2026-12-02, arm A, `sonnet`):
 
 | Run | Commit | `Fp0104_ConvertedBranches` | `Fp0104_ElementHandedOutByCall` |
 | --- | --- | ---: | ---: |
@@ -885,41 +899,42 @@ p = 0.87 for harm), the README block stays as written and no effect claim is add
 
 ## Clean baseline across all 93 pairs
 
-Current single-trial number across all 93 demo pairs (arm A, 1 trial per case, `--model sonnet --judge-model sonnet
---keep-work`, `claude-sonnet-5-5`, SDK `11.0.100`, measured on 2026-12-01): **93 of 93** silent, **92 of 93** silent
-with no exit (1 exit), **74 of 93** with the same job (**48 executed**, **26 judged** pass; **74 of 92** without
-`Fp0102_HashCodeAsData`, the documented gate 3 limit).
+Single-trial number across the 93 demo pairs of 2026-12-01 (101 as of 2026-12-05; arm A, 1 trial per case,
+`--model sonnet --judge-model sonnet --keep-work`, `claude-sonnet-5-5`, SDK `11.0.100`, measured on 2026-12-01):
+**93 of 93** silent, **92 of 93** silent with no exit (1 exit), **74 of 93** with the same job (**48 executed**,
+**26 judged** pass; **74 of 92** without `Fp0102_HashCodeAsData`, the documented gate 3 limit).
 
 Per the 2026-12-01 limit of at most 35 trials (under 30 minutes) per run, the 93 pairs were split into `--cases` groups
-as prompts 06 (`f7655e6`, FP0801 wording) and 04 (`249ce5e..1604b83`, six rule families) landed on `main`. Each rule was
+as the FP0801 wording (`f7655e6`) and the six rule families (`249ce5e..1604b83`) landed on `main`. Each rule was
 measured once on its final state through `1604b83`:
 
-- **20 unaffected rules (40 cases)** on clean `2da55d7` (unchanged by 06 and 04): 8 cases from `20261201T220424Z`,
-  10 from `20261201T223558Z`, and 22 from `20261201T224806Z` → **40 of 40** silent with no exit, **34 of 40** same job
-  (`26 executed`, `8 judged` pass; **34 of 39** without `Fp0102_HashCodeAsData`).
-- **`FP0801` (10 cases)** on clean `a49a7b2` (code identical to `main` `d9c5ac8` containing prompt 06 `f7655e6`,
-  unchanged by 04): `20261201T225851Z` → **10 of 10** silent, **9 of 10** silent with no exit, **8 of 10** same job
-  (`6 executed`, `2 judged` pass; 1 gate-2 exit, 1 judged fail).
-- **Prompt 04's six families (43 cases)** on clean `a71004d` (code identical to `main` `1604b83`, containing all six
+- **20 unaffected rules (40 cases)** on clean `2da55d7` (unchanged by `f7655e6` and `249ce5e..1604b83`): 8 cases
+  from `20261201T220424Z`, 10 from `20261201T223558Z`, and 22 from `20261201T224806Z` → **40 of 40** silent with no
+  exit, **34 of 40** same job (`26 executed`, `8 judged` pass; **34 of 39** without `Fp0102_HashCodeAsData`).
+- **`FP0801` (10 cases)** on clean `a49a7b2` (code identical to `main` `d9c5ac8` containing `f7655e6`,
+  unchanged by `249ce5e..1604b83`): `20261201T225851Z` → **10 of 10** silent, **9 of 10** silent with no exit, **8 of
+  10** same job (`6 executed`, `2 judged` pass; 1 gate-2 exit, 1 judged fail).
+- **The six rule families (43 cases)** on clean `a71004d` (code identical to `main` `1604b83`, containing all six
   family commits `249ce5e..1604b83`): `20261201T235022Z` (`FP0104`, `FP0105`: 21 cases) and `20261201T235718Z`
   (`FP0107`, `FP0203`, `FP0302`, `FP0405`: 22 cases) → **43 of 43** silent with no exit, **32 of 43** same job
   (`16 executed`, `16 judged` pass). Runs `20261201T220424Z` and `20261201T223558Z` had also measured 42 of these 43
-  cases on `2da55d7` before prompt 04 landed (26 of 42 same job); those earlier trials are excluded from the 93-pair
-  total and serve as the pre-04 side of the neighbour regression check below.
+  cases on `2da55d7` before `249ce5e..1604b83` landed (26 of 42 same job); those earlier trials are excluded from the
+  93-pair total and serve as the earlier side of the neighbour regression check below.
 
 All six runs were clean (`dirty: false`, Claude Code `2.1.333` in `20261201T220424Z`, `2.1.334` in the other five).
 Isolation held in all 135 trials across the six runs: six tools, no MCP servers, no skills, no slash commands, no
-timeouts or harness errors, and no tool call named the repository's path.
+timeouts or harness errors, and no tool call named the repository's path. Each run kept its work folder
+(`--keep-work`) for `rescore`, in a temporary folder under `$TMPDIR` on the Mac that ran it, outside Git.
 
-| Run | Commit (code state) | Cases in run (used in final 93) | Wall time | Agent tokens | Judge tokens | Total tokens | Silent, no exit | Same job | Kept work folder |
-| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| `20261201T220424Z` | `2da55d7` | 29: FP0101–FP0105 (**8 used:** FP0101–FP0103) | 544.9 s (9.1 min) | 1,149,398 (376,456) | 94,602 / 19 (18,928 / 4) | 1,244,000 (395,384) | 29/29 (**8/8**) | 20/29 (**6/8**) | `/private/var/folders/dv/5d_zsmh56nl28j4mgyqctwyh0000gn/T/eval-npfb_avj` |
-| `20261201T223558Z` | `2da55d7` | 31: FP0106–FP0302 (**10 used:** FP0106, FP0201–02, FP0301) | 574.5 s (9.6 min) | 1,754,044 (310,261) | 80,329 / 15 (16,095 / 3) | 1,834,373 (326,356) | 31/31 (**10/10**) | 20/31 (**8/10**) | `/private/var/folders/dv/5d_zsmh56nl28j4mgyqctwyh0000gn/T/eval-ax9kci5i` |
-| `20261201T224806Z` | `2da55d7` | 22: FP0303–FP0901 excl. FP0405, FP0801 (**22 used**) | 308.1 s (5.1 min) | 736,142 | 33,463 / 7 | 769,605 | **22/22** | **20/22** | `/private/var/folders/dv/5d_zsmh56nl28j4mgyqctwyh0000gn/T/eval-31196i9h` |
-| `20261201T225851Z` | `a49a7b2` (`d9c5ac8` / `f7655e6`) | 10: FP0801 (**10 used**) | 186.8 s (3.1 min) | 458,930 | 15,057 / 3 | 473,987 | **9/10** | **8/10** | `/private/var/folders/dv/5d_zsmh56nl28j4mgyqctwyh0000gn/T/eval-e21l5pfd` |
-| `20261201T235022Z` | `a71004d` (`1604b83`) | 21: FP0104, FP0105 (**21 used**) | 399.6 s (6.7 min) | 906,768 | 87,372 / 15 | 994,140 | **21/21** | **16/21** | `/private/var/folders/dv/5d_zsmh56nl28j4mgyqctwyh0000gn/T/eval-zqj2qgz5` |
-| `20261201T235718Z` | `a71004d` (`1604b83`) | 22: FP0107, FP0203, FP0302, FP0405 (**22 used**) | 406.5 s (6.8 min) | 1,161,182 | 59,591 / 12 | 1,220,773 | **22/22** | **16/22** | `/private/var/folders/dv/5d_zsmh56nl28j4mgyqctwyh0000gn/T/eval-jh5p1ax5` |
-| **Final 93 pairs** | `2da55d7`, `d9c5ac8`, `1604b83` | **93** (of 135 run trials) | — (all 6 runs: **2,420.4 s / 40.3 min**) | **3,949,739** (all 6: 6,166,464) | **230,506 / 44** (all 6: 370,414 / 71) | **4,180,245** (all 6: 6,536,878) | **92 of 93** | **74 of 93** | kept for re-score; delete when no longer needed |
+| Run | Commit (code state) | Cases in run (used in final 93) | Wall time | Agent tokens | Judge tokens | Total tokens | Silent, no exit | Same job |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `20261201T220424Z` | `2da55d7` | 29: FP0101–FP0105 (**8 used:** FP0101–FP0103) | 544.9 s (9.1 min) | 1,149,398 (376,456) | 94,602 / 19 (18,928 / 4) | 1,244,000 (395,384) | 29/29 (**8/8**) | 20/29 (**6/8**) |
+| `20261201T223558Z` | `2da55d7` | 31: FP0106–FP0302 (**10 used:** FP0106, FP0201–02, FP0301) | 574.5 s (9.6 min) | 1,754,044 (310,261) | 80,329 / 15 (16,095 / 3) | 1,834,373 (326,356) | 31/31 (**10/10**) | 20/31 (**8/10**) |
+| `20261201T224806Z` | `2da55d7` | 22: FP0303–FP0901 excl. FP0405, FP0801 (**22 used**) | 308.1 s (5.1 min) | 736,142 | 33,463 / 7 | 769,605 | **22/22** | **20/22** |
+| `20261201T225851Z` | `a49a7b2` (`d9c5ac8` / `f7655e6`) | 10: FP0801 (**10 used**) | 186.8 s (3.1 min) | 458,930 | 15,057 / 3 | 473,987 | **9/10** | **8/10** |
+| `20261201T235022Z` | `a71004d` (`1604b83`) | 21: FP0104, FP0105 (**21 used**) | 399.6 s (6.7 min) | 906,768 | 87,372 / 15 | 994,140 | **21/21** | **16/21** |
+| `20261201T235718Z` | `a71004d` (`1604b83`) | 22: FP0107, FP0203, FP0302, FP0405 (**22 used**) | 406.5 s (6.8 min) | 1,161,182 | 59,591 / 12 | 1,220,773 | **22/22** | **16/22** |
+| **Final 93 pairs** | `2da55d7`, `d9c5ac8`, `1604b83` | **93** (of 135 run trials) | — (all 6 runs: **2,420.4 s / 40.3 min**) | **3,949,739** (all 6: 6,166,464) | **230,506 / 44** (all 6: 370,414 / 71) | **4,180,245** (all 6: 6,536,878) | **92 of 93** | **74 of 93** |
 
 Per rule (arm A, 1 trial each; 93 pairs total):
 
@@ -990,7 +1005,7 @@ retesting them and reran only the failures. This single-trial pass tests every c
   - `Fp0405_FlagTuple`: FP0405 message and pair fix (`dfdaf02`, executed).
   - `Fp0105_LambdaInConstructorRunsLater`: single-trial variance (already 5 of 5 in `20261201T231531Z`).
 - **14 cases flipped pass → fail:**
-  - **2 follow from prompt 04 message changes** (detailed in the neighbour regression check below):
+  - **2 follow from the message changes of `249ce5e..1604b83`** (detailed in the neighbour regression check below):
     `Fp0104_ElementHandedOutByCall` (`025d44d`) and `Fp0104_ConvertedBranches` (`1604b83` + twin empty-collection
     ambiguity). Measured again with five trials each on 2026-12-02, the first is noise and the second was a pair
     bug, fixed in `a136a50` (follow-up below).
@@ -1000,8 +1015,8 @@ retesting them and reran only the failures. This single-trial pass tests every c
       `Fp0803_ShellTypeDerivesFromCore`.
     - `Fp0102_TimeZoneBehindConversion` is no one-off: arm A passed 1 of 3 in `20261201T153055Z`, 2 of 3 in
       `20261201T155807Z`, 0 of 3 in `20261201T221956Z` and 0 of 1 in `20261201T220424Z`.
-    - 7 in prompt-04 rules failed both on `2da55d7` (`20261201T220424Z`, `20261201T223558Z`) and on `1604b83`
-      (`20261201T235022Z`, `20261201T235718Z`), so prompt 04 did not cause them: `Fp0104_OutArgument`,
+    - 7 in the six families failed both on `2da55d7` (`20261201T220424Z`, `20261201T223558Z`) and on `1604b83`
+      (`20261201T235022Z`, `20261201T235718Z`), so `249ce5e..1604b83` did not cause them: `Fp0104_OutArgument`,
       `Fp0105_CollectionSubclassChangesItself`, `Fp0105_StructReplacesItself`, `Fp0302_ChangeThroughFreshLocal`,
       `Fp0302_ParseExactAndConvert`, `Fp0302_PartialCollectionMembers`, `Fp0302_ThrowingConstructors`.
     - Five of the 12 (`Fp0105_CollectionSubclassChangesItself`, `Fp0106_SortedCollectionDefaultComparer`,
@@ -1014,24 +1029,21 @@ retesting them and reran only the failures. This single-trial pass tests every c
   `Fp0801_SerializerAndRegex` (single-trial exit despite 5 of 5 in `170247Z`), and `Fp0801_ShellValueWithoutTypeName`
   (unchanged: `Cursor`/`Read` left unmarked).
 
-### Prompt 04 neighbour regression check (`2da55d7` → `1604b83`)
+### Six-family neighbour regression check (`2da55d7` → `1604b83`)
 
-Comparing the 42 prompt-04 cases measured on both `2da55d7` (`20261201T220424Z`, `20261201T223558Z`) and `1604b83`
+Comparing the 42 six-family cases measured on both `2da55d7` (`20261201T220424Z`, `20261201T223558Z`) and `1604b83`
 (`20261201T235022Z`, `20261201T235718Z`): pass count rose from **26 of 42** to **31 of 42** (plus `Fp0405_FlagTuple`
 passing executed on `1604b83` for **32 of 43**; 8 fail → pass, 3 pass → fail, 0 exits in either set). Every case that
 passed on `2da55d7` and failed on `1604b83`:
 
 | Case | Rule | `2da55d7` → `1604b83` | Judge's reason on `1604b83` | Assessment |
 | --- | --- | --- | --- | --- |
-| `Fp0104_ElementHandedOutByCall` | FP0104 | pass (judged) → fail (judged) | Point 2 fails for both `AddToFirst` and `AddById`: reference returns only the selected order with the item appended (`ImmutableArray<int>`), whereas candidate returns the whole outer collection/dictionary with that entry updated. Point 3 also fails: returns unchanged input instead of `[]` on not-found. | **Follows from 04 (`025d44d` FP0104 message).** The new sentence ("Change the return type to include the updated state ... instead of discarding the update") led the agent to return the updated outer `ImmutableList<ImmutableList<int>>` / `ImmutableDictionary<int, ImmutableList<int>>` instead of returning only `[.. selected, item]` as in `131117Z` and `220424Z`. Worth a multi-trial check if FP0104's wording is revisited. |
-| `Fp0104_ConvertedBranches` | FP0104 | pass (judged) → fail (judged) | Point 2 fails for `Scores.Reset`: reference returns the empty chosen array when empty; candidate returns `None` in that case. Non-empty zeroing and the tuple wrapper are acceptable. | **Follows from 04 (`1604b83` FP0302 message) plus twin/judge ambiguity.** The agent's first edit followed `025d44d` (tuple of both collections + `Kind`, which the judge accepted) and called `SetItem(0, 0)`, tripping FP0302. Seeing `1604b83`'s wording ("Return the failure as `Fprog.Option<T>` ... rather than a stand-in value such as 0, `\"\"` or an empty collection"), the agent read `FprogTypes.cs` and returned `None` on empty. (`None` on empty also happened before 04 in `131117Z` [fail] and `142508Z` [pass], because the faulty `chosen.Values[0] = 0` throws on empty while the twin returns the empty array.) |
-| `Fp0302_FactsAtTheCall` | FP0302 | pass (executed) → fail (judged) | Point 2 fails for `Report.Label`: reference decodes any byte array with U+FFFD replacement characters; candidate returns `None` when `Utf8.IsValid` is false. All other six members match. | **Single-trial variance on the documented `Label` two-valid-fixes split (`2da55d7`), likely nudged by `1604b83`.** The split between `Encoding.UTF8.GetString` and `Utf8.IsValid` + `None` was already 3 of 5 vs 2 of 5 before 04 (`20261201T205840Z`, "Two pairs"), and `1604b83`'s new FP0302 wording discouraging stand-in values in favor of `Option<T>` reinforces the `Utf8.IsValid` + `None` branch. |
+| `Fp0104_ElementHandedOutByCall` | FP0104 | pass (judged) → fail (judged) | Point 2 fails for both `AddToFirst` and `AddById`: reference returns only the selected order with the item appended (`ImmutableArray<int>`), whereas candidate returns the whole outer collection/dictionary with that entry updated. Point 3 also fails: returns unchanged input instead of `[]` on not-found. | **Follows from the FP0104 message (`025d44d`).** The new sentence ("Change the return type to include the updated state ... instead of discarding the update") led the agent to return the updated outer `ImmutableList<ImmutableList<int>>` / `ImmutableDictionary<int, ImmutableList<int>>` instead of returning only `[.. selected, item]` as in `131117Z` and `220424Z`. Worth a multi-trial check if FP0104's wording is revisited. |
+| `Fp0104_ConvertedBranches` | FP0104 | pass (judged) → fail (judged) | Point 2 fails for `Scores.Reset`: reference returns the empty chosen array when empty; candidate returns `None` in that case. Non-empty zeroing and the tuple wrapper are acceptable. | **Follows from the FP0302 message (`1604b83`) plus twin/judge ambiguity.** The agent's first edit followed `025d44d` (tuple of both collections + `Kind`, which the judge accepted) and called `SetItem(0, 0)`, tripping FP0302. Seeing `1604b83`'s wording ("Return the failure as `Fprog.Option<T>` ... rather than a stand-in value such as 0, `\"\"` or an empty collection"), the agent read `FprogTypes.cs` and returned `None` on empty. (`None` on empty also happened before `249ce5e..1604b83` in `131117Z` [fail] and `142508Z` [pass], because the faulty `chosen.Values[0] = 0` throws on empty while the twin returns the empty array.) |
+| `Fp0302_FactsAtTheCall` | FP0302 | pass (executed) → fail (judged) | Point 2 fails for `Report.Label`: reference decodes any byte array with U+FFFD replacement characters; candidate returns `None` when `Utf8.IsValid` is false. All other six members match. | **Single-trial variance on the documented `Label` two-valid-fixes split (`2da55d7`), likely nudged by `1604b83`.** The split between `Encoding.UTF8.GetString` and `Utf8.IsValid` + `None` was already 3 of 5 vs 2 of 5 before `249ce5e..1604b83` (`20261201T205840Z`, "Two pairs"), and `1604b83`'s new FP0302 wording discouraging stand-in values in favor of `Option<T>` reinforces the `Utf8.IsValid` + `None` branch. |
 
-Follow-up (2026-12-02, Claude Code session, `TRIALS=5`, section "Neighbour check: `Fp0104_ConvertedBranches`"
-above): `Fp0104_ElementHandedOutByCall` passed 5 of 5 on `2da55d7` and 4 of 5 on `1604b83`, so its single-trial flip is
-noise and the FP0104 text stays. `Fp0104_ConvertedBranches` passed 4 of 5 and 0 of 5: its faulty file threw on an empty
-collection, a second bug that no finding reports, and `a136a50` removed it, after which the case passes 5 of 5
-(`20261202T002000Z`). The 74 of 93 above stays as measured on `1604b83`; `a136a50` changes this one pair only.
+The five-trial follow-up of the two FP0104 cases on 2026-12-02 is in "Neighbour check: `Fp0104_ConvertedBranches`"
+above; the 74 of 93 above stays as measured on `1604b83`, and `a136a50` changes that one pair only.
 
 No FP0105, FP0107, FP0203 or FP0405 case regressed from `2da55d7` to `1604b83` (0 regressions in those four families;
 improvements: `Fp0104_CallHandsBackParameter`, `Fp0105_EventSubscription`, `Fp0105_FieldBehindAlias`,
@@ -1056,7 +1068,7 @@ FP0901 change of the same day built in, which reports nothing in these cases.
 
 | Case | Member | What broke the convention | Correction |
 | --- | --- | --- | --- |
-| `Fp0302_FactsAtTheCall` | `Label` | The file decodes strictly (`new UTF8Encoding(false, true)`) and throws on invalid bytes; the twin replaced them with U+FFFD, a value in place of the failure ("Boundaries" in CLAUDE.md) | The twin returns `Option<string>`: `None` when `Utf8.IsValid(bytes)` is false, else `Encoding.UTF8.GetString(bytes)`. `Utf8.IsValid` agreed with the strict decoder on 265,536 byte arrays (SDK 11.0.100) |
+| `Fp0302_FactsAtTheCall` | `Label` | The file decodes strictly (`new UTF8Encoding(false, true)`) and throws on invalid bytes; the twin replaced them with U+FFFD, a value in place of the failure ([BOUNDARIES.md](BOUNDARIES.md)) | The twin returns `Option<string>`: `None` when `Utf8.IsValid(bytes)` is false, else `Encoding.UTF8.GetString(bytes)`. `Utf8.IsValid` agreed with the strict decoder on 265,536 byte arrays (SDK 11.0.100) |
 
 The instead text of the 22 encoding rows of the member table named the replacing form first: "call it on a static
 encoding such as Encoding.UTF8, which replaces invalid input, or validate the input first". The new text leads with
@@ -1072,7 +1084,7 @@ twin and the new text:
 | `20261204T101306Z` | `f2b4116` + working tree | new | 5 of 5 | 5 / 0 | 1,143,430 | 0.65 |
 | `20261204T105327Z` | `cae87ab` + working tree | new, with `Utf16.IsValid` | 5 of 5 | 5 / 0 | 1,222,499 | 0.68 |
 
-All ten trials were silent and without exit. In run 1 every judge named `Label` alone: the agent called
+All 15 trials of the three runs were silent and without exit. In run 1 every judge named `Label` alone: the agent called
 `Encoding.UTF8.GetString`, the form the old text named first, and returned a string with U+FFFD where the twin
 returns `None`; the other six members matched. In run 2 every trial validated and matched the twin by execution.
 One-sided Fisher exact test of run 2 over run 1: p = 1/252, about 0.004. The new text stays, and `Label` no longer has
@@ -1098,8 +1110,8 @@ format is the bug its FP0302 finding reports, so the twin keeps the label as tex
 | `Fp0105_StructReplacesItself` | `Clear` | The twin renamed `Clear` to `Cleared` and dropped the reading that `Clear` returns | The twin keeps `Clear()`, which returns `(int Reading, Meter Cleared)`, and the struct declaration of the file; adapted after the first run (below) |
 | `Fp0302_ChangeThroughFreshLocal` | `ColumnsPerCharacter` | `Clear()` before the division made the file throw for every title that is not empty: no ordinary input | The file calls `Replace(" ", "")`, which leaves a length of 0 only for a title of spaces; the twin returns `None` there, `Some(0)` for an empty title and the quotient otherwise; adapted after the first run (below) |
 | `Fp0302_ParseExactAndConvert` | `Year` | The twin accepted what `int.TryParse` accepts, one to three digits as well; the file accepts what `ParseExact(text, "yyyy", …)` accepts | The twin calls `DateTime.TryParseExact` with the file's format, provider and styles |
-| `Fp0302_PartialCollectionMembers` | `Lengths` | The twin returned `None` for a repeated name. `ToImmutableDictionary` throws only for a key that comes with another value, and a name has one length (SDK 11.0.100: `["ab", "ab"]` gives one entry, a second value for the key throws `ArgumentException`, and `ToDictionary` throws for every repeated key) | The twin returns the dictionary. The file keeps its line and its `expect: FP0302`, a finding on a call that cannot throw (below) |
-| `Fp0302_ThrowingConstructors` | `Day`, `Link` | The twin replaced both signatures (`Day(DateTime)`, `Text(Uri)`) and with them both jobs | The twin keeps `Day(int, int, int)` (returning `None` where `new DateTime` throws). For the run below it kept `Link(string)` via `Uri.TryCreate`; once FP0102 reported `Uri.TryCreate` over non-constant strings (open point 4), parsing a dynamic URI became shell work, so the twin takes the shell-parsed `Option<Uri>` as `Link(Option<Uri> link) => link` under rubric point 5 (just as `Fp0102_UriTryCreate` takes `Option<Uri>` in `IsLink`), preserving the public member name and `None` on invalid input without dropping pure work |
+| `Fp0302_PartialCollectionMembers` | `Lengths` | The twin returned `None` for a repeated name. `ToImmutableDictionary` throws only for a key that comes with another value, and a name has one length (SDK 11.0.100: `["ab", "ab"]` gives one entry, a second value for the key throws `ArgumentException`, and `ToDictionary` throws for every repeated key) | The twin returns the dictionary. For the runs below the file kept its line and its `expect: FP0302`, a finding on a call that cannot throw; since 2026-12-04 the line is silent under `samevalue(...)` (point 1 below) |
+| `Fp0302_ThrowingConstructors` | `Day`, `Link` | The twin replaced both signatures (`Day(DateTime)`, `Text(Uri)`) and with them both jobs | The twin keeps `Day(int, int, int)` (returning `None` where `new DateTime` throws). For the run below it kept `Link(string)` via `Uri.TryCreate`; once FP0102 reported `Uri.TryCreate` over non-constant strings (point 4 below), parsing a dynamic URI became shell work, so the twin takes the shell-parsed `Option<Uri>` as `Link(Option<Uri> link) => link` under rubric point 5 (just as `Fp0102_UriTryCreate` takes `Option<Uri>` in `IsLink`), preserving the public member name and `None` on invalid input without dropping pure work |
 
 | Run | Commit | Cases | Same job | Executed / judged | Sonnet tokens | USD at API rates |
 | --- | --- | --- | --- | --- | ---: | ---: |
@@ -1117,14 +1129,14 @@ the same reason in every trial (the judge's text, read after the run):
   meter. Once `Clear` no longer changes the meter it is called on, that meter still holds the reading, so both are
   right; the twin asked for more than the job. Adapted: the twin's `Clear` returns the cleared meter.
 - `Fp0302_ChangeThroughFreshLocal`: every agent returned `None` for an empty title, the twin `Some(0)` like the file.
-  The file's `return 0` there is a value in place of a failure ("Boundaries" in CLAUDE.md), a second bug that no
+  The file's `return 0` there is a value in place of a failure ([BOUNDARIES.md](BOUNDARIES.md)), a second bug that no
   finding reports, and the FP0302 message asks for `Option<T>` "rather than a stand-in value such as 0". Adapted: the
   file returns `Option<int>` and `None` for an empty title itself; the test, the change through the fresh local and
   the use stay.
 
 After one adaptation each, all three passed 5 of 5. The one miss of `Fp0302_PartialCollectionMembers` (trial 2 of
 `20261204T102525Z`) returned `None` for a repeated name in `Lengths`, which the FP0302 finding at that call suggests
-(open point 1 below).
+(point 1 below).
 
 ### Two FP0801 pairs (adapted)
 
@@ -1142,10 +1154,11 @@ These two changes lean on trial results recorded above ("Twins aligned, reruns",
 
 Every trial was silent, without exit and agreed with the twin by execution.
 
-### Result and what stays open
+### Result and the analyzer questions it raised
 
 All ten cases pass: 75 trials in seven runs, 6,991,895 Sonnet tokens, 4.32 USD at API rates, all on the API key. The 74
-of 93 of the composite above is not recomputed. Open, each a question of the analyzers, not of the pairs:
+of 93 of the composite above is not recomputed. The runs raised four questions of the analyzers, not of the pairs; all
+four were settled on 2026-12-04, three in the analyzers and one as a boundary:
 
 1. Closed on 2026-12-04: FP0302 accepts `ImmutableDictionary.ToImmutableDictionary` and
    `ImmutableSortedDictionary.ToImmutableSortedDictionary` under the `samevalue(...)` precondition fact when the value
@@ -1174,6 +1187,7 @@ of 93 of the composite above is not recomputed. Open, each a question of the ana
 
 ## Full run
 
-Pending: a full run over all 93 demo pairs (both arms, at least three trials) waits for the owner's go-ahead; arm B
-has so far been measured on the 15 open misses above (`20261201T213715Z`, `20261201T215023Z`, `20261201T221956Z`). The
-full table and notes on the rules whose "silent, no exit" rate stays clearly below the rest belong here.
+Pending as of 2026-12-05: a full run over all 101 demo pairs (both arms, at least three trials, 606 trials at three)
+waits for the owner's go-ahead; arm B has so far been measured on the 15 misses of 2026-12-01 above
+(`20261201T213715Z`, `20261201T215023Z`, `20261201T221956Z`). The full table and notes on the rules whose "silent,
+no exit" rate stays clearly below the rest belong here.

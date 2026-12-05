@@ -3,7 +3,9 @@
 - **Core** is every type annotated `[Fprog.FunctionalCore]`, the types nested inside it, and every type of an
   assembly annotated `[assembly: Fprog.FunctionalCore]`. The attribute is matched by metadata name
   (`Fprog.FunctionalCoreAttribute`), in source and in referenced assemblies. It applies to assemblies, classes,
-  structs, interfaces, enums and delegates. `FpAnalyzerTestHost` and `demo/Fprog.Annotations.cs` declare it.
+  structs, interfaces, enums and delegates. The package compiles it into the consuming project from
+  `contentFiles/FprogAttributes.cs`; `FpAnalyzerTestHost` and `demo/Fprog.Annotations.cs` declare the same
+  ([PACKAGE.md](../PACKAGE.md)).
 - A **union** is (a) a type whose `ITypeSymbol.IsUnion` is true, or (b) a class or record with the `closed`
   modifier at a constructed type where `GetClosedDerivedTypeInfo(ct).IsComplete` is true. Its **cases** are
   (a) its `ITypeSymbol.UnionCaseTypes`, (b) its direct subtypes. A closed case with a complete case list stands

@@ -3,11 +3,9 @@
 A real bug that the rules do not report goes into `KnownGaps/<Rule>_<Case>.cs`, with one entry here that says why
 the rule stays silent and what would close the gap.
 
-The entries below come from a review of commit `eb338ac` on 2026-11-28. Each case has an id (A1, B2, ...). A case
-was compiled inside a type marked `[Fprog.FunctionalCore]`, got no finding, and was then run where the entry says
-"ran". The run-time results are from SDK 11.0.100 on linux-x64.
-
-Four more cases from the same review are boundaries and stand in [docs/BOUNDARIES.md](../docs/BOUNDARIES.md):
+The cases came from a review of commit `eb338ac` on 2026-11-28 (case ids A1, B2, …), run on SDK 11.0.100 on
+linux-x64. Four cases of the first review are boundaries and stand in
+[docs/BOUNDARIES.md](../docs/BOUNDARIES.md):
 B1 `Math.Abs(int.MinValue)`, B10 `checked(a + b)` and B11 `decimal` multiplication fail only at the numeric limit
 (`limit` rows of the member table, or built-in operators); D2 returns a sentinel value.
 
