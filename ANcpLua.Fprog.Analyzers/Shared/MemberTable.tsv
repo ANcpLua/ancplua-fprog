@@ -2283,7 +2283,7 @@ M:System.Numerics.BFloat16.Abs(System.Numerics.BFloat16)	total
 M:System.Numerics.BFloat16.Clamp(System.Numerics.BFloat16,System.Numerics.BFloat16,System.Numerics.BFloat16)	partial	!(min > max)	check !(min > max) first
 M:System.Numerics.BFloat16.CompareTo(System.Numerics.BFloat16)	total		
 M:System.Numerics.BFloat16.CompareTo(System.Object)	partial		CompareTo(BFloat16) on a typed value
-M:System.Numerics.BFloat16.CreateChecked``1(``0)	partial		check the imaginary part is zero, then convert the real part
+M:System.Numerics.BFloat16.CreateChecked``1(``0)	partial		check the imaginary part of a Complex is zero, then convert the real part; convert an NFloat, Decimal32, Decimal64 or Decimal128 through double
 M:System.Numerics.BFloat16.GetHashCode	total		
 M:System.Numerics.BFloat16.Parse(System.ReadOnlySpan{System.Byte},System.Globalization.NumberStyles,System.IFormatProvider)	partial		BFloat16.TryParse(utf8Text, style, provider, out var value)
 M:System.Numerics.BFloat16.Parse(System.ReadOnlySpan{System.Byte},System.IFormatProvider)	partial		BFloat16.TryParse(utf8Text, provider, out var value)
@@ -2318,7 +2318,7 @@ M:System.Numerics.BigInteger.#ctor(System.Single)	limit
 M:System.Numerics.BigInteger.Abs(System.Numerics.BigInteger)	total		
 M:System.Numerics.BigInteger.Clamp(System.Numerics.BigInteger,System.Numerics.BigInteger,System.Numerics.BigInteger)	partial	min <= max	check min <= max first
 M:System.Numerics.BigInteger.CompareTo(System.Object)	partial		CompareTo(BigInteger) on a typed value
-M:System.Numerics.BigInteger.CreateChecked``1(``0)	partial		check the imaginary part is zero and the floating value is finite first
+M:System.Numerics.BigInteger.CreateChecked``1(``0)	partial		check the imaginary part of a Complex is zero and a floating value is finite first; convert an NFloat, Decimal32, Decimal64 or Decimal128 through double
 M:System.Numerics.BigInteger.DivRem(System.Numerics.BigInteger,System.Numerics.BigInteger)	partial	right != 0	check right != 0 first
 M:System.Numerics.BigInteger.DivRem(System.Numerics.BigInteger,System.Numerics.BigInteger,System.Numerics.BigInteger@)	partial	divisor != 0	check divisor != 0 first
 M:System.Numerics.BigInteger.Divide(System.Numerics.BigInteger,System.Numerics.BigInteger)	partial	divisor != 0	check divisor != 0 first
@@ -2401,7 +2401,7 @@ M:System.Numerics.Decimal128.Abs(System.Numerics.Decimal128)	total
 M:System.Numerics.Decimal128.Clamp(System.Numerics.Decimal128,System.Numerics.Decimal128,System.Numerics.Decimal128)	partial	!(min > max)	check !(min > max) first
 M:System.Numerics.Decimal128.CompareTo(System.Numerics.Decimal128)	total		
 M:System.Numerics.Decimal128.CompareTo(System.Object)	partial		CompareTo(Decimal128) on a typed value
-M:System.Numerics.Decimal128.CreateChecked``1(``0)	partial		check the imaginary part is zero, then convert the real part
+M:System.Numerics.Decimal128.CreateChecked``1(``0)	partial		check the imaginary part of a Complex is zero, then convert the real part; convert a BigInteger, NFloat or BFloat16 through double
 M:System.Numerics.Decimal128.GetHashCode	hidden(hash)		hash a stable encoding of the value instead of GetHashCode
 M:System.Numerics.Decimal128.Parse(System.ReadOnlySpan{System.Byte},System.Globalization.NumberStyles,System.IFormatProvider)	partial		Decimal128.TryParse(utf8Text, style, provider, out var value)
 M:System.Numerics.Decimal128.Parse(System.ReadOnlySpan{System.Byte},System.IFormatProvider)	partial		Decimal128.TryParse(utf8Text, provider, out var value)
@@ -2461,7 +2461,7 @@ M:System.Numerics.Decimal32.Abs(System.Numerics.Decimal32)	total
 M:System.Numerics.Decimal32.Clamp(System.Numerics.Decimal32,System.Numerics.Decimal32,System.Numerics.Decimal32)	partial	!(min > max)	check !(min > max) first
 M:System.Numerics.Decimal32.CompareTo(System.Numerics.Decimal32)	total		
 M:System.Numerics.Decimal32.CompareTo(System.Object)	partial		CompareTo(Decimal32) on a typed value
-M:System.Numerics.Decimal32.CreateChecked``1(``0)	partial		check the imaginary part is zero, then convert the real part
+M:System.Numerics.Decimal32.CreateChecked``1(``0)	partial		check the imaginary part of a Complex is zero, then convert the real part; convert a BigInteger, NFloat or BFloat16 through double
 M:System.Numerics.Decimal32.GetHashCode	hidden(hash)		hash a stable encoding of the value instead of GetHashCode
 M:System.Numerics.Decimal32.Parse(System.ReadOnlySpan{System.Byte},System.Globalization.NumberStyles,System.IFormatProvider)	partial		Decimal32.TryParse(utf8Text, style, provider, out var value)
 M:System.Numerics.Decimal32.Parse(System.ReadOnlySpan{System.Byte},System.IFormatProvider)	partial		Decimal32.TryParse(utf8Text, provider, out var value)
@@ -2632,7 +2632,7 @@ M:System.Numerics.IIncrementOperators`1.op_CheckedIncrement(`0)	limit
 M:System.Numerics.IModulusOperators`3.op_Modulus(`0,`1)	partial		check that an integer or decimal divisor is nonzero before taking the remainder
 M:System.Numerics.IMultiplyOperators`3.op_CheckedMultiply(`0,`1)	limit		
 M:System.Numerics.INumberBase`1.Abs(`0)	limit		
-M:System.Numerics.INumberBase`1.CreateChecked``1(``0)	partial		TSelf.CreateSaturating(value) or a range check first
+M:System.Numerics.INumberBase`1.CreateChecked``1(``0)	partial		check the value against the range of TSelf first; between NFloat, BigInteger or BFloat16 and Decimal32, Decimal64 or Decimal128, and between NFloat and BigInteger or BFloat16, every Create method throws NotSupportedException, so go through double
 M:System.Numerics.INumberBase`1.CreateSaturating``1(``0)	limit		
 M:System.Numerics.INumberBase`1.CreateTruncating``1(``0)	limit		
 M:System.Numerics.INumberBase`1.Parse(System.ReadOnlySpan{System.Byte},System.Globalization.NumberStyles,System.IFormatProvider)	partial		TSelf.TryParse(utf8Text, style, provider, out var value)
@@ -2897,8 +2897,8 @@ M:System.Numerics.Vector`1.CopyTo(`0[])	partial,effect		TryCopyTo into an array 
 M:System.Numerics.Vector`1.CopyTo(`0[],System.Int32)	partial,effect		check startIndex and the room after it first; copy into an array created locally
 M:System.Numerics.Vector`1.Equals(System.Numerics.Vector{`0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
 M:System.Numerics.Vector`1.Equals(System.Object)	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
-M:System.Numerics.Vector`1.GetHashCode	hidden(hash)		compare vectors with == instead of hashing
-M:System.Numerics.Vector`1.ToString	hidden(culture)		ToString(format, CultureInfo.InvariantCulture)
+M:System.Numerics.Vector`1.GetHashCode	partial,hidden(hash)	vector(T)	compare vectors with == instead of hashing, over a supported element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector`1.ToString	partial,hidden(culture)	vector(T)	ToString(format, CultureInfo.InvariantCulture), over a supported element type (an integral type, nint, nuint, float or double)
 M:System.Numerics.Vector`1.ToString(System.String)	partial,hidden(culture)		ToString("G", CultureInfo.InvariantCulture) with a valid format
 M:System.Numerics.Vector`1.ToString(System.String,System.IFormatProvider)	partial		use a valid standard format such as "G"
 M:System.Numerics.Vector`1.TryCopyTo(System.Span{System.Byte})	hidden(platform),effect		pass the elements in as a span and write each with BinaryPrimitives in an explicit byte order
@@ -2960,7 +2960,7 @@ M:System.RuntimeTypeHandle.GetObjectData(System.Runtime.Serialization.Serializat
 M:System.SByte.Abs(System.SByte)	limit		
 M:System.SByte.Clamp(System.SByte,System.SByte,System.SByte)	partial	min <= max	check min <= max first
 M:System.SByte.CompareTo(System.Object)	partial		CompareTo(sbyte) with a typed value
-M:System.SByte.CreateChecked``1(``0)	partial		check the range first, or sbyte.CreateSaturating(value)
+M:System.SByte.CreateChecked``1(``0)	partial	value > -129 && value < 128	check value > -129 && value < 128 first, or sbyte.CreateSaturating(value)
 M:System.SByte.DivRem(System.SByte,System.SByte)	partial	right != 0	check right != 0 first
 M:System.SByte.GetHashCode	total		
 M:System.SByte.Parse(System.ReadOnlySpan{System.Byte},System.Globalization.NumberStyles,System.IFormatProvider)	partial		sbyte.TryParse(utf8Text, style, provider, out var value)
@@ -3641,7 +3641,7 @@ M:System.UInt128.op_Division(System.UInt128,System.UInt128)	partial	right != 0	c
 M:System.UInt128.op_Modulus(System.UInt128,System.UInt128)	partial	right != 0	check right != 0 first
 M:System.UInt16.Clamp(System.UInt16,System.UInt16,System.UInt16)	partial	min <= max	check min <= max first
 M:System.UInt16.CompareTo(System.Object)	partial		CompareTo(ushort) with a typed value
-M:System.UInt16.CreateChecked``1(``0)	partial		check the range first, or ushort.CreateSaturating
+M:System.UInt16.CreateChecked``1(``0)	partial	value > -1 && value < 65536	check value > -1 && value < 65536 first, or ushort.CreateSaturating(value)
 M:System.UInt16.DivRem(System.UInt16,System.UInt16)	partial	right != 0	check right != 0 first
 M:System.UInt16.GetHashCode	total		
 M:System.UInt16.Parse(System.ReadOnlySpan{System.Byte},System.Globalization.NumberStyles,System.IFormatProvider)	partial		ushort.TryParse(utf8Text, style, provider, out var value)
@@ -3658,7 +3658,7 @@ M:System.UInt16.ToString(System.String,System.IFormatProvider)	partial	format(fo
 M:System.UInt16.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.UInt16@)	partial	style >= 0 && style <= 1027 && !(style > 515 && style < 1024)	pass a constant defined style (NumberStyles.Integer, HexNumber or BinaryNumber) or check the style range first
 M:System.UInt32.Clamp(System.UInt32,System.UInt32,System.UInt32)	partial	min <= max	check min <= max first
 M:System.UInt32.CompareTo(System.Object)	partial		CompareTo(uint) with a typed value
-M:System.UInt32.CreateChecked``1(``0)	partial		check the range first, or uint.CreateSaturating
+M:System.UInt32.CreateChecked``1(``0)	partial	value > -1 && value < 4294967296	check value > -1 && value < 4294967296 first, or uint.CreateSaturating(value)
 M:System.UInt32.DivRem(System.UInt32,System.UInt32)	partial	right != 0	check right != 0 first
 M:System.UInt32.GetHashCode	total		
 M:System.UInt32.Parse(System.ReadOnlySpan{System.Byte},System.Globalization.NumberStyles,System.IFormatProvider)	partial		uint.TryParse(utf8Text, style, provider, out var value)

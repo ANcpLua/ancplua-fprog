@@ -8482,6 +8482,14 @@ public sealed class Fp0302Tests(TestContext testContext)
 
                                public static int Whole(long value) => value > int.MinValue && value < int.MaxValue ? int.CreateChecked(value) : 0;
 
+                               public static sbyte Signed(int value) => value > -129 && value < 128 ? sbyte.CreateChecked(value) : (sbyte)0;
+
+                               public static ushort Unsigned(int value) => value >= 0 && value <= ushort.MaxValue ? ushort.CreateChecked(value) : (ushort)0;
+
+                               public static uint Word(long value) => value > -1 && value < 4294967296 ? uint.CreateChecked(value) : 0;
+
+                               public static sbyte Five() => sbyte.CreateChecked(5);
+
                                public static Vector<int> Halves(Vector<int> values) => Vector.Divide(values, 2);
 
                                public static Vector<int> Parts(Vector<int> values, int parts) => parts != 0 ? values / parts : values;
@@ -8489,6 +8497,37 @@ public sealed class Fp0302Tests(TestContext testContext)
                                public static string Short(Version version) => version.ToString(2);
 
                                public static UnicodeRange Latin() => new UnicodeRange(0, 128);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_VectorHashAndTextOfAnUnsupportedElementType_Reports()
+    {
+        // Vector<decimal>.GetHashCode and ToString throw NotSupportedException (measured 2026-12-05 with SDK 11.0.100,
+        // MemberTableRuntimeTests.VectorOfAnUnsupportedElementType_Measure); FP0102 excuses the hash inside an override,
+        // so FP0302 reports them by vector(T) (finding v014-F6-vec-gethashcode). Vector<int> is supported and stays silent.
+        return VerifyAsync("""
+                           using System.Numerics;
+
+                           [Fprog.FunctionalCore]
+                           public readonly struct Prices
+                           {
+                               private readonly Vector<decimal> _lanes;
+
+                               public override int GetHashCode() => _lanes.{|FP0302:GetHashCode|}();
+
+                               public override string ToString() => _lanes.{|FP0302:ToString|}();
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public readonly struct Counts
+                           {
+                               private readonly Vector<int> _lanes;
+
+                               public override int GetHashCode() => _lanes.GetHashCode();
+
+                               public override string ToString() => _lanes.ToString();
                            }
                            """);
     }
@@ -8538,6 +8577,12 @@ public sealed class Fp0302Tests(TestContext testContext)
                                public static short Narrow(int value) => short.{|FP0302:CreateChecked|}(value);
 
                                public static short Wide() => short.{|FP0302:CreateChecked|}(40000);
+
+                               public static sbyte Signed(double value) => sbyte.{|FP0302:CreateChecked|}(value);
+
+                               public static ushort Negative() => ushort.{|FP0302:CreateChecked|}(-1);
+
+                               public static uint Word(long value) => value >= 0 && value <= 4294967296 ? uint.{|FP0302:CreateChecked|}(value) : 0;
 
                                public static Vector<int> Parts(Vector<int> values, int parts) => Vector.{|FP0302:Divide|}(values, parts);
 

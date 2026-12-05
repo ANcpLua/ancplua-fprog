@@ -226,9 +226,13 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   (19 that previously named the Shell type `Vector128`, plus `CreateScalarUnsafe`, `Vector<T>.CopyTo(Span<byte>)`,
   `TryCopyTo(Span<byte>)` and the indexer `Vector<T>.Item`, which previously named `Vector.CreateScalar`, the
   `Vector<T>` indexer or `Vector<T>.Count`). Two proposed `Decimal64` explicit conversions to `IntPtr` and
-  `UIntPtr` stay out because both measured machines are 64-bit (`IntPtr.Size == 8`). The remaining rows of the 518
+  `UIntPtr` stay out because both measured machines are 64-bit (`IntPtr.Size == 8`). The two rows of `new string(sbyte*)` keep
+  `hidden(platform)` although linux-x64 and osx-arm64 both decoded the bytes as UTF-8, like `Encoding.UTF8`: no
+  Windows machine, where the system code page could apply, was measured, and FP0107 reports the pointer in the core
+  in any case. The remaining rows of the 518
   stood. A remaining error reports correct code or leaves a failing use silent; correct its row, and
-  `make member-table` checks the format.
+  `make member-table` checks the format. The probes, raw output and summaries of the 2026-12-04 audit, the osx-arm64 ledgers and harness, and the
+  review verdicts are in the private repository `ANcpLua/neon-handoff-2026-12-04`, folder `fprog-evidence`.
 - A value returned in place of a failure, such as `-1`, `0m` or `""`, looks like any other value. No rule tells
   it from a real result.
 - FP0901 reports switches in source. `[assembly: SuppressMessage("…", "FP0901")]` or `[module: …]` without a target

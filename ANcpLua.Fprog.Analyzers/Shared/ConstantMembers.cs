@@ -135,8 +135,9 @@ internal static class ConstantMembers
 
     /// <summary>
     ///     A Uri whose parsing depends on nothing but the text: ASCII, so the host needs no IDN mapping from the platform;
-    ///     no leading slash or backslash, which Unix reads as a file path and Windows rejects; and, when absolute, a
-    ///     built-in scheme other than file, so neither a registered parser nor the file system's path rules apply.
+    ///     no leading slash or backslash, also behind leading whitespace, which Uri drops before it parses, since Unix reads
+    ///     such a text as a file path and Windows rejects it; and, when absolute, a built-in scheme other than file, so
+    ///     neither a registered parser nor the file system's path rules apply.
     /// </summary>
     internal static bool IsSafeAddress(string text, UriKind kind)
     {
@@ -144,7 +145,8 @@ internal static class ConstantMembers
             if (character > '\u007f')
                 return false;
 
-        if (text.Length == 0 || text[0] is '/' or '\\')
+        var start = text.TrimStart();
+        if (start.Length == 0 || start[0] is '/' or '\\')
             return false;
 
         try

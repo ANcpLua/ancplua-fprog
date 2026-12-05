@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace ancplua_fprog.Tests.Shared;
@@ -27,6 +28,124 @@ public sealed class MemberTableRuntimeTests(TestContext testContext)
         var zero = 0;
         Assert.ThrowsExactly<DivideByZeroException>(() => new Vector<int>(1) / zero);
         Assert.ThrowsExactly<DivideByZeroException>(() => Vector.Divide(new Vector<int>(1), Vector<int>.Zero));
+    }
+
+    /// <summary>
+    ///     The range preconditions of <c>sbyte</c>, <c>ushort</c> and <c>uint</c> CreateChecked, as those of <c>byte</c>,
+    ///     <c>short</c> and <c>int</c>: a value strictly between the bounds converts, through truncation toward zero for a
+    ///     fraction, and a value at a bound or beyond, or NaN, throws <see cref="OverflowException" /> (measured
+    ///     2026-12-05 with SDK 11.0.100, finding mta-gap-sbyte-cc, -uint16-cc, -uint32-cc).
+    /// </summary>
+    [TestMethod]
+    public void CreateCheckedBounds_Measure()
+    {
+        Bounds<sbyte>(-129, 128);
+        Bounds<ushort>(-1, 65536);
+        Bounds<uint>(-1, 4294967296);
+        return;
+
+        static void Bounds<T>(long below, long above) where T : INumberBase<T>
+        {
+            foreach (var inside in new[] { below + 1, above - 1 })
+            {
+                _ = T.CreateChecked(inside);
+                _ = T.CreateChecked((Int128)inside);
+                _ = T.CreateChecked((double)inside);
+                _ = T.CreateChecked((decimal)inside);
+            }
+
+            _ = T.CreateChecked(below + 0.5);
+            _ = T.CreateChecked(above - 0.5);
+            _ = T.CreateChecked(below + 0.5m);
+            _ = T.CreateChecked(above - 0.5m);
+            foreach (var outside in new[] { below, above })
+            {
+                Assert.ThrowsExactly<OverflowException>(() => T.CreateChecked(outside));
+                Assert.ThrowsExactly<OverflowException>(() => T.CreateChecked((Int128)outside));
+                Assert.ThrowsExactly<OverflowException>(() => T.CreateChecked((double)outside));
+                Assert.ThrowsExactly<OverflowException>(() => T.CreateChecked((decimal)outside));
+            }
+
+            Assert.ThrowsExactly<OverflowException>(() => T.CreateChecked(double.NaN));
+        }
+    }
+
+    /// <summary>
+    ///     The instead of the CreateChecked rows: between NFloat, BigInteger or BFloat16 and Decimal32, Decimal64 or
+    ///     Decimal128, and between NFloat and BigInteger or BFloat16, CreateChecked, CreateSaturating and CreateTruncating
+    ///     all throw <see cref="NotSupportedException" /> for the value one (22 of 576 pairs of System numeric types,
+    ///     measured 2026-12-05 with SDK 11.0.100), while the way through double converts; BigInteger and BFloat16 convert
+    ///     into each other.
+    /// </summary>
+    [TestMethod]
+    public void CreateBetweenNewNumericTypes_Measure()
+    {
+        var failures = 0;
+        Pairs<NFloat>(ref failures);
+        Pairs<BigInteger>(ref failures);
+        Pairs<BFloat16>(ref failures);
+        Assert.AreEqual(18, failures);
+
+        Assert.ThrowsExactly<NotSupportedException>(() => NFloat.CreateChecked(BigInteger.One));
+        Assert.ThrowsExactly<NotSupportedException>(() => BigInteger.CreateSaturating(new NFloat(1.0)));
+        Assert.ThrowsExactly<NotSupportedException>(() => NFloat.CreateTruncating(BFloat16.One));
+        Assert.ThrowsExactly<NotSupportedException>(() => BFloat16.CreateChecked(new NFloat(1.0)));
+        Assert.AreEqual(BigInteger.One, BigInteger.CreateChecked(BFloat16.One));
+        Assert.AreEqual(BFloat16.One, BFloat16.CreateChecked(BigInteger.One));
+        Assert.AreEqual(Decimal64.One, Decimal64.CreateChecked(double.CreateChecked(new NFloat(1.0))));
+        Assert.AreEqual(BigInteger.One, BigInteger.CreateChecked(double.CreateChecked(Decimal128.One)));
+        return;
+
+        static void Pairs<T>(ref int failures) where T : INumberBase<T>
+        {
+            failures += Count<T, Decimal32>() + Count<T, Decimal64>() + Count<T, Decimal128>();
+        }
+
+        static int Count<TLeft, TRight>() where TLeft : INumberBase<TLeft> where TRight : INumberBase<TRight>
+        {
+            var count = 0;
+            foreach (var create in new[]
+                     {
+                         () => Throws(() => TLeft.CreateChecked(TRight.One)),
+                         () => Throws(() => TLeft.CreateSaturating(TRight.One)),
+                         () => Throws(() => TLeft.CreateTruncating(TRight.One)),
+                         () => Throws(() => TRight.CreateChecked(TLeft.One)),
+                         () => Throws(() => TRight.CreateSaturating(TLeft.One)),
+                         () => Throws(() => TRight.CreateTruncating(TLeft.One))
+                     })
+                if (create())
+                    count++;
+
+            return count / 3;
+        }
+
+        static bool Throws(Func<object> create)
+        {
+            try
+            {
+                _ = create();
+                return false;
+            }
+            catch (NotSupportedException)
+            {
+                return true;
+            }
+        }
+    }
+
+    /// <summary>
+    ///     vector(T) on the GetHashCode and ToString rows of <c>Vector&lt;T&gt;</c>: over <c>decimal</c> both throw
+    ///     <see cref="NotSupportedException" />, over <c>int</c> neither does (measured 2026-12-05 with SDK 11.0.100).
+    /// </summary>
+    [TestMethod]
+    public void VectorOfAnUnsupportedElementType_Measure()
+    {
+        Vector<decimal> unsupported = default;
+        Assert.ThrowsExactly<NotSupportedException>(() => unsupported.GetHashCode());
+        Assert.ThrowsExactly<NotSupportedException>(() => unsupported.ToString());
+        Vector<int> supported = default;
+        _ = supported.GetHashCode();
+        Assert.IsFalse(string.IsNullOrEmpty(supported.ToString()));
     }
 
     private const string RegisteredScheme = "fprog-probe-reg";
@@ -546,9 +665,9 @@ public sealed class MemberTableRuntimeTests(TestContext testContext)
         try
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
-            var de = Math.Sign(System.Collections.Generic.Comparer<System.Runtime.InteropServices.NFloat>.Default.Compare((System.Runtime.InteropServices.NFloat)1.0, (System.Runtime.InteropServices.NFloat)0.0));
+            var de = Math.Sign(System.Collections.Generic.Comparer<NFloat>.Default.Compare((NFloat)1.0, (NFloat)0.0));
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("sv-SE");
-            var sv = Math.Sign(System.Collections.Generic.Comparer<System.Runtime.InteropServices.NFloat>.Default.Compare((System.Runtime.InteropServices.NFloat)1.0, (System.Runtime.InteropServices.NFloat)0.0));
+            var sv = Math.Sign(System.Collections.Generic.Comparer<NFloat>.Default.Compare((NFloat)1.0, (NFloat)0.0));
             Assert.AreEqual(de, sv);
         }
         finally

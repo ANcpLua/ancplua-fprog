@@ -12,6 +12,16 @@ file under [docs/rules](docs/rules).
   all into such fields, and none remain. A field of a referenced assembly still reports.
 * The instead of `Memory<T>(T[])` no longer suggests `Enumerable.ToArray`, whose array FP0302 reports; it suggests an
   array the member creates, as the other rows do.
+* FP0302 reports `Vector<T>.GetHashCode()` and `Vector<T>.ToString()` over an element type that `Vector<T>` does not
+  support, such as `decimal` (`vector(T)`; both throw `NotSupportedException`, also inside a `GetHashCode` override,
+  where FP0102 excuses the hash).
+* FP0102 reports `Uri.TryCreate`, `Uri.IsWellFormedUriString` and `new Uri` over a constant path behind leading
+  whitespace (`" /etc/hosts"`), which `Uri` drops before it reads the path.
+* FP0302 no longer reports `sbyte.CreateChecked`, `ushort.CreateChecked` and `uint.CreateChecked` where a test keeps the
+  value inside the type's range, as for `byte`, `short` and `int`.
+* The instead of the generic and of the BFloat16, BigInteger, Decimal32 and Decimal128 `CreateChecked` rows names the
+  pairs of number types that no `Create` method converts and the way through `double`; it no longer offers
+  `CreateSaturating`, which throws for the same pairs.
 
 ## 0.15.0
 

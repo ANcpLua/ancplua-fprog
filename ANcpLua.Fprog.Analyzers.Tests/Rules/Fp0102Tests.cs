@@ -779,6 +779,14 @@ public sealed class Fp0102Tests(TestContext testContext)
                                public static bool CustomSchemeWellFormed() => Uri.{|FP0102:IsWellFormedUriString|}("myapp://h/a/../b#f", UriKind.Absolute);
 
                                public static bool UnixPathWellFormed() => Uri.{|FP0102:IsWellFormedUriString|}("/etc/hosts", UriKind.RelativeOrAbsolute);
+
+                               // Uri drops leading whitespace before it parses, so a path behind it is still a path (finding
+                               // v012-open-IsSafeAddress, 2026-12-05).
+                               public static bool SpacedPath() => Uri.{|FP0102:TryCreate|}(" /etc/hosts", UriKind.RelativeOrAbsolute, out _);
+
+                               public static bool TabbedPath() => Uri.{|FP0102:IsWellFormedUriString|}("\t/etc/hosts", UriKind.RelativeOrAbsolute);
+
+                               public static Uri SpacedUnc() => new {|FP0102:Uri|}(@" \\server\share", UriKind.RelativeOrAbsolute);
                            }
                            """);
     }
