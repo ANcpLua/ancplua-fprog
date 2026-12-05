@@ -101,15 +101,15 @@ M:System.Array.Sort``2(``0[],``1[])	partial,effect		a sorted copy of the pairs w
 M:System.Array.Sort``2(``0[],``1[],System.Collections.Generic.IComparer{``0})	partial,effect		zip keys and items and OrderBy the key with an explicit comparer into new arrays
 M:System.Array.Sort``2(``0[],``1[],System.Int32,System.Int32)	partial,effect		a sorted copy of the checked range of pairs with OrderBy and an explicit comparer
 M:System.Array.Sort``2(``0[],``1[],System.Int32,System.Int32,System.Collections.Generic.IComparer{``0})	partial,effect		zip keys and items and OrderBy the key with an explicit comparer into new arrays after checking index and length
-M:System.ArraySegment`1.#ctor(`0[],System.Int32,System.Int32)	partial	offset >= 0 && count >= 0 && offset + count <= n	check offset >= 0, count >= 0 and offset <= array.Length - count first
-M:System.ArraySegment`1.CopyTo(System.ArraySegment{`0})	partial,effect		a fresh array from AsSpan().ToArray() instead of writing into destination
-M:System.ArraySegment`1.CopyTo(`0[])	partial,effect		a fresh array from AsSpan().ToArray() instead of writing into destination
-M:System.ArraySegment`1.CopyTo(`0[],System.Int32)	partial,effect		a fresh array from AsSpan().ToArray() instead of writing into destination
-M:System.ArraySegment`1.GetEnumerator	partial		iterate segment.AsSpan(), which is empty for a default segment
+M:System.ArraySegment`1.#ctor(`0[],System.Int32,System.Int32)	partial	offset >= 0 && count >= 0 && offset + count <= n	check offset >= 0, count >= 0 and offset + count <= array.Length first (for two variable bounds, slice ReadOnlySpan<T> view = array in two steps: view.Slice(offset) then Slice(0, count))
+M:System.ArraySegment`1.CopyTo(System.ArraySegment{`0})	partial,effect		a fresh array from ((ReadOnlySpan<T>)segment).ToArray() instead of writing into destination
+M:System.ArraySegment`1.CopyTo(`0[])	partial,effect		a fresh array from ((ReadOnlySpan<T>)segment).ToArray() instead of writing into destination
+M:System.ArraySegment`1.CopyTo(`0[],System.Int32)	partial,effect		a fresh array from ((ReadOnlySpan<T>)segment).ToArray() instead of writing into destination
+M:System.ArraySegment`1.GetEnumerator	partial		iterate a ReadOnlySpan<T> (ReadOnlySpan<T> view = segment), which is empty for a default segment
 M:System.ArraySegment`1.GetHashCode	hidden(hash)		compare with Equals or hash Offset and Count with a stable function
-M:System.ArraySegment`1.Slice(System.Int32)	partial		check segment.Array is not null and 0 <= index <= segment.Count first
-M:System.ArraySegment`1.Slice(System.Int32,System.Int32)	partial		segment.AsSpan(index, count) after checking the range
-M:System.ArraySegment`1.ToArray	partial		segment.AsSpan().ToArray(), which gives an empty array for a default segment
+M:System.ArraySegment`1.Slice(System.Int32)	partial		assign ReadOnlySpan<T> view = segment, check 0 <= index <= view.Length and call view.Slice(index)
+M:System.ArraySegment`1.Slice(System.Int32,System.Int32)	partial		assign ReadOnlySpan<T> view = segment, check 0 <= index <= view.Length, take var tail = view.Slice(index), check 0 <= count <= tail.Length and call tail.Slice(0, count)
+M:System.ArraySegment`1.ToArray	partial		((ReadOnlySpan<T>)segment).ToArray(), which gives an empty array for a default segment
 M:System.ArraySegment`1.get_Item(System.Int32)	partial	0 <= index && index <= n - 1	check 0 <= index < segment.Count first
 M:System.ArraySegment`1.set_Item(System.Int32,`0)	partial,effect	exact(this) && 0 <= index && index <= n - 1	check 0 <= index < segment.Count first; build a new array instead of setting through the segment
 M:System.Attribute.GetCustomAttribute(System.Reflection.Assembly,System.Type)	partial		element.GetCustomAttributes<TAttribute>() as an array matched with a list pattern
@@ -2202,8 +2202,9 @@ M:System.MemoryExtensions.AsMemory(System.String,System.Index)	partial		check th
 M:System.MemoryExtensions.AsMemory(System.String,System.Int32)	partial	start >= 0 && start <= n	check start <= text.Length first
 M:System.MemoryExtensions.AsMemory(System.String,System.Int32,System.Int32)	partial	start >= 0 && length >= 0 && start + length <= n	check start >= 0, length >= 0 and start + length <= text.Length first
 M:System.MemoryExtensions.AsMemory(System.String,System.Range)	partial		test start and length against text.Length and call AsMemory(start, length), which the test guards
-M:System.MemoryExtensions.AsMemory``1(System.ArraySegment{``0},System.Int32)	partial		check 0 <= start <= segment.Count first and back the segment with an exact T[] (not a covariant array)
-M:System.MemoryExtensions.AsMemory``1(System.ArraySegment{``0},System.Int32,System.Int32)	partial		check start and length against segment.Count first and use an exactly typed array
+M:System.MemoryExtensions.AsMemory``1(System.ArraySegment{``0})	partial	exact(segment)	use an ArraySegment<T> backed by a local exact T[], or assign ReadOnlyMemory<T> view = segment
+M:System.MemoryExtensions.AsMemory``1(System.ArraySegment{``0},System.Int32)	partial	exact(segment) && start >= 0 && start <= n	check 0 <= start <= segment.Count first on a non-covariant or local exact ArraySegment<T>, or assign ReadOnlyMemory<T> view = segment, check 0 <= start <= view.Length and call view.Slice(start)
+M:System.MemoryExtensions.AsMemory``1(System.ArraySegment{``0},System.Int32,System.Int32)	partial	exact(segment) && start >= 0 && length >= 0 && start + length <= n	check start >= 0, length >= 0 and start + length <= segment.Count first (for two variable bounds, call segment.AsMemory(start) then Slice(0, length)) on a non-covariant or local exact ArraySegment<T>, or slice ReadOnlyMemory<T> view = segment in two steps
 M:System.MemoryExtensions.AsMemory``1(``0[])	partial	exact(array)	use an array whose runtime type is exactly T[], such as one the member creates with [.. values], or AsMemory to a ReadOnlyMemory<T>
 M:System.MemoryExtensions.AsMemory``1(``0[],System.Index)	partial		test the start against array.Length and call AsMemory(start), which the test guards, on an array of exactly T[]
 M:System.MemoryExtensions.AsMemory``1(``0[],System.Int32)	partial	exact(array) && start >= 0 && start <= n	check 0 <= start <= array.Length first and pass an exact T[] (not a covariant array)
@@ -2213,9 +2214,11 @@ M:System.MemoryExtensions.AsSpan(System.String,System.Index)	partial		check the 
 M:System.MemoryExtensions.AsSpan(System.String,System.Int32)	partial	start >= 0 && start <= n	check start <= text.Length first
 M:System.MemoryExtensions.AsSpan(System.String,System.Int32,System.Int32)	partial	start >= 0 && length >= 0 && start + length <= n	check start and length against text.Length first
 M:System.MemoryExtensions.AsSpan(System.String,System.Range)	partial		check the resolved range against text.Length first
-M:System.MemoryExtensions.AsSpan``1(System.ArraySegment{``0},System.Index)	partial		check the resolved index against segment.Count first and use an exactly typed array
-M:System.MemoryExtensions.AsSpan``1(System.ArraySegment{``0},System.Int32)	partial		check 0 <= start <= segment.Count first and back the segment with an exact T[] (not a covariant array)
-M:System.MemoryExtensions.AsSpan``1(System.ArraySegment{``0},System.Int32,System.Int32)	partial		check start and length against segment.Count first and use an exactly typed array
+M:System.MemoryExtensions.AsSpan``1(System.ArraySegment{``0})	partial	exact(segment)	use an ArraySegment<T> backed by a local exact T[], or assign ReadOnlySpan<T> view = segment
+M:System.MemoryExtensions.AsSpan``1(System.ArraySegment{``0},System.Index)	partial		check 0 <= start <= segment.Count and call segment.AsSpan(start) on a non-covariant or local exact ArraySegment<T>, or assign ReadOnlySpan<T> view = segment, check 0 <= start <= view.Length and call view.Slice(start)
+M:System.MemoryExtensions.AsSpan``1(System.ArraySegment{``0},System.Int32)	partial	exact(segment) && start >= 0 && start <= n	check 0 <= start <= segment.Count first on a non-covariant or local exact ArraySegment<T>, or assign ReadOnlySpan<T> view = segment, check 0 <= start <= view.Length and call view.Slice(start)
+M:System.MemoryExtensions.AsSpan``1(System.ArraySegment{``0},System.Int32,System.Int32)	partial	exact(segment) && start >= 0 && length >= 0 && start + length <= n	check start >= 0, length >= 0 and start + length <= segment.Count first (for two variable bounds, call segment.AsSpan(start) then Slice(0, length)) on a non-covariant or local exact ArraySegment<T>, or slice ReadOnlySpan<T> view = segment in two steps
+M:System.MemoryExtensions.AsSpan``1(System.ArraySegment{``0},System.Range)	partial		check start >= 0 and start <= segment.Count and call segment.AsSpan(start) (then Slice(0, length) after checking length) on a non-covariant or local exact ArraySegment<T>, or slice ReadOnlySpan<T> view = segment in two steps
 M:System.MemoryExtensions.AsSpan``1(``0[])	partial	exact(array)	use an array whose runtime type is exactly T[], such as one the member creates with [.. values], or a ReadOnlySpan<T>
 M:System.MemoryExtensions.AsSpan``1(``0[],System.Index)	partial		test the start against array.Length and call AsSpan(start), which the test guards, on an array of exactly T[]
 M:System.MemoryExtensions.AsSpan``1(``0[],System.Int32)	partial	exact(array) && start >= 0 && start <= n	check 0 <= start <= array.Length first and pass an exact T[] (not a covariant array)
@@ -2259,6 +2262,7 @@ M:System.Memory`1.GetHashCode	hidden(hash)		compare contents with Span.SequenceE
 M:System.Memory`1.Pin	partial,hidden(hash),effect		keep pinning in the shell; pass Span<T> or arrays to core code
 M:System.Memory`1.Slice(System.Int32)	partial	start >= 0 && start <= n	check 0 <= start <= Length first
 M:System.Memory`1.Slice(System.Int32,System.Int32)	partial	start >= 0 && length >= 0 && start + length <= n	check start and length against Length first
+M:System.Memory`1.op_Implicit(System.ArraySegment{`0})~System.Memory{`0}	partial	exact(segment)	use an ArraySegment<T> backed by a local exact T[], or assign ReadOnlyMemory<T> view = segment
 M:System.Memory`1.op_Implicit(`0[])~System.Memory{`0}	partial	exact(array)	use an array whose runtime type is exactly T[], such as one the member creates with [.. values], or ReadOnlyMemory<T>
 M:System.ModuleHandle.GetHashCode	hidden(hash)		compare handles with Equals instead of hashing
 M:System.ModuleHandle.ResolveFieldHandle(System.Int32)	partial		resolve tokens in the shell and pass the handle in
@@ -2906,6 +2910,7 @@ M:System.Span`1.Equals(System.Object)	partial		SequenceEqual or the == operator
 M:System.Span`1.GetHashCode	partial		compare contents with SequenceEqual instead of hashing
 M:System.Span`1.Slice(System.Int32)	partial	start >= 0 && start <= n	check start <= Length first
 M:System.Span`1.Slice(System.Int32,System.Int32)	partial	start >= 0 && length >= 0 && start + length <= n	check start and length against Length first
+M:System.Span`1.op_Implicit(System.ArraySegment{`0})~System.Span{`0}	partial	exact(segment)	use an ArraySegment<T> backed by a local exact T[], or assign ReadOnlySpan<T> view = segment
 M:System.Span`1.op_Implicit(`0[])~System.Span{`0}	partial	exact(array)	use an array whose runtime type is exactly T[], such as one the member creates with [.. values], or a ReadOnlySpan<T>
 M:System.String.#ctor(System.Char*)	partial		new string(ReadOnlySpan<char>) over managed memory
 M:System.String.#ctor(System.Char*,System.Int32,System.Int32)	partial		new string(ReadOnlySpan<char>) over managed memory

@@ -43,7 +43,7 @@ internal static class MemberFacts
             case "culturefree":
                 return use.Argument(first) is { } defaultComparer && IsCultureFreeDefaultComparer(defaultComparer);
             case "exact":
-                return IsExactArrayArgument(use, first);
+                return IsExactArrayArgument(use, first, compilation);
             case "nonempty":
                 return use.Argument(first) is { } text && FormatFacts.Text(text).ConstantValue is { HasValue: true, Value: string { Length: > 0 } };
             case "invariant":
@@ -140,13 +140,13 @@ internal static class MemberFacts
                    || SystemTypes.IsNamed(named, "System.Numerics", "Decimal128"));
     }
 
-    // exact(p): the array that p receives is exactly the parameter's array type at run time (PartialUseGuards.IsExactArray).
-    // An ArraySegment<T>, as a parameter or as this, holds an array the use cannot see, so only an element type that
-    // admits no derived array decides it.
-    private static bool IsExactArrayArgument(MemberUse use, string name)
+    // exact(p): the array or ArraySegment<T> that p (or this) receives is backed by an array of exactly that element
+    // type at run time (PartialUseGuards.IsExactArray / IsExactArraySegment).
+    private static bool IsExactArrayArgument(MemberUse use, string name, Compilation compilation)
     {
         if (name == "this")
-            return use.Member.ContainingType is { } owner && IsExactSegment(owner);
+            return use.Member.ContainingType is { } owner
+                   && IsExactSegment(use.Operation, use.Value("this"), owner, compilation);
 
         if (use.Member is not IMethodSymbol method || use.Argument(name) is not { } value)
             return false;
@@ -155,15 +155,18 @@ internal static class MemberFacts
             if (parameter.Name == name)
                 return parameter.Type is IArrayTypeSymbol required
                     ? PartialUseGuards.IsExactArray(use.Operation, value, required)
-                    : IsExactSegment(parameter.Type);
+                    : IsExactSegment(use.Operation, value, parameter.Type, compilation);
 
         return false;
     }
 
-    private static bool IsExactSegment(ITypeSymbol type)
+    private static bool IsExactSegment(IOperation use, IOperation? segment, ITypeSymbol type, Compilation compilation)
     {
-        return type is INamedTypeSymbol { TypeArguments.Length: 1 } segment && SystemTypes.IsNamed(segment, "System", "ArraySegment", 1)
-                                                                            && PartialUseGuards.AdmitsNoDerivedArray(segment.TypeArguments[0]);
+        return type is INamedTypeSymbol { TypeArguments.Length: 1 } named
+               && SystemTypes.IsNamed(named, "System", "ArraySegment", 1)
+               && (segment is not null
+                   ? PartialUseGuards.IsExactArraySegment(use, segment, named.TypeArguments[0], compilation)
+                   : PartialUseGuards.AdmitsNoDerivedArray(named.TypeArguments[0]));
     }
 
     /// <summary>

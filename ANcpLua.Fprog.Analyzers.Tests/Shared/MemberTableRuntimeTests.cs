@@ -254,4 +254,124 @@ public sealed class MemberTableRuntimeTests(TestContext testContext)
             CultureInfo.CurrentCulture = saved;
         }
     }
+
+    /// <summary>
+    ///     Measures every <c>ArraySegment&lt;T&gt;</c> constructor, slice, span/memory accessor, conversion and copy form
+    ///     across <c>default</c>, <c>Empty</c>, exact arrays and covariant arrays (docs/rules/FP0302.md, "Covariant arrays").
+    /// </summary>
+    [TestMethod]
+    public void ArraySegmentForms_Measure()
+    {
+        var cov = (object[])Array.CreateInstance(typeof(string), 2);
+        var exactObj = new object[2];
+        var ints = new[] { 10, 20 };
+
+        // Constructors and implicit T[] -> ArraySegment<T> do not perform covariant element checks.
+        Assert.ThrowsExactly<ArgumentNullException>(() => _ = new ArraySegment<object>(null!));
+        Assert.ThrowsExactly<ArgumentNullException>(() => _ = new ArraySegment<object>(null!, 0, 0));
+        Assert.HasCount(2, new ArraySegment<object>(cov));
+        Assert.HasCount(2, new ArraySegment<object>(cov, 0, 2));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => _ = new ArraySegment<int>(ints, -1, 1));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => _ = new ArraySegment<int>(ints, 0, -1));
+        Assert.ThrowsExactly<ArgumentException>(() => _ = new ArraySegment<int>(ints, 1, 2));
+        ArraySegment<object> fromNull = null!;
+        Assert.IsEmpty(fromNull);
+        ArraySegment<object> fromCov = cov;
+        Assert.HasCount(2, fromCov);
+
+        ArraySegment<int> defInt = default;
+        ArraySegment<object> defObj = default;
+        var newObj = new ArraySegment<object>();
+        var emptyObj = ArraySegment<object>.Empty;
+        var covSeg = new ArraySegment<object>(cov);
+        var covZero = new ArraySegment<object>(cov, 0, 0);
+        var exactSeg = new ArraySegment<object>(exactObj);
+        var intSeg = new ArraySegment<int>(ints);
+
+        // Slice throws InvalidOperationException on default even for index 0, and ArgumentOutOfRangeException out of range.
+        Assert.ThrowsExactly<InvalidOperationException>(() => _ = defInt.Slice(0));
+        Assert.ThrowsExactly<InvalidOperationException>(() => _ = defInt.Slice(0, 0));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => _ = intSeg.Slice(3));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => _ = intSeg.Slice(-1));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => _ = intSeg.Slice(1, 2));
+        Assert.HasCount(2, covSeg.Slice(0));
+        Assert.HasCount(1, covSeg.Slice(0, 1));
+
+        // default, new ArraySegment<T>() and Empty produce empty writable views without throwing.
+        Assert.IsTrue(defInt.AsSpan().IsEmpty);
+        Assert.IsTrue(defObj.AsSpan().IsEmpty);
+        Assert.IsTrue(newObj.AsSpan().IsEmpty);
+        Assert.IsTrue(emptyObj.AsSpan().IsEmpty);
+        Assert.IsTrue(defInt.AsMemory().IsEmpty);
+        Assert.IsTrue(defObj.AsMemory().IsEmpty);
+        Assert.IsTrue(newObj.AsMemory().IsEmpty);
+        Assert.IsTrue(emptyObj.AsMemory().IsEmpty);
+        Assert.IsTrue(defInt.AsSpan(0).IsEmpty);
+        Assert.IsTrue(defInt.AsSpan(0, 0).IsEmpty);
+        Assert.IsTrue(defInt.AsSpan(^0).IsEmpty);
+        Assert.IsTrue(defInt.AsSpan(0..0).IsEmpty);
+        Assert.IsTrue(defInt.AsMemory(0).IsEmpty);
+        Assert.IsTrue(defInt.AsMemory(0, 0).IsEmpty);
+        Assert.IsTrue(defObj.AsSpan(0).IsEmpty);
+        Assert.IsTrue(defObj.AsSpan(0, 0).IsEmpty);
+        Assert.IsTrue(defObj.AsMemory(0).IsEmpty);
+        Assert.IsTrue(defObj.AsMemory(0, 0).IsEmpty);
+        Assert.IsTrue(((Span<object>)defObj).IsEmpty);
+        Assert.IsTrue(((Span<object>)newObj).IsEmpty);
+        Assert.IsTrue(((Span<object>)emptyObj).IsEmpty);
+        Assert.IsTrue(((Memory<object>)defObj).IsEmpty);
+        Assert.IsTrue(((Memory<object>)newObj).IsEmpty);
+        Assert.IsTrue(((Memory<object>)emptyObj).IsEmpty);
+
+        // Exact and value-type segments succeed in range and throw ArgumentOutOfRangeException out of range.
+        Assert.HasCount(2, exactSeg.AsSpan());
+        Assert.HasCount(2, exactSeg.AsMemory());
+        Assert.HasCount(2, (Span<object>)exactSeg);
+        Assert.HasCount(2, (Memory<object>)exactSeg);
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => _ = intSeg.AsSpan(3));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => _ = intSeg.AsSpan(1, 2));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => _ = intSeg.AsSpan(^3));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => _ = intSeg.AsSpan(0..3));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => _ = intSeg.AsMemory(3));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => _ = intSeg.AsMemory(1, 2));
+
+        // Every writable Span/Memory form over a covariant ArraySegment<object> throws ArrayTypeMismatchException,
+        // including zero-length segments and zero-length slices.
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => _ = covSeg.AsSpan());
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => _ = covZero.AsSpan());
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => _ = covSeg.AsMemory());
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => _ = covZero.AsMemory());
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => _ = covSeg.AsSpan(0));
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => _ = covSeg.AsSpan(0, 0));
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => _ = covSeg.AsSpan(0, 1));
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => _ = covSeg.AsSpan(^1));
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => _ = covSeg.AsSpan(0..0));
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => _ = covSeg.AsSpan(0..1));
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => _ = covSeg.AsMemory(0));
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => _ = covSeg.AsMemory(0, 0));
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => _ = covSeg.AsMemory(0, 1));
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => _ = (Span<object>)covSeg);
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => _ = (Span<object>)covZero);
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => _ = (Memory<object>)covSeg);
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => _ = (Memory<object>)covZero);
+
+        // Read-only views never throw on default or covariant segments; ToArray on them is safe too.
+        ReadOnlySpan<object> roCovSpan = covSeg;
+        ReadOnlyMemory<object> roCovMem = covSeg;
+        ReadOnlySpan<object> roDefSpan = defObj;
+        ReadOnlyMemory<object> roDefMem = defObj;
+        Assert.HasCount(2, roCovSpan);
+        Assert.HasCount(2, roCovMem);
+        Assert.IsTrue(roDefSpan.IsEmpty);
+        Assert.IsTrue(roDefMem.IsEmpty);
+        Assert.HasCount(2, roCovSpan.ToArray());
+        Assert.IsEmpty(roDefSpan.ToArray());
+
+        // ToArray, GetEnumerator and direct collection spread throw InvalidOperationException on default.
+        Assert.ThrowsExactly<InvalidOperationException>(() => _ = defInt.ToArray());
+        Assert.ThrowsExactly<InvalidOperationException>(() => _ = defInt.GetEnumerator());
+        Assert.ThrowsExactly<InvalidOperationException>(() => { int[] _ = [.. defInt]; });
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => covSeg[0] = 1);
+        covSeg[0] = null!;
+    }
 }

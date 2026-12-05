@@ -97,10 +97,11 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   ([Covariant arrays](rules/FP0302.md#covariant-arrays)): a write into an `object[]`, an interface array or an array
   of a class that is not sealed from a parameter, a field or a call reports also where that array happens to be
   exact, as after `var copy = values.ToArray();`. Create the array in the member instead, as `object[] copy = [.. values];`.
-  The same holds for a writable `Span<T>` or `Memory<T>` over such an array (`exact(array)`). A span or memory over an
-  `ArraySegment<T>` (its constructors, `AsSpan`, `AsMemory` and the conversions) is checked against the segment's array
-  as well; its rows with an index report at every use, and the forms without one have no row, so they pass. A store
-  through the segment's indexer carries `exact(this)`, which only an element type without derived arrays meets.
+  The same holds for a writable `Span<T>` or `Memory<T>` over such an array or `ArraySegment<T>` (`exact(array)`,
+  `exact(segment)`) and for a store through `ArraySegment<T>`'s indexer (`exact(this)`): a non-covariant
+  `ArraySegment<T>`, or one built in place (or in a single-assignment, unaliased local) from `default`,
+  `new ArraySegment<T>()`, `ArraySegment<T>.Empty` or an exact array, passes once any `int` bounds are proved, while a
+  covariant `ArraySegment<T>` parameter reports and `Index`/`Range` overloads report at every use.
 - FP0303 (b) relies on nullable annotations.
 - FP0405 reads the result types that a member writes, the values its caller receives. A flag tuple that a field,
   a parameter or a local holds, or that `var` or a lambda without a written return type infers, is left to the

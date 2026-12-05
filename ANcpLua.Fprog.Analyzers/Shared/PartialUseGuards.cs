@@ -56,6 +56,19 @@ internal static partial class PartialUseGuards
         return !AdmitsDerivedArray(element);
     }
 
+    /// <summary>
+    ///     True when the array behind an <see cref="ArraySegment{T}" /> cannot be an array of a derived element type:
+    ///     <paramref name="elementType" /> admits none, or <paramref name="segment" /> is (directly, or through a local
+    ///     assigned only by its initializer and not aliased) <c>default</c>, <c>new ArraySegment&lt;T&gt;()</c>,
+    ///     <c>ArraySegment&lt;T&gt;.Empty</c>, or constructed or implicitly converted from an array that
+    ///     <see cref="IsExactArray" /> proves exact.
+    /// </summary>
+    public static bool IsExactArraySegment(IOperation use, IOperation segment, ITypeSymbol elementType, Compilation compilation)
+    {
+        return !AdmitsDerivedArray(elementType)
+               || new Guard(use, null).CreatedAsExactSegment(segment, compilation.CreateArrayTypeSymbol(elementType));
+    }
+
     // Arrays of reference types are covariant: an E[] can be an array of a type derived from E or implementing it, and
     // the runtime checks each write into it and each writable span or memory over it. A sealed class, a value type, a
     // type parameter constrained to value types and System.Enum, from which only value types derive, admit no such array.
@@ -266,6 +279,47 @@ internal static partial class PartialUseGuards
             var created = Unwrap(DeclaredValue(declarator));
             return created is IArrayCreationOperation or ICollectionExpressionOperation
                    && SymbolEqualityComparer.Default.Equals(created.Type, required);
+        }
+
+        /// <summary>The segment is empty or built from an exact <paramref name="required" /> array (<see cref="PartialUseGuards.IsExactArraySegment" />).</summary>
+        public bool CreatedAsExactSegment(IOperation segment, IArrayTypeSymbol required)
+        {
+            var candidate = Unwrap(segment);
+            if (candidate is ILocalReferenceOperation { Local: { IsRef: false } local })
+            {
+                if (!_body.Declarators.TryGetValue(local, out var declarator)
+                    || _body.Of(local).Count != 0 || _body.Aliased.Contains(local))
+                    return false;
+
+                candidate = Unwrap(DeclaredValue(declarator));
+            }
+
+            switch (candidate)
+            {
+                case IDefaultValueOperation:
+                    return true;
+                case IPropertyReferenceOperation { Instance: null, Property: { Name: "Empty", ContainingType: { } emptyOwner } }
+                    when Mutators.IsSystemType(emptyOwner, "ArraySegment", 1):
+                    return true;
+                case IObjectCreationOperation { Constructor.ContainingType: { } ctorOwner } creation
+                    when Mutators.IsSystemType(ctorOwner, "ArraySegment", 1):
+                    if (creation.Arguments.IsEmpty)
+                        return true;
+
+                    foreach (var argument in creation.Arguments)
+                        if (argument.Parameter?.Name == "array")
+                            return IsExactArray(_use, argument.Value, required);
+
+                    return false;
+                case IConversionOperation
+                    {
+                        OperatorMethod: { Name: "op_Implicit", ContainingType: { } convOwner },
+                        Operand: { Type: IArrayTypeSymbol } operand
+                    } when Mutators.IsSystemType(convOwner, "ArraySegment", 1):
+                    return IsExactArray(_use, operand, required);
+                default:
+                    return false;
+            }
         }
 
         // The size the creation states, read as a condition reads a value: a size operand that the member writes

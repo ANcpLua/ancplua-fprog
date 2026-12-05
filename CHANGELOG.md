@@ -13,9 +13,16 @@ the first time:
     `startIndex` and `count` inside the array. An array of a derived element type throws
     `ArrayTypeMismatchException` (measured 2026-12-05 with SDK 11.0.100).
   * `System.MemoryExtensions.AsMemory(string, Range)`, at every use, as `AsSpan(string, Range)` already did.
+  * `System.MemoryExtensions.AsSpan<T>(ArraySegment<T>)`, `AsMemory<T>(ArraySegment<T>)`,
+    `Span<T>.op_Implicit(ArraySegment<T>)` and `Memory<T>.op_Implicit(ArraySegment<T>)` (`exact(segment)`), and
+    `System.MemoryExtensions.AsSpan<T>(ArraySegment<T>, Range)` at every use. Every writable span or memory over an
+    `ArraySegment<T>` backed by an array of a derived element type throws `ArrayTypeMismatchException`, even at
+    length 0 (measured 2026-12-05 with SDK 11.0.100).
 * Uses of rows that reported fewer before:
   * `ArraySegment<T>`'s indexer setter now also takes `exact(this)`: a store into a segment over an array of a
-    derived element type throws `ArrayTypeMismatchException`. A segment of a value type or a sealed class stays silent.
+    derived element type throws `ArrayTypeMismatchException`. A segment of a value type, a sealed class, or `Enum`, or
+    one built in place or in a single-assignment unaliased local from `default`, `new ArraySegment<T>()`,
+    `ArraySegment<T>.Empty` or an exact array, stays silent.
   * `Vector.Divide<T>(Vector<T>, T)` and `Vector<T>.op_Division(Vector<T>, T)` take the new fact `vector(T)`: an
     element type that `Vector<T>` does not support, such as `decimal` or `char`, throws `NotSupportedException`.
 * Forms:
@@ -42,6 +49,10 @@ Fixed in the same release:
   (`new object[2].AsSpan()`, `Span<object> view = new object[2];`), for the `null` constant
   (`((object[]?)null).AsSpan()`), for a store of `null` or `default` through `??=` or a deconstruction from a tuple
   literal, or for a type parameter constrained to `Enum`.
+* FP0302 now guards `MemoryExtensions.AsSpan<T>(ArraySegment<T>, int)`, `AsSpan<T>(ArraySegment<T>, int, int)`,
+  `AsMemory<T>(ArraySegment<T>, int)` and `AsMemory<T>(ArraySegment<T>, int, int)` with `exact(segment)` and their
+  `int` bounds (all four return empty without throwing on `default(ArraySegment<T>)`), and the `instead` texts on the
+  `ArraySegment<T>` and `MemoryExtensions` `ArraySegment<T>` rows recommend forms that silence FP0302.
 * FP0102 no longer reports the untyped `Sort` and `BinarySearch` overloads with `Comparer<T>.Default` of `BFloat16`,
   `Decimal32`, `Decimal64` or `Decimal128`, which order by value (`culturefree`).
 

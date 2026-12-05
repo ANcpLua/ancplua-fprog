@@ -9691,6 +9691,309 @@ public sealed class Fp0302Tests(TestContext testContext)
                            """);
     }
 
+    [TestMethod]
+    public Task FP0302_ArraySegmentSpanOrMemory_Reports()
+    {
+        // Every writable Span/Memory form over an ArraySegment<object> backed by a string[] throws
+        // ArrayTypeMismatchException, even at length 0 (measured 2026-12-05, MemberTableRuntimeTests.ArraySegmentForms_Measure).
+        return VerifyAsync("""
+                           using System;
+
+                           [Fprog.FunctionalCore]
+                           public static class SegmentReports
+                           {
+                               public static Span<object> WholeSpan(ArraySegment<object> segment) => segment.{|FP0302:AsSpan|}();
+
+                               public static Memory<object> WholeMemory(ArraySegment<object> segment) => segment.{|FP0302:AsMemory|}();
+
+                               public static Span<object> ImplicitSpan(ArraySegment<object> segment)
+                               {
+                                   Span<object> span = {|FP0302:segment|};
+                                   return span;
+                               }
+
+                               public static Memory<object> ImplicitMemory(ArraySegment<object> segment)
+                               {
+                                   Memory<object> memory = {|FP0302:segment|};
+                                   return memory;
+                               }
+
+                               public static Span<object> GuardedCovariantStart(ArraySegment<object> segment)
+                                   => segment.Count >= 1 ? segment.{|FP0302:AsSpan|}(1) : default;
+
+                               public static Span<object> GuardedCovariantSlice(ArraySegment<object> segment)
+                                   => segment.Count >= 2 ? segment.{|FP0302:AsSpan|}(0, 2) : default;
+
+                               public static Memory<object> GuardedCovariantMemoryStart(ArraySegment<object> segment)
+                                   => segment.Count >= 1 ? segment.{|FP0302:AsMemory|}(1) : default;
+
+                               public static Memory<object> GuardedCovariantMemorySlice(ArraySegment<object> segment)
+                                   => segment.Count >= 2 ? segment.{|FP0302:AsMemory|}(0, 2) : default;
+
+                               public static Span<T> GenericSpan<T>(ArraySegment<T> segment) => segment.{|FP0302:AsSpan|}();
+
+                               public static Span<object> CovariantLocal()
+                               {
+                                   var names = new string[2];
+                                   var segment = new ArraySegment<object>(names);
+                                   return segment.{|FP0302:AsSpan|}();
+                               }
+
+                               public static Span<object> ImplicitCovariantLocal()
+                               {
+                                   ArraySegment<object> segment = new string[2];
+                                   return segment.{|FP0302:AsSpan|}();
+                               }
+
+                               public static Span<object> AliasedSegment()
+                               {
+                                   var exact = new object[2];
+                                   var segment = new ArraySegment<object>(exact);
+                                   ref var alias = ref segment;
+                                   alias = new ArraySegment<object>(new string[2]);
+                                   return segment.{|FP0302:AsSpan|}();
+                               }
+
+                               public static ArraySegment<object> CovariantLocalSetter()
+                               {
+                                   var segment = new ArraySegment<object>(new string[2]);
+                                   if (segment.Count >= 1)
+                                       {|FP0302:segment[0]|} = 1;
+                                   return segment;
+                               }
+
+                               public static Span<object> ReassignedSegment(ArraySegment<object> other)
+                               {
+                                   var exact = new object[2];
+                                   var segment = new ArraySegment<object>(exact);
+                                   segment = other;
+                                   return segment.{|FP0302:AsSpan|}();
+                               }
+
+                               public static Span<object> ReassignedBacking(object[] other)
+                               {
+                                   var exact = new object[2];
+                                   var segment = new ArraySegment<object>(exact);
+                                   exact = other;
+                                   return segment.{|FP0302:AsSpan|}();
+                               }
+
+                               public static Span<int> UnguardedIntStart(ArraySegment<int> segment, int start)
+                                   => segment.{|FP0302:AsSpan|}(start);
+
+                               public static Span<int> UnguardedIntSlice(ArraySegment<int> segment, int start, int length)
+                                   => segment.{|FP0302:AsSpan|}(start, length);
+
+                               public static Memory<int> UnguardedMemoryStart(ArraySegment<int> segment, int start)
+                                   => segment.{|FP0302:AsMemory|}(start);
+
+                               public static Memory<int> UnguardedMemorySlice(ArraySegment<int> segment, int start, int length)
+                                   => segment.{|FP0302:AsMemory|}(start, length);
+
+                               public static Span<int> IndexOverload(ArraySegment<int> segment)
+                                   => segment.Count >= 1 ? segment.{|FP0302:AsSpan|}(^1) : default;
+
+                               public static Span<int> RangeOverload(ArraySegment<int> segment)
+                                   => segment.Count >= 2 ? segment.{|FP0302:AsSpan|}(0..1) : default;
+
+                               public static ArraySegment<int> SliceOne(ArraySegment<int> segment)
+                                   => segment.Count >= 1 ? segment.{|FP0302:Slice|}(1) : default;
+
+                               public static ArraySegment<int> SliceTwo(ArraySegment<int> segment)
+                                   => segment.Count >= 2 ? segment.{|FP0302:Slice|}(0, 1) : default;
+
+                               public static ArraySegment<int> UnguardedCtor(int[] values, int offset, int count)
+                                   => new {|FP0302:ArraySegment|}<int>(values, offset, count);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ArraySegmentSpanOrMemory_NoReport()
+    {
+        return VerifyAsync("""
+                           using System;
+
+                           [Fprog.FunctionalCore]
+                           public static class SegmentSafe
+                           {
+                               public static ArraySegment<object> WholeCtor(object[] values) => new ArraySegment<object>(values);
+
+                               public static ArraySegment<object> ImplicitFromArray(object[] values) => values;
+
+                               public static ArraySegment<object> GuardedCtor(object[] values, int count)
+                                   => count >= 0 && count <= values.Length ? new ArraySegment<object>(values, 0, count) : default;
+
+                               public static Span<int> IntSpan(ArraySegment<int> segment) => segment.AsSpan();
+
+                               public static Memory<string> StringMemory(ArraySegment<string> segment) => segment.AsMemory();
+
+                               public static Span<Enum> EnumSpan(ArraySegment<Enum> segment) => segment.AsSpan();
+
+                               public static Span<DayOfWeek> ImplicitValueSpan(ArraySegment<DayOfWeek> segment)
+                               {
+                                   Span<DayOfWeek> span = segment;
+                                   return span;
+                               }
+
+                               public static Memory<int> ImplicitValueMemory(ArraySegment<int> segment)
+                               {
+                                   Memory<int> memory = segment;
+                                   return memory;
+                               }
+
+                               public static Span<int> GuardedIntStart(ArraySegment<int> segment, int start)
+                                   => start >= 0 && start <= segment.Count ? segment.AsSpan(start) : default;
+
+                               public static Span<int> GuardedIntSlice(ArraySegment<int> segment, int length)
+                                   => length >= 0 && length <= segment.Count ? segment.AsSpan(0, length) : default;
+
+                               public static Memory<int> GuardedMemoryStart(ArraySegment<int> segment, int start)
+                                   => start >= 0 && start <= segment.Count ? segment.AsMemory(start) : default;
+
+                               public static Memory<int> GuardedMemorySlice(ArraySegment<int> segment)
+                                   => segment.Count >= 3 ? segment.AsMemory(1, 2) : default;
+
+                               public static int ExactLocalSegments()
+                               {
+                                   var backing = new object[3];
+                                   var whole = new ArraySegment<object>(backing);
+                                   var ranged = new ArraySegment<object>(count: 2, offset: 0, array: backing);
+                                   ArraySegment<object> converted = backing;
+                                   ArraySegment<object> empty = ArraySegment<object>.Empty;
+                                   ArraySegment<object> defaulted = default;
+                                   var parameterless = new ArraySegment<object>();
+
+                                   Span<object> s1 = whole;
+                                   Memory<object> m1 = ranged;
+                                   var s2 = converted.AsSpan();
+                                   var m2 = empty.AsMemory();
+                                   var s3 = defaulted.AsSpan();
+                                   var s4 = parameterless.AsSpan();
+                                   var s5 = ArraySegment<object>.Empty.AsSpan();
+                                   var s6 = default(ArraySegment<object>).AsSpan();
+                                   var s7 = new ArraySegment<object>(backing).AsSpan();
+                                   var s8 = new ArraySegment<object>(new object[2]).AsSpan();
+                                   var s9 = new ArraySegment<object>(["a", "b"]).AsSpan();
+                                   ArraySegment<object> fromNull = null!;
+                                   var s10 = fromNull.AsSpan();
+                                   if (whole.Count >= 1)
+                                       whole[0] = 1;
+                                   return s1.Length + m1.Length + s2.Length + m2.Length + s3.Length + s4.Length + s5.Length + s6.Length + s7.Length + s8.Length + s9.Length + s10.Length;
+                               }
+
+                               public static Span<T> StructGenericSpan<T>(ArraySegment<T> segment) where T : struct => segment.AsSpan();
+
+                               public static Span<T> EnumGenericSpan<T>(ArraySegment<T> segment) where T : Enum => segment.AsSpan();
+
+                               public static ReadOnlySpan<object> ReadOnlySpanView(ArraySegment<object> segment) => segment;
+
+                               public static ReadOnlyMemory<object> ReadOnlyMemoryView(ArraySegment<object> segment) => segment;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ArraySegmentInsteadAlternatives_NoReport()
+    {
+        // Proves that every replacement named in the ArraySegment<T> instead texts stays silent under FP0302,
+        // including for covariant ArraySegment<object> and two non-constant bounds.
+        return VerifyAsync("""
+                           using System;
+
+                           [Fprog.FunctionalCore]
+                           public static class SegmentInstead
+                           {
+                               public static object[] CopyOrToArray(ArraySegment<object> segment)
+                                   => ((ReadOnlySpan<object>)segment).ToArray();
+
+                               public static int Iterate(ArraySegment<object> segment)
+                               {
+                                   ReadOnlySpan<object> view = segment;
+                                   var count = 0;
+                                   foreach (var _ in view)
+                                       count++;
+                                   return count;
+                               }
+
+                               public static ReadOnlySpan<object> SliceOneReadOnly(ArraySegment<object> segment, int index)
+                               {
+                                   ReadOnlySpan<object> view = segment;
+                                   return index >= 0 && index <= view.Length ? view.Slice(index) : default;
+                               }
+
+                               public static ReadOnlySpan<object> SliceTwoReadOnly(ArraySegment<object> segment, int index, int count)
+                               {
+                                   ReadOnlySpan<object> view = segment;
+                                   if (index >= 0 && index <= view.Length)
+                                   {
+                                       var tail = view.Slice(index);
+                                       if (count >= 0 && count <= tail.Length)
+                                           return tail.Slice(0, count);
+                                   }
+
+                                   return default;
+                               }
+
+                               public static ReadOnlyMemory<object> SliceMemoryOneReadOnly(ArraySegment<object> segment, int start)
+                               {
+                                   ReadOnlyMemory<object> view = segment;
+                                   return start >= 0 && start <= view.Length ? view.Slice(start) : default;
+                               }
+
+                               public static ReadOnlyMemory<object> SliceMemoryTwoReadOnly(ArraySegment<object> segment, int start, int length)
+                               {
+                                   ReadOnlyMemory<object> view = segment;
+                                   if (start >= 0 && start <= view.Length)
+                                   {
+                                       var tail = view.Slice(start);
+                                       if (length >= 0 && length <= tail.Length)
+                                           return tail.Slice(0, length);
+                                   }
+
+                                   return default;
+                               }
+
+                               public static Span<int> SliceTwoWritableSpan(ArraySegment<int> segment, int start, int length)
+                               {
+                                   if (start >= 0 && start <= segment.Count)
+                                   {
+                                       var tail = segment.AsSpan(start);
+                                       if (length >= 0 && length <= tail.Length)
+                                           return tail.Slice(0, length);
+                                   }
+
+                                   return default;
+                               }
+
+                               public static Memory<int> SliceTwoWritableMemory(ArraySegment<int> segment, int start, int length)
+                               {
+                                   if (start >= 0 && start <= segment.Count)
+                                   {
+                                       var tail = segment.AsMemory(start);
+                                       if (length >= 0 && length <= tail.Length)
+                                           return tail.Slice(0, length);
+                                   }
+
+                                   return default;
+                               }
+
+                               public static ReadOnlySpan<object> ArrayTwoStepInsteadOfCtor(object[] array, int offset, int count)
+                               {
+                                   ReadOnlySpan<object> view = array;
+                                   if (offset >= 0 && offset <= view.Length)
+                                   {
+                                       var tail = view.Slice(offset);
+                                       if (count >= 0 && count <= tail.Length)
+                                           return tail.Slice(0, count);
+                                   }
+
+                                   return default;
+                               }
+                           }
+                           """);
+    }
+
     private Task VerifyAsync(string source, params DiagnosticResult[] expected)
     {
         return FpAnalyzerTestHost.VerifyRuleAsync("FP0302", source, testContext.CancellationToken, expected);
