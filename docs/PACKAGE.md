@@ -52,7 +52,8 @@
   1.0 and a major version from 1.0 on. A row of the member table that makes FP0302, FP0102, FP0104 or FP0105 report
   a use for the first time is such a change: these rules report as errors, so the row can fail a build after an
   update. From 1.0 on a raise of the SDK pin that brings reporting rows is therefore a major version as well. A row
-  that reports fewer uses, or changes only its instead, is not. The CHANGELOG lists the members that report for the first time.
+  that reports fewer uses, or changes only its instead, is not. The CHANGELOG lists the members that report for the
+  first time.
 - A new ID goes into `AnalyzerReleases.Unshipped.md`. At a release its rows move to a `## Release <version>`
   section in `AnalyzerReleases.Shipped.md`.
 - `make verify-dll` runs RefTrace, the local tool `ref`. `dotnet-tools.json` pins its version, and `make tools`
