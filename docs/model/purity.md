@@ -50,8 +50,15 @@ analyzer DLL, so the DLL carries the table as data and reads no resource.
   `ReadOnlySpan<T>`), and the same other parameters, with type parameters compared by their order of appearance. As
   of the 11.0.100 reference pack, `ImmutableArrayExtensions.ToDictionary` documents no exception, while
   `Enumerable.ToDictionary` documents `ArgumentException` for a repeated key; signal 5 makes its four overloads
-  candidates, and every other mirror it finds already had a signal. `scripts/member_candidates.py` lists the
-  candidates; two runs over one SDK write the same bytes.
+  candidates, and every other mirror it finds already had a signal; (6) it belongs to a generic Pure type that exposes
+  a static `IsSupported` property (or is a generic static method of a Pure type taking or returning an uninstantiated
+  generic form of it), excluding `IsSupported` itself and compiler-named C# 14 extension grouping members (`<G>$...`,
+  covered by their static implementation accessors such as `Vector.get_E<T>`, resolved via
+  `AssociatedExtensionImplementation`). On the
+  11.0.100 reference pack, only `System.Numerics.Vector<T>` declares `IsSupported`, and signal 6 adds 94 previously
+  undocumented generic `Vector` / `Vector<T>` candidates (all measured to throw `NotSupportedException` for unsupported
+  element types in `MemberTableRuntimeTests.VectorSignal6Candidates_Measure`). `scripts/member_candidates.py` lists
+  the candidates; two runs over one SDK write the same bytes.
 - **Classes**, one or more per row:
 
   | Class | Meaning | Reported by |

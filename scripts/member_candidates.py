@@ -11,7 +11,12 @@ operator or field of a type that Purity.cs classes as Pure, with at least one si
    it, see listed();
 4. member_hand_candidates.tsv next to this script names it;
 5. it mirrors a candidate of System.Linq.Enumerable, see mirrors(): the reference pack documents a mirror such as
-   ImmutableArrayExtensions.ToDictionary without the exceptions of the Enumerable method it stands in for.
+   ImmutableArrayExtensions.ToDictionary without the exceptions of the Enumerable method it stands in for;
+6. it belongs to a generic Pure type that exposes a static `IsSupported` property (or is a generic static method of a
+   Pure type that takes or returns an uninstantiated generic form of it), excluding `IsSupported` itself and
+   compiler-named C# 14 extension grouping types (`<G>$...`, whose static implementation methods carry stable ids),
+   see runtime_supported(): such members throw NotSupportedException for unsupported type arguments without always
+   documenting the exception in XML (e.g. System.Numerics.Vector<T> and System.Numerics.Vector).
 
 The reference pack is the one the SDK pinned in global.json bundles, found through `dotnet --list-sdks`, so the
 script runs wherever that SDK is installed. Each output row is: id, signals, documented exceptions. Rows are sorted
@@ -612,6 +617,36 @@ def mirrors(members, signalled):
     return found
 
 
+def runtime_supported(members):
+    """Signal 6: public members of a generic Pure type that declares a static `IsSupported` property (such as
+    System.Numerics.Vector<T>), and generic static methods of Pure types whose signature takes or returns an
+    uninstantiated generic instantiation of it (`Vector{``0}`), excluding `IsSupported` itself and compiler-named
+    C# 14 extension grouping members (`<G>$...`, covered by their static implementation accessors `M:...get_X``1`)."""
+    gated = set()
+    for member_id, member in members.items():
+        if member_id.startswith("P:") and member.static and member_name(member) == "IsSupported":
+            owner = member_id[2:].rsplit(".", 1)[0]
+            if "`" in owner:
+                gated.add(owner)
+    if not gated:
+        return set()
+    generic_refs = tuple(f"{without_arity(owner)}{{" for owner in sorted(gated))
+    found = set()
+    for member_id, member in members.items():
+        if ".<G>$" in member_id:
+            continue
+        owner = member_id[2:].split("(", 1)[0].split("~", 1)[0].rsplit(".", 1)[0]
+        if owner in gated:
+            if not (member_id.startswith("P:") and member.static and member_name(member) == "IsSupported"):
+                found.add(member_id)
+            continue
+        if member_id[0] == "M" and member.static and "``" in member_id.split("(", 1)[0]:
+            signature = [member.returns] + [kind for _, kind in member.parameters]
+            if any(ref in text and "``" in text for text in signature for ref in generic_refs):
+                found.add(member_id)
+    return found
+
+
 def candidates(members, exceptions, hand):
     """Yield (member, signals, documented exceptions) for every candidate."""
     methods_by_type = {}
@@ -637,9 +672,12 @@ def candidates(members, exceptions, hand):
             signals.append("4")
         found[member.id] = (member, signals, documented)
     mirrored = mirrors(members, {member_id for member_id, (_, signals, _) in found.items() if signals})
+    gated = runtime_supported(members)
     for member_id, (member, signals, documented) in found.items():
         if member_id in mirrored:
             signals.append("5")
+        if member_id in gated:
+            signals.append("6")
         if signals:
             yield member, signals, documented
 

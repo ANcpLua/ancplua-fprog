@@ -3,6 +3,36 @@
 What each release changes for a project that references the package. The exact definition of every rule is in its
 file under [docs/rules](docs/rules).
 
+## 0.15.0 (unreleased)
+
+FP0302 and FP0102 are errors in the core, so a core with one of the uses below fails to build after the update. They
+report for the first time (94 new rows surfaced by candidate signal 6 for generic Pure types with static `IsSupported`,
+all measured 2026-12-05 with SDK 11.0.100 in `MemberTableRuntimeTests.VectorSignal6Candidates_Measure`):
+
+* FP0302 (`partial`, precondition `vector(T)` — 80 rows):
+  * `System.Numerics.Vector`: `Add<T>`, `AddSaturate<T>`, `All<T>`, `AllWhereAllBitsSet<T>`, `AndNot<T>`, `Any<T>`,
+    `AnyWhereAllBitsSet<T>`, `BitwiseAnd<T>`, `BitwiseOr<T>`, `ClampNative<T>`, `ConcatLowerLower<T>`,
+    `ConcatLowerUpper<T>`, `ConcatUpperLower<T>`, `ConcatUpperUpper<T>`, `ConditionalSelect<T>`, `CopySign<T>`,
+    `CountWhereAllBitsSet<T>`, `Equals<T>`, `EqualsAll<T>`, `EqualsAny<T>`, `GreaterThan<T>`, `GreaterThanAll<T>`,
+    `GreaterThanAny<T>`, `GreaterThanOrEqual<T>`, `GreaterThanOrEqualAll<T>`, `GreaterThanOrEqualAny<T>`,
+    `IndexOf<T>`, `IndexOfWhereAllBitsSet<T>`, `IsEvenInteger<T>`, `IsFinite<T>`, `IsInfinity<T>`, `IsInteger<T>`,
+    `IsNaN<T>`, `IsNegative<T>`, `IsNegativeInfinity<T>`, `IsNormal<T>`, `IsOddInteger<T>`, `IsPositive<T>`,
+    `IsPositiveInfinity<T>`, `IsSubnormal<T>`, `IsZero<T>`, `LastIndexOf<T>`, `LastIndexOfWhereAllBitsSet<T>`,
+    `LessThan<T>`, `LessThanAll<T>`, `LessThanAny<T>`, `LessThanOrEqual<T>`, `LessThanOrEqualAll<T>`,
+    `LessThanOrEqualAny<T>`, `Max<T>`, `MaxMagnitude<T>`, `MaxMagnitudeNumber<T>`, `MaxNative<T>`, `MaxNumber<T>`,
+    `Min<T>`, `MinMagnitude<T>`, `MinMagnitudeNumber<T>`, `MinNative<T>`, `MinNumber<T>`,
+    `Multiply<T>(Vector<T>, Vector<T>)`, `Multiply<T>(Vector<T>, T)`, `Multiply<T>(T, Vector<T>)`, `Negate<T>`,
+    `None<T>`, `NoneWhereAllBitsSet<T>`, `OnesComplement<T>`, `Reverse<T>`, `SquareRoot<T>`, `Subtract<T>`,
+    `SubtractSaturate<T>`, `Unzip<T>`, `UnzipEven<T>`, `UnzipOdd<T>`, `Xor<T>`, `Zip<T>`, `ZipLower<T>`, `ZipUpper<T>`
+  * `System.Numerics.Vector<T>`: `op_LeftShift`, `op_RightShift`, `op_UnsignedRightShift`
+* FP0302 + FP0102 (`partial,hidden(platform)` — 14 rows; depend on machine SIMD width):
+  * `vector(T)`: `Vector.CreateAlternatingSequence<T>`, `Vector.CreateGeometricSequence<T>`,
+    `Vector.CreateSequence<T>`, and the 10 C# 14 extension properties (`Vector<T>.E`, `Epsilon`, `NaN`,
+    `NegativeInfinity`, `NegativeOne`, `NegativeZero`, `Pi`, `PositiveInfinity`, `SignSequence`, `Tau`, resolved to
+    `Vector.get_*<T>` via `AssociatedExtensionImplementation`)
+  * `floating(T)`: `Vector.CreateHarmonicSequence<T>` (also throws `DivideByZeroException` on integral zero lane
+    denominators, including unsigned wrap-around such as `byte` `(255, 1)`)
+
 ## 0.14.0
 
 FP0302 is an error in the core, so a core with one of the uses below fails to build after the update. It reports for

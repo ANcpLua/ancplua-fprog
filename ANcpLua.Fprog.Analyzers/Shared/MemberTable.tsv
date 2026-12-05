@@ -2681,6 +2681,13 @@ M:System.Numerics.Quaternion.set_Item(System.Int32,System.Single)	partial,effect
 M:System.Numerics.TotalOrderIeee754Comparer`1.GetHashCode	hidden(hash)		do not hash the comparer; it carries no state
 M:System.Numerics.TotalOrderIeee754Comparer`1.GetHashCode(`0)	hidden(hash)		hash a stable value-derived key yourself (BitConverter.DoubleToInt64Bits for binary floats, a value-based key for Decimal64 and Decimal128)
 M:System.Numerics.Vector.Abs``1(System.Numerics.Vector{``0})	total		
+M:System.Numerics.Vector.AddSaturate``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.Add``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.AllWhereAllBitsSet``1(System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.All``1(System.Numerics.Vector{``0},``0)	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.AndNot``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.AnyWhereAllBitsSet``1(System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.Any``1(System.Numerics.Vector{``0},``0)	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
 M:System.Numerics.Vector.AsVectorByte``1(System.Numerics.Vector{``0})	hidden(platform)		keep the lanes in their own element type, or convert each element with BinaryPrimitives and an explicit byte order
 M:System.Numerics.Vector.AsVectorDouble``1(System.Numerics.Vector{``0})	hidden(platform)		keep the lanes in their own element type, or convert each element with BinaryPrimitives and an explicit byte order
 M:System.Numerics.Vector.AsVectorInt16``1(System.Numerics.Vector{``0})	hidden(platform)		keep the lanes in their own element type, or convert each element with BinaryPrimitives and an explicit byte order
@@ -2694,28 +2701,93 @@ M:System.Numerics.Vector.AsVectorUInt16``1(System.Numerics.Vector{``0})	hidden(p
 M:System.Numerics.Vector.AsVectorUInt32``1(System.Numerics.Vector{``0})	hidden(platform)		keep the lanes in their own element type, or convert each element with BinaryPrimitives and an explicit byte order
 M:System.Numerics.Vector.AsVectorUInt64``1(System.Numerics.Vector{``0})	hidden(platform)		keep the lanes in their own element type, or convert each element with BinaryPrimitives and an explicit byte order
 M:System.Numerics.Vector.As``2(System.Numerics.Vector{``0})	hidden(platform)		keep the lanes in their own element type, or convert each element with BinaryPrimitives and an explicit byte order
+M:System.Numerics.Vector.BitwiseAnd``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.BitwiseOr``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.ClampNative``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
 M:System.Numerics.Vector.Clamp``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0},System.Numerics.Vector{``0})	total		
+M:System.Numerics.Vector.ConcatLowerLower``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.ConcatLowerUpper``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.ConcatUpperLower``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.ConcatUpperUpper``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.ConditionalSelect``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.CopySign``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.CountWhereAllBitsSet``1(System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
 M:System.Numerics.Vector.Count``1(System.Numerics.Vector{``0},``0)	total		
+M:System.Numerics.Vector.CreateAlternatingSequence``1(``0,``0)	partial,hidden(platform)	vector(T)	compute over the elements of a span in a loop, or take the Vector<T> as a parameter from the shell, which knows the vector width of the machine; use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.CreateGeometricSequence``1(``0,``0)	partial,hidden(platform)	vector(T)	compute over the elements of a span in a loop, or take the Vector<T> as a parameter from the shell, which knows the vector width of the machine; use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.CreateHarmonicSequence``1(``0,``0)	partial,hidden(platform)	floating(T)	compute over the elements of a span in a loop, or take the Vector<T> as a parameter from the shell, which knows the vector width of the machine; for an integral type a zero lane denominator throws DivideByZeroException
 M:System.Numerics.Vector.CreateScalarUnsafe``1(``0)	hidden(platform)		compute over the elements of a span in a loop, or take the Vector<T> as a parameter from the shell, which knows the vector width of the machine
 M:System.Numerics.Vector.CreateScalar``1(``0)	hidden(platform)		compute over the elements of a span in a loop, or take the Vector<T> as a parameter from the shell, which knows the vector width of the machine
+M:System.Numerics.Vector.CreateSequence``1(``0,``0)	partial,hidden(platform)	vector(T)	compute over the elements of a span in a loop, or take the Vector<T> as a parameter from the shell, which knows the vector width of the machine; use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
 M:System.Numerics.Vector.Create``1(System.ReadOnlySpan{``0})	partial,hidden(platform)		compute over the elements of a span in a loop, or take the Vector<T> as a parameter from the shell, which knows the vector width of the machine
 M:System.Numerics.Vector.Create``1(``0)	hidden(platform)		compute over the elements of a span in a loop, or take the Vector<T> as a parameter from the shell, which knows the vector width of the machine
 M:System.Numerics.Vector.Divide``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	floating(T)	check that no divisor lane is zero for an integer element type
 M:System.Numerics.Vector.Divide``1(System.Numerics.Vector{``0},``0)	partial	vector(T) && (floating(T) || right != 0)	check right != 0 first for an integer element type
 M:System.Numerics.Vector.Dot``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	total		
+M:System.Numerics.Vector.EqualsAll``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.EqualsAny``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.Equals``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
 M:System.Numerics.Vector.GetElement(System.Numerics.Vector2,System.Int32)	partial	index >= 0 && index <= 1	check 0 <= index <= 1 first or read the named field
 M:System.Numerics.Vector.GetElement(System.Numerics.Vector3,System.Int32)	partial	index >= 0 && index <= 2	check 0 <= index <= 2 first or read the named field
 M:System.Numerics.Vector.GetElement(System.Numerics.Vector4,System.Int32)	partial	index >= 0 && index <= 3	check 0 <= index <= 3 first or read the named field
 M:System.Numerics.Vector.GetElement``1(System.Numerics.Vector{``0},System.Int32)	partial		check 0 <= index < Vector<T>.Count first
+M:System.Numerics.Vector.GreaterThanAll``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.GreaterThanAny``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.GreaterThanOrEqualAll``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.GreaterThanOrEqualAny``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.GreaterThanOrEqual``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.GreaterThan``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.IndexOfWhereAllBitsSet``1(System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.IndexOf``1(System.Numerics.Vector{``0},``0)	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.IsEvenInteger``1(System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.IsFinite``1(System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.IsInfinity``1(System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.IsInteger``1(System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.IsNaN``1(System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.IsNegativeInfinity``1(System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.IsNegative``1(System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.IsNormal``1(System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.IsOddInteger``1(System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.IsPositiveInfinity``1(System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.IsPositive``1(System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.IsSubnormal``1(System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.IsZero``1(System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.LastIndexOfWhereAllBitsSet``1(System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.LastIndexOf``1(System.Numerics.Vector{``0},``0)	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.LessThanAll``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.LessThanAny``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.LessThanOrEqualAll``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.LessThanOrEqualAny``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.LessThanOrEqual``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.LessThan``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
 M:System.Numerics.Vector.LoadAlignedNonTemporal``1(``0*)	partial,hidden(platform)		compute over the elements of a span in a loop, or take the Vector<T> as a parameter from the shell, which knows the vector width of the machine
 M:System.Numerics.Vector.LoadAligned``1(``0*)	partial,hidden(platform)		compute over the elements of a span in a loop, or take the Vector<T> as a parameter from the shell, which knows the vector width of the machine
 M:System.Numerics.Vector.LoadUnsafe``1(``0@)	hidden(platform)		compute over the elements of a span in a loop, or take the Vector<T> as a parameter from the shell, which knows the vector width of the machine
 M:System.Numerics.Vector.LoadUnsafe``1(``0@,System.UIntPtr)	hidden(platform)		compute over the elements of a span in a loop, or take the Vector<T> as a parameter from the shell, which knows the vector width of the machine
 M:System.Numerics.Vector.Load``1(``0*)	hidden(platform)		compute over the elements of a span in a loop, or take the Vector<T> as a parameter from the shell, which knows the vector width of the machine
+M:System.Numerics.Vector.MaxMagnitudeNumber``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.MaxMagnitude``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.MaxNative``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.MaxNumber``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.Max``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.MinMagnitudeNumber``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.MinMagnitude``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.MinNative``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.MinNumber``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.Min``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.Multiply``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.Multiply``1(System.Numerics.Vector{``0},``0)	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.Multiply``1(``0,System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.Negate``1(System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.NoneWhereAllBitsSet``1(System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.None``1(System.Numerics.Vector{``0},``0)	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.OnesComplement``1(System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.Reverse``1(System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
 M:System.Numerics.Vector.Round(System.Numerics.Vector{System.Double})	total		
 M:System.Numerics.Vector.Round(System.Numerics.Vector{System.Double},System.MidpointRounding)	partial	mode >= 0 && mode <= 4	pass a defined MidpointRounding value
 M:System.Numerics.Vector.Round(System.Numerics.Vector{System.Single})	total		
 M:System.Numerics.Vector.Round(System.Numerics.Vector{System.Single},System.MidpointRounding)	partial	mode >= 0 && mode <= 4	pass a defined MidpointRounding value
+M:System.Numerics.Vector.SquareRoot``1(System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
 M:System.Numerics.Vector.Store(System.Numerics.Vector2,System.Single*)	effect		keep the Vector2 as a value and read X and Y
 M:System.Numerics.Vector.Store(System.Numerics.Vector3,System.Single*)	effect		keep the Vector3 as a value and read X, Y and Z
 M:System.Numerics.Vector.Store(System.Numerics.Vector4,System.Single*)	effect		keep the Vector4 value and read X, Y, Z, W
@@ -2736,11 +2808,16 @@ M:System.Numerics.Vector.StoreUnsafe(System.Numerics.Vector4,System.Single@,Syst
 M:System.Numerics.Vector.StoreUnsafe``1(System.Numerics.Vector{``0},``0@)	effect		return the vector and let the shell write it, or CopyTo a span the function owns
 M:System.Numerics.Vector.StoreUnsafe``1(System.Numerics.Vector{``0},``0@,System.UIntPtr)	effect		return the vector and let the shell write it, or CopyTo a span the function owns
 M:System.Numerics.Vector.Store``1(System.Numerics.Vector{``0},``0*)	effect		return the vector and let the shell write it, or CopyTo a span the function owns
+M:System.Numerics.Vector.SubtractSaturate``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.Subtract``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
 M:System.Numerics.Vector.Sum``1(System.Numerics.Vector{``0})	total		
 M:System.Numerics.Vector.ToScalar(System.Numerics.Vector2)	total		
 M:System.Numerics.Vector.ToScalar(System.Numerics.Vector3)	total		
 M:System.Numerics.Vector.ToScalar(System.Numerics.Vector4)	total		
 M:System.Numerics.Vector.ToScalar``1(System.Numerics.Vector{``0})	total		
+M:System.Numerics.Vector.UnzipEven``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.UnzipOdd``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.Unzip``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
 M:System.Numerics.Vector.Widen(System.Numerics.Vector{System.Byte},System.Numerics.Vector{System.UInt16}@,System.Numerics.Vector{System.UInt16}@)	total		
 M:System.Numerics.Vector.Widen(System.Numerics.Vector{System.Int16},System.Numerics.Vector{System.Int32}@,System.Numerics.Vector{System.Int32}@)	total		
 M:System.Numerics.Vector.Widen(System.Numerics.Vector{System.Int32},System.Numerics.Vector{System.Int64}@,System.Numerics.Vector{System.Int64}@)	total		
@@ -2752,6 +2829,20 @@ M:System.Numerics.Vector.WithElement(System.Numerics.Vector2,System.Int32,System
 M:System.Numerics.Vector.WithElement(System.Numerics.Vector3,System.Int32,System.Single)	partial	index >= 0 && index <= 2	check 0 <= index <= 2 first or construct the vector with the new component
 M:System.Numerics.Vector.WithElement(System.Numerics.Vector4,System.Int32,System.Single)	partial	index >= 0 && index <= 3	check 0 <= index <= 3 first or construct the vector with the new component
 M:System.Numerics.Vector.WithElement``1(System.Numerics.Vector{``0},System.Int32,``0)	partial		check 0 <= index < Vector<T>.Count first
+M:System.Numerics.Vector.Xor``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.ZipLower``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.ZipUpper``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.Zip``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.get_E``1	partial,hidden(platform)	vector(T)	take the vector as a parameter from the shell, which knows the vector width of the machine; use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.get_Epsilon``1	partial,hidden(platform)	vector(T)	take the vector as a parameter from the shell, which knows the vector width of the machine; use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.get_NaN``1	partial,hidden(platform)	vector(T)	take the vector as a parameter from the shell, which knows the vector width of the machine; use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.get_NegativeInfinity``1	partial,hidden(platform)	vector(T)	take the vector as a parameter from the shell, which knows the vector width of the machine; use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.get_NegativeOne``1	partial,hidden(platform)	vector(T)	take the vector as a parameter from the shell, which knows the vector width of the machine; use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.get_NegativeZero``1	partial,hidden(platform)	vector(T)	take the vector as a parameter from the shell, which knows the vector width of the machine; use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.get_Pi``1	partial,hidden(platform)	vector(T)	take the vector as a parameter from the shell, which knows the vector width of the machine; use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.get_PositiveInfinity``1	partial,hidden(platform)	vector(T)	take the vector as a parameter from the shell, which knows the vector width of the machine; use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.get_SignSequence``1	partial,hidden(platform)	vector(T)	take the vector as a parameter from the shell, which knows the vector width of the machine; use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
+M:System.Numerics.Vector.get_Tau``1	partial,hidden(platform)	vector(T)	take the vector as a parameter from the shell, which knows the vector width of the machine; use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
 M:System.Numerics.Vector2.Abs(System.Numerics.Vector2)	total		
 M:System.Numerics.Vector2.Clamp(System.Numerics.Vector2,System.Numerics.Vector2,System.Numerics.Vector2)	total		
 M:System.Numerics.Vector2.CopyTo(System.Single[])	partial,effect		build a new array: new[] { v.X, v.Y }
@@ -2832,13 +2923,16 @@ M:System.Numerics.Vector`1.op_Explicit(System.Numerics.Vector{`0})~System.Numeri
 M:System.Numerics.Vector`1.op_Explicit(System.Numerics.Vector{`0})~System.Numerics.Vector{System.UInt64}	hidden(platform)		keep the lanes in their own element type, or convert each element with BinaryPrimitives and an explicit byte order
 M:System.Numerics.Vector`1.op_Explicit(System.Numerics.Vector{`0})~System.Numerics.Vector{System.UIntPtr}	hidden(platform)		keep the lanes in their own element type, or convert each element with BinaryPrimitives and an explicit byte order
 M:System.Numerics.Vector`1.op_Inequality(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	total		
+M:System.Numerics.Vector`1.op_LeftShift(System.Numerics.Vector{`0},System.Int32)	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
 M:System.Numerics.Vector`1.op_Multiply(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	total		
 M:System.Numerics.Vector`1.op_Multiply(System.Numerics.Vector{`0},`0)	total		
 M:System.Numerics.Vector`1.op_Multiply(`0,System.Numerics.Vector{`0})	total		
 M:System.Numerics.Vector`1.op_OnesComplement(System.Numerics.Vector{`0})	total		
+M:System.Numerics.Vector`1.op_RightShift(System.Numerics.Vector{`0},System.Int32)	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
 M:System.Numerics.Vector`1.op_Subtraction(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	total		
 M:System.Numerics.Vector`1.op_UnaryNegation(System.Numerics.Vector{`0})	total		
 M:System.Numerics.Vector`1.op_UnaryPlus(System.Numerics.Vector{`0})	total		
+M:System.Numerics.Vector`1.op_UnsignedRightShift(System.Numerics.Vector{`0},System.Int32)	partial	vector(T)	use a supported Vector<T> element type (an integral type, nint, nuint, float or double)
 M:System.Object.GetHashCode	hidden(hash)		override GetHashCode with a value-based hash, or compare with Equals
 M:System.Range.GetHashCode	hidden(hash)		compare Start and End instead of hashing
 M:System.Range.GetOffsetAndLength(System.Int32)	partial		resolve Start and End with GetOffset(length) and check them first
