@@ -821,7 +821,9 @@ public sealed class PartialUseGuardsTests(TestContext testContext)
                     var divisor = offset == 0 ? "d" : $"(d {(random.Next(2) == 0 ? "+" : "-")} {literals.Text(offset)})";
                     var sign = divisor.Contains('-', StringComparison.Ordinal) ? -1 : 1;
                     var use = random.Next(2) == 0 ? $"a / {divisor}" : $"a % {divisor}";
-                    var understood = offset == decimal.Truncate(offset) || kind != Kind.DecimalDivisor;
+                    // The bad state d = -offset lies on the quarter grid the brute force walks, also for a fractional offset,
+                    // which the exact decimal bounds read.
+                    const bool understood = true;
                     var returns = type == "decimal" ? "decimal" : "long";
                     return Create(random, generator, kind, name, $"{type} a, {type} d, {type} j, bool flag", use,
                         (d, _) => d + sign * offset == 0, true, understood, literals, returns);

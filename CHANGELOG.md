@@ -50,6 +50,10 @@ the first time:
 
 Fixed in the same release:
 
+* FP0302 no longer reports a `decimal` division by a value with a fractional offset that a test keeps away from zero,
+  as `parts > 1m ? amount / (parts - 0.5m) : 0m`: the exact `decimal` bounds read it, so the former rule that left such
+  a divisor unproved is gone, and so is the rule that a local holding `Length` or `Count` plus a fractional constant
+  had no bound.
 * FP0302 no longer reports a covariant array write when the element type parameter reaches an `Enum` or value-type
   constraint transitively (`where T : U where U : Enum`), when storing `default(Nullable<T>)` (such as
   `default(int?)`) into a reference-type array, `ArraySegment<T>` or `Array.Fill`, or when storing `default!` into a

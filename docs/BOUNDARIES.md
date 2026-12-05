@@ -58,9 +58,8 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   fragment is no guard, so the use is reported: `i * 2 < n`, a `&` in place of `&&`, a call such as `IsValid(i)`,
   `Count()` in place of `Count`, a test on a pattern variable or on another local that holds the same value, a test
   that relates the index to a variable other than a subject (the two indices of a two-pointer loop), an element of
-  an element (`grid[r][c]`), a `for` loop that steps by a variable, the counter of a `while` loop, which has no
-  known fact, and a `decimal` divisor with a fractional offset (`d - 0.5m`). A path condition of more than 1024
-  atoms is no guard either. A search position has its range where the use reads the call, a local assigned once by
+  an element (`grid[r][c]`), a `for` loop that steps by a variable, and the counter of a `while` loop, which has no
+  known fact. A path condition of more than 1024 atoms is no guard either. A search position has its range where the use reads the call, a local assigned once by
   it or by such a local, or a `for` variable that starts there: a pattern variable, a field, a local written again,
   a search of another expression such as `text.AsSpan().IndexOf(':')` against `text`, a write to the collection
   between the search and the use, also inside the arguments of either, and `IndexOf` of a list or an immutable

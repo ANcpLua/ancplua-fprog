@@ -5649,8 +5649,8 @@ public sealed class Fp0302Tests(TestContext testContext)
     [TestMethod]
     public Task FP0302_DecimalDivisorWithFractionalOffset_Reports()
     {
-        // parts - 0.5m is zero for parts = 0.5, which no search over whole numbers finds, so the term is not
-        // understood; the guard on the last one would hold, and the rule still reports it.
+        // parts - 0.5m is zero for parts = 0.5 and parts + 0.25m for parts = -0.25, so the unguarded divisions report,
+        // and parts > 0.25m still admits parts = 0.5.
         return VerifyAsync("""
                            [Fprog.FunctionalCore]
                            public static class Guards
@@ -5659,8 +5659,36 @@ public sealed class Fp0302Tests(TestContext testContext)
 
                                public static decimal Quarter(decimal amount, decimal parts) => amount {|FP0302:%|} (parts + 0.25m);
 
-                               public static decimal NotUnderstood(decimal amount, decimal parts)
-                                   => parts > 1m ? amount {|FP0302:/|} (parts - 0.5m) : 0m;
+                               public static decimal GuardedTooLoosely(decimal amount, decimal parts)
+                                   => parts > 0.25m ? amount {|FP0302:/|} (parts - 0.5m) : 0m;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_DecimalDivisorWithFractionalOffsetGuarded_NoReport()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class Guards
+                           {
+                               public static decimal Guarded(decimal amount, decimal parts)
+                                   => parts > 1m ? amount / (parts - 0.5m) : 0m;
+
+                               public static decimal Excluded(decimal amount, decimal parts)
+                                   => parts != 0.5m ? amount % (parts - 0.5m) : 0m;
+
+                               public static decimal HeldAboveHalf(int[] values)
+                               {
+                                   decimal max = values.Length + 0.5m;
+                                   return System.Math.Clamp(0m, 0.5m, max);
+                               }
+
+                               public static decimal HeldFromMinusHalf(int[] values)
+                               {
+                                   decimal max = values.Length - 0.5m;
+                                   return System.Math.Clamp(0m, -0.5m, max);
+                               }
                            }
                            """);
     }

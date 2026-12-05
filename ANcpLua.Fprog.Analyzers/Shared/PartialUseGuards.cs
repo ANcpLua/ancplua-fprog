@@ -365,16 +365,8 @@ internal static partial class PartialUseGuards
                 _registering = false;
             }
 
-            if (value is not { VariableCount: <= 1 })
-                return null;
-
-            // d - 0.5m is zero for d = 0.5, which a search over whole numbers cannot see. With a whole offset the
-            // bad state puts d on a whole number, where every comparison is read exactly.
-            if (value.Offset != decimal.Truncate(value.Offset)
-                && value.Variables.Any(variable => SystemTypes.IsDecimal(_variables[variable].Reference?.Type)))
-                return null;
-
-            return Compare(value, BinaryOperatorKind.Equals, Linear.Zero);
+            // A decimal variable keeps its exact bounds, so d - 0.5m == 0 is the state d = 0.5.
+            return value is { VariableCount: <= 1 } ? Compare(value, BinaryOperatorKind.Equals, Linear.Zero) : null;
         }
 
         /// <summary>The bad state of an array creation: the size is negative. Null if the size is not understood.</summary>
@@ -496,9 +488,9 @@ internal static partial class PartialUseGuards
                 || _body.Of(local).Count != 0 || _body.Aliased.Contains(local) || DeclaredValue(declarator) is not { } initializer)
                 return null;
 
-            // A fractional constant, as in decimal max = values.Length - 0.5m, gives no bound on a whole number: the
-            // search reads its variables as whole numbers and would round the bound up.
-            return SizePlusConstant(initializer, 0) is { } offset && offset == decimal.Truncate(offset) ? offset : null;
+            // A fractional constant, as in decimal max = values.Length - 0.5m, keeps its exact value: a decimal variable
+            // keeps exact bounds in the search.
+            return SizePlusConstant(initializer, 0);
 
             static decimal? SizePlusConstant(IOperation operation, int depth)
             {
