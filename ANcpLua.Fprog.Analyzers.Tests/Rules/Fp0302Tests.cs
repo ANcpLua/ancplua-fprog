@@ -8533,6 +8533,60 @@ public sealed class Fp0302Tests(TestContext testContext)
     }
 
     [TestMethod]
+    public Task FP0302_RowsTheJudgeReopened_Reports()
+    {
+        // judge-b.md, 2026-12-05 (MemberTableRuntimeTests.DoubleFromComplex_Measure): a Japanese year past 7981, a
+        // Complex<float> or Complex<Half> into double, and a read-only span or memory over unchecked bounds.
+        return VerifyAsync("""
+                           using System;
+                           using System.Globalization;
+                           using System.Numerics;
+
+                           [Fprog.FunctionalCore]
+                           public static class Reopened
+                           {
+                               public static int Year(JapaneseCalendar calendar, int year) => year >= 1 ? calendar.{|FP0302:ToFourDigitYear|}(year) : 0;
+
+                               public static double Narrow(Complex<float> value) => double.{|FP0302:CreateChecked|}(value);
+
+                               public static double Half(Complex<System.Half> value) => double.{|FP0302:CreateChecked|}(value);
+
+                               public static int View(int[] values, int start) => new {|FP0302:ReadOnlySpan|}<int>(values, start, 1).Length;
+
+                               public static int Memory(int[] values, int length) => new {|FP0302:ReadOnlyMemory|}<int>(values, 0, length).Length;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_RowsTheJudgeReopened_NoReport()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Globalization;
+                           using System.Numerics;
+
+                           [Fprog.FunctionalCore]
+                           public static class Reopened
+                           {
+                               public static int Year(JapaneseCalendar calendar, int year) => year >= 1 && year <= 7981 ? calendar.ToFourDigitYear(year) : 0;
+
+                               public static double Whole(int value) => double.CreateChecked(value);
+
+                               public static double Wide(Complex<double> value) => double.CreateChecked(value);
+
+                               public static double Plain(Complex value) => double.CreateChecked(value);
+
+                               public static double Generic<T>(T value) where T : INumberBase<T> => double.CreateChecked(value);
+
+                               public static int View(int[] values, int start) => start >= 0 && start < values.Length ? new ReadOnlySpan<int>(values, start, 1).Length : 0;
+
+                               public static int Memory(int[] values) => new ReadOnlyMemory<int>(values, 0, values.Length).Length;
+                           }
+                           """);
+    }
+
+    [TestMethod]
     public Task FP0302_ArgumentsOutsideAMeasuredRange_Reports()
     {
         // The same members with an argument that no constant and no test keeps inside the range. The calendar rows

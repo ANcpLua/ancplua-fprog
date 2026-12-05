@@ -66,6 +66,10 @@ Further changes to FP0302 and FP0102:
 * The instead of the generic and of the BFloat16, BigInteger, Decimal32 and Decimal128 `CreateChecked` rows names the
   pairs of number types that no `Create` method converts and the way through `double`; it no longer offers
   `CreateSaturating`, which throws for the same pairs.
+* FP0302 reports `double.CreateChecked` from a `Complex<float>` or `Complex<Half>` (new fact `real(TOther)`; it throws
+  `OverflowException` for a value with an imaginary part) and `JapaneseCalendar.ToFourDigitYear` past 7981, the last
+  year of the current era. It no longer reports the `ReadOnlySpan<T>` and `ReadOnlyMemory<T>` constructors over
+  `(array, start, length)` where a test keeps the range inside the array, as for `Span<T>` and `Memory<T>`.
 
 ## 0.15.0
 

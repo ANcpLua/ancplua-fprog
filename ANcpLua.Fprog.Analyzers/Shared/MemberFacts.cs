@@ -13,7 +13,7 @@ namespace ancplua_fprog.Shared;
 internal static class MemberFacts
 {
     public static readonly ImmutableHashSet<string> Names =
-        ImmutableHashSet.Create("comparable", "nullable", "floating", "vector", "comparer", "culturefree", "exact", "nullvalue", "nonempty", "format",
+        ImmutableHashSet.Create("comparable", "nullable", "floating", "vector", "real", "comparer", "culturefree", "exact", "nullvalue", "nonempty", "format",
             "composite", "invariant", "distinct", "samevalue", "zonefree", "zoned", "dated", "replacing", "empty", "address");
 
     // The static encodings whose fallbacks replace invalid input. Each instance is read-only, so its fallbacks stay
@@ -38,6 +38,8 @@ internal static class MemberFacts
                 return TypeArgument(use.Member, first) is { } number && IsBinaryFloatingPoint(number);
             case "vector":
                 return TypeArgument(use.Member, first) is { } element && IsVectorElement(element);
+            case "real":
+                return TypeArgument(use.Member, first) is { } source && !IsNarrowComplex(source);
             case "comparer":
                 return use.Argument(first) is { } value && IsOwnComparer(value);
             case "culturefree":
@@ -225,6 +227,16 @@ internal static class MemberFacts
     private static bool IsBinaryFloatingPoint(ITypeSymbol type)
     {
         return type.SpecialType is SpecialType.System_Single or SpecialType.System_Double;
+    }
+
+    // real(T): double.CreateChecked from a Complex<U> whose parts are narrower than double throws OverflowException for
+    // a value with an imaginary part, while Complex and Complex<double> give NaN (measured 2026-12-05 with SDK 11.0.100,
+    // MemberTableRuntimeTests.DoubleFromComplex_Measure). A type parameter is trusted, as the INumberBase conversions are
+    // (docs/BOUNDARIES.md).
+    private static bool IsNarrowComplex(ITypeSymbol type)
+    {
+        return SystemTypes.IsNamed(type, "System.Numerics", "Complex", 1)
+               && ((INamedTypeSymbol)type).TypeArguments[0].SpecialType != SpecialType.System_Double;
     }
 
     /// <summary>The type argument for the type parameter <paramref name="name" /> of the member or of a type around it.</summary>

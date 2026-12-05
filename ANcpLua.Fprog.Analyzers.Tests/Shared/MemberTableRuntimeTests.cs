@@ -148,6 +148,36 @@ public sealed class MemberTableRuntimeTests(TestContext testContext)
         Assert.IsFalse(string.IsNullOrEmpty(supported.ToString()));
     }
 
+    /// <summary>
+    ///     The three rows the Neon judge reopened on 2026-12-05 (judge-b.md), measured that day with SDK 11.0.100 on
+    ///     osx-arm64: JapaneseCalendar.ToFourDigitYear accepts 1 to 7981, the last year of the current era, and throws
+    ///     <see cref="ArgumentOutOfRangeException" /> from 7982 on; double.CreateChecked from a Complex&lt;float&gt; or
+    ///     Complex&lt;Half&gt; with an imaginary part throws <see cref="OverflowException" />, from Complex and
+    ///     Complex&lt;double&gt; it gives NaN; the ReadOnlySpan and ReadOnlyMemory constructors over (array, start, length)
+    ///     throw outside start + length &lt;= array.Length and accept (null, 0, 0).
+    /// </summary>
+    [TestMethod]
+    public void DoubleFromComplex_Measure()
+    {
+        var japanese = new JapaneseCalendar();
+        Assert.AreEqual(7981, japanese.ToFourDigitYear(7981));
+        Assert.AreEqual(7981, japanese.GetYear(japanese.MaxSupportedDateTime));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => japanese.ToFourDigitYear(7982));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => japanese.ToFourDigitYear(int.MaxValue));
+
+        Assert.ThrowsExactly<OverflowException>(() => double.CreateChecked(new Complex<float>(1, 1)));
+        Assert.ThrowsExactly<OverflowException>(() => double.CreateChecked(new Complex<Half>((Half)1, (Half)1)));
+        Assert.AreEqual(1.0, double.CreateChecked(new Complex<float>(1, 0)));
+        Assert.IsTrue(double.IsNaN(double.CreateChecked(new Complex(1, 1))));
+        Assert.IsTrue(double.IsNaN(double.CreateChecked(new Complex<double>(1, 1))));
+
+        Assert.IsTrue(new ReadOnlySpan<int>(null, 0, 0).IsEmpty);
+        Assert.IsTrue(new ReadOnlyMemory<int>(null, 0, 0).IsEmpty);
+        Assert.IsTrue(new ReadOnlySpan<int>(new int[2], 2, 0).IsEmpty);
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => _ = new ReadOnlySpan<int>(new int[2], 1, 2).Length);
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => _ = new ReadOnlyMemory<int>(new int[2], 1, 2).Length);
+    }
+
     private const string RegisteredScheme = "fprog-probe-reg";
     private const string UnregisteredScheme = "fprog-probe-unreg";
 
