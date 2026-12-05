@@ -7,7 +7,7 @@ code to functional rules, pure, immutable and total, and a finding there fails t
 ## Install
 
 ```xml
-<PackageReference Include="ANcpLua.Fprog.Analyzers" Version="0.13.0" PrivateAssets="all" />
+<PackageReference Include="ANcpLua.Fprog.Analyzers" Version="0.14.0" PrivateAssets="all" />
 ```
 
 The package needs the .NET 11 SDK (11.0.100 or later), whose compiler is Roslyn 5.12. It adds the analyzers and

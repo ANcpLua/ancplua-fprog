@@ -3,7 +3,7 @@
 What each release changes for a project that references the package. The exact definition of every rule is in its
 file under [docs/rules](docs/rules).
 
-## 0.14.0 (unreleased)
+## 0.14.0
 
 FP0302 is an error in the core, so a core with one of the uses below fails to build after the update. It reports for
 the first time:
