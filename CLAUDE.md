@@ -67,8 +67,8 @@ Every rule in the catalog reports each bug of its kind and stays silent on corre
 While you change one rule, iterate with `make test-rule RULE=FP####`, which builds the test project and runs that
 rule's class. Measured on 2026-12-05 after touching an analyzer file: 10 s for `Fp0302Tests` (262 tests), against
 41 s for `make check` with the member table, the docs check, the build, all 1,738 tests, InspectCode and RefTrace.
-`make test-rule` builds
-without `-warnaserror` and skips InspectCode, so run `make check` once before you hand the work over.
+`make test-rule` builds without `-warnaserror` and skips InspectCode, so run `make check` once before you hand the
+work over.
 
 ## Where the rules are written down
 
@@ -130,12 +130,11 @@ constructor and the suppressor used to imitate.
   `ANcpLua.Fprog.Analyzers/Shared/`: `CoreScope`, `Purity`, `EntryRule`, `UnionModel`, `Mutators`, `LocalAliases`,
   `MutationRoots`, `PartialUseGuards`, `HashOrder` (hash-ordered collections, stable keys and order-free uses),
   `SortedCollections` (the sorted collections and the comparer a sort uses), `MemberTable` (the rows of
-  `MemberTable.tsv` and their preconditions),
-  `MemberFacts`, `FormatFacts` and `DistinctKeys` (the facts of a precondition), `ConstantMembers` (the members run at
-  analysis time),
-  `MemberUses` (the rows an operation uses, where to report and the arguments), `SystemTypes` (numeric kinds,
-  LINQ operator classes and the System namespaces), `FprogAttributes` (the Fprog markers, matched by full metadata
-  name) and `MemberSyntax` (names and element accesses read from syntax). `PartialUseGuards` is one partial class in a file per concern:
+  `MemberTable.tsv` and their preconditions), `MemberFacts`, `FormatFacts` and `DistinctKeys` (the facts of a
+  precondition), `ConstantMembers` (the members run at analysis time), `MemberUses` (the rows an operation uses, where
+  to report and the arguments), `SystemTypes` (numeric kinds, LINQ operator classes and the System namespaces),
+  `FprogAttributes` (the Fprog markers, matched by full metadata name) and `MemberSyntax` (names and element accesses
+  read from syntax). `PartialUseGuards` is one partial class in a file per concern:
   `PartialUseGuards.cs` (subjects, bad states, known facts), `.PathCondition.cs`, `.Conditions.cs` (reading
   conditions), `.Stability.cs`, `.Body.cs` (the index of writes and changes in a member body), `.Preconditions.cs`
   (a member table precondition over the arguments of a use), `.Positions.cs` (the range of a search position) and
