@@ -114,6 +114,10 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   member it mirrors (signal 5, [The member table](model/purity.md#the-member-table)): the 11.0.100 reference pack
   documents `ImmutableArrayExtensions.ToDictionary` without its `ArgumentException`, and on 2026-12-05 that signal
   gave its four overloads their rows.
+- A `Length` or `Count` that a System type declares is read as a size, so it is taken to be at least 0, also when the
+  receiver is a source type that implements it, such as `IReadOnlyCollection<T>.Count` over a class whose `Count`
+  returns -1 (read in `PartialUseGuards.IsSize` on 2026-12-05). Such a type breaks the contract of the interface;
+  `Count` and `Length` that a source type declares itself are no sizes, so they carry no fact.
 - A `stackalloc` span with a negative size is not reported. Measured on 2026-12-05 with SDK 11.0.100 (.NET 11.0.0,
   osx-arm64): `Span<int> s = stackalloc int[n];` with `n = -1` threw no exception the code could catch; the process
   ended with "Stack overflow". Roslyn 5.12.0 gives `stackalloc` no operation of its own (`OperationKind.None`), so the

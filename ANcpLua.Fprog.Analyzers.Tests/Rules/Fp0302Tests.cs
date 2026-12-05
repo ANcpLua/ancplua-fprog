@@ -8346,6 +8346,169 @@ public sealed class Fp0302Tests(TestContext testContext)
     }
 
     [TestMethod]
+    public Task FP0302_LocalHeldFromASystemSize_NoReport()
+    {
+        // A local that only its initializer writes keeps the Length or Count it got there, plus a constant k, so it is
+        // at least k for the divisor, the index and the size forms, whatever the member does to the collection
+        // afterwards.
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public static class Held
+                           {
+                               public static int Spread(List<int> values, int total)
+                               {
+                                   var n = values.Count + 1;
+                                   values.Add(1);
+                                   return total % n;
+                               }
+
+                               public static int At(int[] values, string text)
+                               {
+                                   var n = text.Length;
+                                   return n < values.Length ? values[n] : 0;
+                               }
+
+                               public static int[] Sized(string text)
+                               {
+                                   var n = text.Length;
+                                   return new int[n];
+                               }
+
+                               public static int[] Wide(int[] values)
+                               {
+                                   nint n = values.Length;
+                                   return new int[n];
+                               }
+
+                               public static int[] Shifted(List<int> values)
+                               {
+                                   var n = values.Count - 1;
+                                   return new int[n + 1];
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_LocalHeldFromASystemSize_Reports()
+    {
+        // The fact needs a System type's own Length or Count and a local that nothing writes after its initializer.
+        // It bounds the local, not the collection: after Clear, values[n - 1] reports although n > 0 is tested.
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           public sealed class Bag
+                           {
+                               public int Count => -1;
+
+                               public long Length => -1;
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public static class Held
+                           {
+                               public static int[] OwnCount(Bag bag)
+                               {
+                                   var n = bag.Count;
+                                   return new int[{|FP0302:n|}];
+                               }
+
+                               public static int[] OwnLength(Bag bag)
+                               {
+                                   var n = bag.Length;
+                                   return new int[{|FP0302:n|}];
+                               }
+
+                               public static int[] Decremented(int[] values)
+                               {
+                                   var n = values.Length;
+                                   n--;
+                                   return new int[{|FP0302:n|}];
+                               }
+
+                               public static int[] Added(int[] values, int by)
+                               {
+                                   var n = values.Length;
+                                   n += by;
+                                   return new int[{|FP0302:n|}];
+                               }
+
+                               public static int[] ByRef(int[] values)
+                               {
+                                   var n = values.Length;
+                                   Lower(ref n);
+                                   return new int[{|FP0302:n|}];
+                               }
+
+                               public static int[] InLocalFunction(int[] values)
+                               {
+                                   var n = values.Length;
+                                   Reset();
+                                   return new int[{|FP0302:n|}];
+
+                                   void Reset() => n = -1;
+                               }
+
+                               public static int[] Deconstructed(int[] values)
+                               {
+                                   var n = values.Length;
+                                   (n, _) = (-1, 0);
+                                   return new int[{|FP0302:n|}];
+                               }
+
+                               public static int Last(List<int> values)
+                               {
+                                   var n = values.Count;
+                                   if (n > 0)
+                                   {
+                                       values.Clear();
+                                       return {|FP0302:values[n - 1]|};
+                                   }
+
+                                   return 0;
+                               }
+
+                               public static int Divided(List<int> values, int total)
+                               {
+                                   var n = values.Count;
+                                   return total {|FP0302:/|} n;
+                               }
+
+                               public static int[] HeldBelowZeroInASum(List<int> first, string second)
+                               {
+                                   var count = first.Count - 1;
+                                   return new int[{|FP0302:count + second.Length|}];
+                               }
+
+                               public static int[] WrittenInASum(List<int> first, string second, int by)
+                               {
+                                   var count = first.Count;
+                                   count -= by;
+                                   return new int[{|FP0302:count + second.Length|}];
+                               }
+
+                               // Not read as a size, so these report although the value cannot be negative: a size
+                               // through ?. and LongLength.
+                               public static int[] Conditional(int[] values)
+                               {
+                                   var n = values?.Length;
+                                   return n.HasValue ? new int[{|FP0302:n.Value|}] : [];
+                               }
+
+                               public static int[] Long(int[] values)
+                               {
+                                   var n = values.LongLength;
+                                   return new int[{|FP0302:n|}];
+                               }
+
+                               private static void Lower(ref int value) => value = -1;
+                           }
+                           """);
+    }
+
+    [TestMethod]
     public Task FP0302_ArraySizeThatCanBeNegative_Reports()
     {
         // new T[size] throws OverflowException for a negative size (measured 2026-12-05 with SDK 11.0.100): a size
