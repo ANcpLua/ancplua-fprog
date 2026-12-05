@@ -48,6 +48,11 @@ key, so the repository stores no long-lived NuGet API key.
    make release
    ```
 
+   Before `make release`, ask the other sessions working on this repository to push nothing to `main` until the
+   `publish` job of the release commit has finished, and do not offer them to push first. The job reserves the version
+   only while the release commit is the tip of `main`: on 2026-12-05 a commit pushed over the release commit `07b50da`
+   during its run made `reserve` fail with "This untagged release was superseded on main", and 0.13.0 had to be
+   prepared again on the new tip (`7f7024c`).
 4. Watch the `check` workflow for the pushed SHA. It runs repository checks, rebuilds the stable package on a clean runner,
    and runs the Playground on **the same file it submits**. It creates the immutable tag without overwriting an existing
    ref, uses the `nuget` environment and OIDC to submit the package, then records the changelog and a source/payload receipt
