@@ -28,14 +28,31 @@ internal static partial class PartialUseGuards
     }
 
     /// <summary>
-    ///     True when <paramref name="collection" /> is an array of exactly its static type: a local that holds, from its
-    ///     only assignment, its initializer, an array that the initializer creates with the local's own type
-    ///     (<c>new T[n]</c>, an array initializer or a collection expression), while nothing aliases the local. No array
-    ///     of a derived element type can stand in for it (docs/rules/FP0302.md, covariant arrays).
+    ///     True when no array of a derived element type can stand in for <paramref name="array" /> where the use needs
+    ///     it as <paramref name="required" />: the element type admits none, or the array is a local that holds, from its
+    ///     only assignment, its initializer, an array that the initializer creates with exactly that type
+    ///     (<c>new T[n]</c>, an array initializer or a collection expression), while nothing aliases the local
+    ///     (docs/rules/FP0302.md, covariant arrays). A conversion between the creation and the use, as in
+    ///     <c>((object[])names)[0]</c>, leaves the array of its created type.
     /// </summary>
-    public static bool HoldsExactArray(IOperation use, IOperation collection)
+    public static bool IsExactArray(IOperation use, IOperation array, IArrayTypeSymbol required)
     {
-        return new Guard(use, collection).HoldsExactArray();
+        return !AdmitsDerivedArray(required.ElementType) || new Guard(use, array).CreatedAs(required);
+    }
+
+    // Arrays of reference types are covariant: an E[] can be an array of a type derived from E or implementing it, and
+    // the runtime checks each write into it and each writable span or memory over it. A sealed class, a value type, a
+    // type parameter constrained to value types and System.Enum, from which only value types derive, admit no such array.
+    private static bool AdmitsDerivedArray(ITypeSymbol element)
+    {
+        return element switch
+        {
+            IArrayTypeSymbol inner => AdmitsDerivedArray(inner.ElementType),
+            ITypeParameterSymbol parameter => parameter is { HasValueTypeConstraint: false, HasUnmanagedTypeConstraint: false },
+            { SpecialType: SpecialType.System_Enum } => false,
+            { IsReferenceType: true } => !element.IsSealed,
+            _ => false
+        };
     }
 
     /// <summary>Integer or <c>decimal</c> division and remainder: the bad state is a zero divisor.</summary>
@@ -220,8 +237,8 @@ internal static partial class PartialUseGuards
             };
         }
 
-        /// <summary>The array of the use is a local created with its own type (<see cref="PartialUseGuards.HoldsExactArray" />).</summary>
-        public bool HoldsExactArray()
+        /// <summary>The array of the use is a local created with exactly <paramref name="required" /> (<see cref="PartialUseGuards.IsExactArray" />).</summary>
+        public bool CreatedAs(IArrayTypeSymbol required)
         {
             if (_collection is not ILocalReferenceOperation { Local: { IsRef: false } local }
                 || !_body.Declarators.TryGetValue(local, out var declarator)
@@ -230,7 +247,7 @@ internal static partial class PartialUseGuards
 
             var created = Unwrap(DeclaredValue(declarator));
             return created is IArrayCreationOperation or ICollectionExpressionOperation
-                   && SymbolEqualityComparer.Default.Equals(created.Type, local.Type);
+                   && SymbolEqualityComparer.Default.Equals(created.Type, required);
         }
 
         // The size the creation states, read as a condition reads a value: a size operand that the member writes

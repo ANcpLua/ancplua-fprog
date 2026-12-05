@@ -85,7 +85,7 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   stays guarded under `list.Count >= 2`, measured 2026-12-04 with SDK 11.0.100); interfaces (`IList<T>`, `IList`,
   `IReadOnlyList<T>`), virtual/eventing setters (`Collection<T>`, `ObservableCollection<T>`, `KeyedCollection<TKey, TItem>`,
   `ArrayList`), `OrderedDictionary`, shadowed subclass indexers or `Count`/`Length`, keyed indexers, user-defined
-  compound operators or conversions, `Deconstruct` calls, `ref`/`out` element arguments and
+  compound operators or conversions, dynamic compound assignments, `++` and `--`, `Deconstruct` calls, `ref`/`out` element arguments and
   dynamic getters still invalidate the guard (measured 2026-12-04: `ObservableCollection<int>` and a `Collection<int>`
   subclass can clear themselves inside an in-range `set_Item`). Write two elements of such a collection in one
   deconstruction, `(list[0], list[1]) = (a, b)`, or copy into an array or `List<T>`. The size of an array is known without a test only where a local holds it from its creation
@@ -97,6 +97,9 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   ([Covariant arrays](rules/FP0302.md#covariant-arrays)): a write into an `object[]`, an interface array or an array
   of a class that is not sealed from a parameter, a field or a call reports also where that array happens to be
   exact, as after `var copy = values.ToArray();`. Create the array in the member instead, as `object[] copy = [.. values];`.
+  The same holds for a writable `Span<T>` or `Memory<T>` over such an array (`exact(array)`). A span or memory over an
+  `ArraySegment<T>` (its constructors, `AsSpan`, `AsMemory` and the conversions) is checked against the segment's array
+  as well; its rows with an index report at every use, and the forms without one have no row, so they pass.
 - FP0303 (b) relies on nullable annotations.
 - FP0405 reads the result types that a member writes, the values its caller receives. A flag tuple that a field,
   a parameter or a local holds, or that `var` or a lambda without a written return type infers, is left to the
@@ -170,7 +173,7 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   row. `ParseExact` keeps reporting with a valid constant format, since it throws on text that does not match.
 - Hidden-unless conditions exist for `DateTime.ToString(format, provider)`, the `TryParseExact` overloads of
   `DateTime` and `DateTimeOffset`, the ten untyped `Array` and `ArrayList` `Sort` and `BinarySearch` overloads that
-  take an `IComparer` (`comparer(comparer)`), and the string-only `Uri.TryCreate` overloads (`(string, UriKind, out Uri)`,
+  take an `IComparer` (`comparer(comparer) || culturefree(comparer)`), and the string-only `Uri.TryCreate` overloads (`(string, UriKind, out Uri)`,
   `(string, in UriCreationOptions, out Uri)`) and `Uri.IsWellFormedUriString(string, UriKind)` (`address(...)`). Other
   `hidden` rows report at every use, among them `DateTime.ToString(format)`, `ParseExact`, the `CultureInfo` lookups by
   name, and the base-`Uri` overloads of `Uri.TryCreate`.

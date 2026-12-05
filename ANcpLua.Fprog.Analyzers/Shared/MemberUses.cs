@@ -94,6 +94,12 @@ internal static class MemberUses
             case IConversionOperation { OperatorMethod: { } method } conversion when MemberTable.Find(Definition(method)) is { } row:
                 return [new MemberUse(operation, method, row, "conversion to " + conversion.Type?.ToDisplayString(),
                     conversion.Syntax.GetLocation(), null, null, Parameters(method, conversion.Operand, null))];
+            // A span conversion of C# 14 carries no operator method; from an array it runs the target's op_Implicit(T[]).
+            case IConversionOperation { OperatorMethod: null, Operand.Type: IArrayTypeSymbol, Type: INamedTypeSymbol target } conversion
+                when Microsoft.CodeAnalysis.CSharp.CSharpExtensions.GetConversion(conversion).IsSpan && ArrayOperator(target) is { } method
+                                                                       && MemberTable.Find(Definition(method)) is { } row:
+                return [new MemberUse(operation, method, row, "conversion to " + target.ToDisplayString(),
+                    conversion.Syntax.GetLocation(), null, null, Parameters(method, conversion.Operand, null))];
             default:
                 return [];
         }
@@ -203,6 +209,16 @@ internal static class MemberUses
     }
 
     /// <summary>The method whose documentation-comment id the table uses: the declared static form of an extension.</summary>
+    private static IMethodSymbol? ArrayOperator(INamedTypeSymbol target)
+    {
+        foreach (var member in target.GetMembers("op_Implicit"))
+            if (member is IMethodSymbol { Parameters.Length: 1 } method && method.Parameters[0].Type is IArrayTypeSymbol
+                && SymbolEqualityComparer.Default.Equals(method.ReturnType, target))
+                return method;
+
+        return null;
+    }
+
     private static IMethodSymbol Definition(IMethodSymbol method)
     {
         method = method.ReducedFrom ?? method;

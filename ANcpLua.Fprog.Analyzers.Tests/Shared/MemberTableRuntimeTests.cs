@@ -71,6 +71,88 @@ public sealed class MemberTableRuntimeTests(TestContext testContext)
         Assert.IsTrue(wfUnreg);
     }
 
+    /// <summary>
+    ///     exact(array): a writable span or memory over an array of reference type checks that the array is exactly
+    ///     <c>T[]</c> and throws <see cref="ArrayTypeMismatchException" /> for an array of a derived element type, while a
+    ///     read-only view and an array of a value type pass (docs/model/purity.md, "The member table").
+    /// </summary>
+    [TestMethod]
+    public void WritableSpanOverACovariantArray_Measure()
+    {
+        var values = (object[])Array.CreateInstance(typeof(string), 2);
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => _ = new Span<object>(values));
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => _ = new Span<object>(values, 0, 1));
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => _ = new Memory<object>(values));
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => _ = new Memory<object>(values, 0, 1));
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => _ = values.AsSpan());
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => _ = values.AsSpan(1));
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => _ = values.AsSpan(0, 1));
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => _ = values.AsSpan(1..));
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => _ = values.AsMemory());
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => _ = values.AsMemory(1));
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => Convert(values));
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => _ = (Memory<object>)values);
+
+        ReadOnlySpan<object> view = values;
+        Assert.IsNull(view[1]);
+        Assert.IsNull(new ReadOnlyMemory<object>(values).Span[1]);
+        return;
+
+        static void Convert(object[] array)
+        {
+            Span<object> span = array;
+            span[0] = "unreached";
+        }
+    }
+
+    /// <summary>
+    ///     culturefree(comparer): <c>Comparer&lt;string&gt;.Default</c> orders "ä" and "z" one way under de-DE and the other
+    ///     under sv-SE, while the default comparers of numbers, dates, chars and tuples of them give the same order under
+    ///     both (docs/model/purity.md, "The member table").
+    /// </summary>
+    [TestMethod]
+    public void DefaultComparer_MeasureCurrentCulture()
+    {
+        var saved = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+            var german = Orders();
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("sv-SE");
+            var swedish = Orders();
+            testContext.WriteLine($"de-DE {german.Text} sv-SE {swedish.Text}");
+            Assert.AreNotEqual(german.Text, swedish.Text);
+            Assert.AreSequenceEqual(german.Free, swedish.Free);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = saved;
+        }
+
+        return;
+
+        // The signs stay numbers: formatted under sv-SE, -1 reads with U+2212 as its minus sign.
+        static (int Text, int[] Free) Orders()
+        {
+            var text = Order("ä", "z");
+            int[] free =
+            [
+                Order(-1, 2),
+                Order('ä', 'z'),
+                Order(DateTime.MinValue, DateTime.MaxValue),
+                Order((1, 'ä'), (1, 'z')),
+                Order<DayOfWeek?>(DayOfWeek.Sunday, null)
+            ];
+            return (text, free);
+        }
+
+        // Comparer<T>.Default as an untyped Sort receives it, read through a type parameter.
+        static int Order<T>(T first, T second)
+        {
+            return Math.Sign(System.Collections.Generic.Comparer<T>.Default.Compare(first, second));
+        }
+    }
+
     [TestMethod]
     public void CaseInsensitiveComparer_MeasureCurrentCulture()
     {

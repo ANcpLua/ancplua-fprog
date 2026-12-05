@@ -35,6 +35,10 @@
 #                    DecoderFallbackException or EncoderFallbackException of its array sibling. Written down
 #                    2026-12-01: on an encoding with an exception fallback these overloads threw as their array
 #                    siblings do, and on the six static encodings none threw (docs/model/purity.md, "replacing").
+#   covariant-array  a member that makes a writable Span<T> or Memory<T> over a whole T[] or a Range of it (AsSpan,
+#                    AsMemory, the implicit conversions): an array of a derived element type throws
+#                    ArrayTypeMismatchException, and the reference docs of these overloads name no exception. Written
+#                    down 2026-12-05 from MemberTableRuntimeTests.WritableSpanOverACovariantArray_Measure.
 F:System.BitConverter.IsLittleEndian	hidden-platform
 F:System.Collections.Comparer.Default	hidden-measured
 M:System.BitConverter.GetBytes(System.Char)	hidden-platform
@@ -302,10 +306,15 @@ M:System.Math.Sign(System.SByte)	math-twin
 M:System.MathF.Abs(System.Single)	math-twin
 M:System.MathF.Round(System.Single)	math-twin
 M:System.MemoryExtensions.AsMemory(System.String,System.Index)	index-twin
+M:System.MemoryExtensions.AsMemory``1(``0[])	covariant-array
 M:System.MemoryExtensions.AsMemory``1(``0[],System.Index)	index-twin
+M:System.MemoryExtensions.AsMemory``1(``0[],System.Range)	covariant-array
 M:System.MemoryExtensions.AsSpan``1(System.ArraySegment{``0},System.Index)	index-twin
+M:System.MemoryExtensions.AsSpan``1(``0[])	covariant-array
 M:System.MemoryExtensions.AsSpan``1(``0[],System.Index)	index-twin
 M:System.MemoryExtensions.AsSpan``1(``0[],System.Int32)	index-twin
+M:System.MemoryExtensions.AsSpan``1(``0[],System.Range)	covariant-array
+M:System.Memory`1.op_Implicit(`0[])~System.Memory{`0}	covariant-array
 M:System.Numerics.BFloat16.Abs(System.Numerics.BFloat16)	math-twin
 M:System.Numerics.BFloat16.Clamp(System.Numerics.BFloat16,System.Numerics.BFloat16,System.Numerics.BFloat16)	math-twin
 M:System.Numerics.BFloat16.CompareTo(System.Numerics.BFloat16)	undocumented
@@ -615,6 +624,7 @@ M:System.Single.Round(System.Single,System.Int32)	math-twin
 M:System.Single.Round(System.Single,System.Int32,System.MidpointRounding)	math-twin
 M:System.Single.Round(System.Single,System.MidpointRounding)	math-twin
 M:System.Single.Sign(System.Single)	math-twin
+M:System.Span`1.op_Implicit(`0[])~System.Span{`0}	covariant-array
 M:System.String.EndsWith(System.Char,System.StringComparison)	undocumented
 M:System.String.EndsWith(System.Text.Rune)	undocumented
 M:System.String.EndsWith(System.Text.Rune,System.StringComparison)	undocumented

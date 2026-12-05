@@ -597,6 +597,35 @@ public sealed class PartialUseGuardsTests(TestContext testContext)
         }
     }
 
+    /// <summary>
+    ///     A dynamic <c>+=</c> binds its operator at run time: a user-defined operator of the element runs inside the
+    ///     write and can change the list, so a later index that the size test covered fails (docs/rules/FP0302.md,
+    ///     change).
+    /// </summary>
+    [TestMethod]
+    public void DynamicCompoundRunsAUserOperatorThatShrinksTheList()
+    {
+        var slots = new List<dynamic>();
+        slots.Add(new Shrinker(slots));
+        slots.Add(1);
+        Assert.HasCount(2, slots);
+        slots[0] += 1;
+        Assert.HasCount(1, slots);
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => (object)slots[1]);
+    }
+
+    private sealed class Shrinker(List<dynamic> owner)
+    {
+        // Removes as many elements from the end as it adds.
+        public static Shrinker operator +(Shrinker shrinker, int amount)
+        {
+            shrinker.Owner.RemoveRange(shrinker.Owner.Count - amount, amount);
+            return shrinker;
+        }
+
+        private List<dynamic> Owner { get; } = owner;
+    }
+
     // A write with a key that the collection does not hold adds it.
     private static void Adds(Action write, Func<int> count)
     {

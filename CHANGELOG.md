@@ -5,6 +5,20 @@ file under [docs/rules](docs/rules).
 
 ## 0.13.0 (unreleased)
 
+FP0302 and FP0102 are errors in the core, so a core with one of the uses below fails to build after the update. They
+report for the first time:
+
+* Members, by new rows of the member table:
+  * FP0302: `System.Linq.ImmutableArrayExtensions.ToDictionary`, four overloads (below)
+  * FP0302: `System.MemoryExtensions.AsSpan<T>(T[])`, `AsMemory<T>(T[])`, `AsSpan<T>(T[], Range)` and
+    `AsMemory<T>(T[], Range)`, and the conversions `Span<T>.op_Implicit(T[])`, also as the span conversion of C# 14
+    (`Span<object> view = values;`), and `Memory<T>.op_Implicit(T[])` (below)
+* Forms:
+  * FP0302: `new T[size]` with a size that can be negative
+  * FP0302: a positional write whose right side can change the size of the collection it writes into
+  * FP0302: a write into an element of an array that an array of a derived element type can stand in for
+  * FP0302: a positional use after a dynamic compound assignment, `++` or `--` of an element under a size test
+
 * FP0302 reports `ImmutableArray<T>.ToDictionary(...)` with a key that can repeat, as it reports
   `Enumerable.ToDictionary`: each overload throws `ArgumentException` on a repeated key (measured 2026-12-05 with SDK
   11.0.100), and a source of pairwise distinct constant keys written in place stays silent (`distinct(...)`). The
@@ -38,8 +52,9 @@ file under [docs/rules](docs/rules).
   2026-12-05 with SDK 11.0.100 for `=`, `??=`, a deconstruction, a `ref` or `out` argument, a `ref` local and a `ref`
   return; [Covariant arrays](docs/rules/FP0302.md#covariant-arrays)). The write reports unless the stored value is the
   `null` constant or the array is a local that holds, from its initializer, an array it creates with its own type
-  (`new object[n]`, an array initializer, a collection expression). So `slots[0] = value` on an `object[]` parameter
-  and after `var copy = values.ToArray();` now report, while `object[] copy = [.. values];` and arrays of `string`, of
+  (`new object[n]`, an array initializer, a collection expression) with exactly the type it is written as; a cast in
+  between, as in `((object[])names)[0] = value` over `var names = new string[1];`, keeps the created type and reports.
+  So `slots[0] = value` on an `object[]` parameter and after `var copy = values.ToArray();` now report, while `object[] copy = [.. values];` and arrays of `string`, of
   value types and of sealed classes stay silent. FP0302 is an error in the core, so a core with such a write fails to
   build after the update: create the array in the member or build an `ImmutableArray<T>`.
 * FP0302 no longer reports division of `Vector<float>` and `Vector<double>`, which gives infinities or NaN for a zero
@@ -50,6 +65,30 @@ file under [docs/rules](docs/rules).
     `floating(T)`, so an integer element type still reports at every use
   * `System.Numerics.Vector.Divide<T>(Vector<T>, T)` and `Vector<T>.op_Division(Vector<T>, T)`:
     `floating(T) || right != 0`
+* FP0302 ends a size test at a dynamic compound assignment, `++` or `--` of an element, as at a user-defined compound
+  operator: the operator is bound at run time, and a user-defined one can change the list (measured 2026-12-05 with
+  SDK 11.0.100). 0.12.0 kept `if (slots.Count >= 2) { slots[0] += 1; return slots[1]; }` over a `List<dynamic>`
+  silent; it now reports `slots[1]`. A plain `=` into a `List<dynamic>` keeps the test.
+* FP0302 decides the exact runtime type of an array for the members that make a writable `Span<T>` or `Memory<T>`
+  over it, which throw `ArrayTypeMismatchException` for an array of a derived element type and nothing for
+  `ReadOnlySpan<T>` or `ReadOnlyMemory<T>` (measured 2026-12-05 with SDK 11.0.100,
+  [Covariant arrays](docs/rules/FP0302.md#covariant-arrays)). The new fact `exact(array)` holds when the parameter's
+  element type admits no derived array (a value type, a sealed class, `Enum`) or the argument is a local created with
+  exactly that type ([The member table](docs/model/purity.md#the-member-table)).
+  * Fewer uses report: `new Span<T>(array)`, `new Memory<T>(array)` and their `(array, start, length)` overloads, and
+    `AsSpan`/`AsMemory` with `start` or `start, length`, now take `exact(array)` and, where they take them, a start and
+    length that a constant or a test keeps inside the array. `new Span<int>(numbers)`, `names.AsSpan()` over a
+    `string[]` and `new Span<int>(numbers, 0, numbers.Length)` stay silent.
+  * Uses that report for the first time: the six members listed above, which had no row. `AsSpan<T>(T[])`,
+    `AsMemory<T>(T[])` and the two conversions take `exact(array)`; the two `Range` overloads report at every use,
+    as the `Index` overloads already did. `Span<object> view = values;` and `values.AsSpan()` over an `object[]`
+    parameter now report.
+* FP0102 no longer reports the ten untyped `Array` and `ArrayList` `Sort` and `BinarySearch` overloads that take an
+  `IComparer` when the comparer is `Comparer<T>.Default` of a type whose default order reads no culture, such as
+  `Array.Sort(values, Comparer<int>.Default)`: their hidden-unless became `comparer(comparer) || culturefree(comparer)`
+  ([The member table](docs/model/purity.md#the-member-table)). `Comparer<string>.Default`, `Comparer<object>.Default`,
+  a tuple holding a `string` and a type parameter still report (measured 2026-12-05 with SDK 11.0.100:
+  `Comparer<string>.Default` ordered "ä" and "z" one way under de-DE and the other under sv-SE).
 * FP0302 knows that a local assigned once, by its initializer, from `c.Length` or `c.Count` plus a constant `k` is at
   least `k`, so `var count = list.Count;` guards `new int[count]`, and a division by `count + 1`, also after the list
   changes.

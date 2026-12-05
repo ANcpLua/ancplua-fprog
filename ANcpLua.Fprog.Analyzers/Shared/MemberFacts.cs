@@ -13,8 +13,8 @@ namespace ancplua_fprog.Shared;
 internal static class MemberFacts
 {
     public static readonly ImmutableHashSet<string> Names =
-        ImmutableHashSet.Create("comparable", "nullable", "floating", "comparer", "nonempty", "format", "composite", "invariant",
-            "distinct", "samevalue", "zonefree", "zoned", "dated", "replacing", "empty", "address");
+        ImmutableHashSet.Create("comparable", "nullable", "floating", "comparer", "culturefree", "exact", "nonempty", "format",
+            "composite", "invariant", "distinct", "samevalue", "zonefree", "zoned", "dated", "replacing", "empty", "address");
 
     // The static encodings whose fallbacks replace invalid input. Each instance is read-only, so its fallbacks stay
     // replacement fallbacks (measured 2026-12-01 with SDK 11.0.100, docs/model/purity.md, "The member table").
@@ -38,6 +38,10 @@ internal static class MemberFacts
                 return TypeArgument(use.Member, first) is { } number && IsBinaryFloatingPoint(number);
             case "comparer":
                 return use.Argument(first) is { } value && IsOwnComparer(value);
+            case "culturefree":
+                return use.Argument(first) is { } defaultComparer && IsCultureFreeDefaultComparer(defaultComparer);
+            case "exact":
+                return IsExactArrayArgument(use, first);
             case "nonempty":
                 return use.Argument(first) is { } text && FormatFacts.Text(text).ConstantValue is { HasValue: true, Value: string { Length: > 0 } };
             case "invariant":
@@ -64,6 +68,83 @@ internal static class MemberFacts
             default:
                 return false;
         }
+    }
+
+    /// <summary>
+    ///     <c>Comparer&lt;T&gt;.Default</c> of a type whose default order reads no culture: the numeric types, <c>bool</c>,
+    ///     <c>char</c>, enums, <c>Guid</c>, the date and time types, <c>Rune</c>, and <c>Nullable&lt;T&gt;</c> and
+    ///     <c>ValueTuple</c> of these (measured 2026-12-05 with SDK 11.0.100 under de-DE and sv-SE, where
+    ///     <c>Comparer&lt;string&gt;.Default</c> orders "ä" and "z" both ways).
+    /// </summary>
+    private static bool IsCultureFreeDefaultComparer(IOperation value)
+    {
+        return Strip(value) is IPropertyReferenceOperation { Instance: null, Property: { Name: "Default", ContainingType: { } comparer } }
+               && SystemTypes.IsNamed(comparer, "System.Collections.Generic", "Comparer", 1)
+               && OrdersWithoutCulture(comparer.TypeArguments[0], 0);
+    }
+
+    private static bool OrdersWithoutCulture(ITypeSymbol type, int depth)
+    {
+        if (depth > 8)
+            return false;
+
+        if (type.TypeKind == TypeKind.Enum)
+            return true;
+
+        switch (type.SpecialType)
+        {
+            case SpecialType.System_Boolean:
+            case SpecialType.System_Char:
+            case SpecialType.System_SByte:
+            case SpecialType.System_Byte:
+            case SpecialType.System_Int16:
+            case SpecialType.System_UInt16:
+            case SpecialType.System_Int32:
+            case SpecialType.System_UInt32:
+            case SpecialType.System_Int64:
+            case SpecialType.System_UInt64:
+            case SpecialType.System_IntPtr:
+            case SpecialType.System_UIntPtr:
+            case SpecialType.System_Single:
+            case SpecialType.System_Double:
+            case SpecialType.System_Decimal:
+            case SpecialType.System_DateTime:
+                return true;
+        }
+
+        if (type is not INamedTypeSymbol named)
+            return false;
+
+        if (named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
+            return OrdersWithoutCulture(named.TypeArguments[0], depth + 1);
+
+        if (named.IsTupleType)
+        {
+            foreach (var element in named.TupleElements)
+                if (!OrdersWithoutCulture(element.Type, depth + 1))
+                    return false;
+
+            return true;
+        }
+
+        return named is { ContainingType: null, Arity: 0 }
+               && (SystemTypes.IsSystemNamespace(named.ContainingNamespace)
+                   && named.Name is "Guid" or "DateTimeOffset" or "TimeSpan" or "DateOnly" or "TimeOnly" or "Int128" or "UInt128" or "Half"
+                   || SystemTypes.IsNamed(named, "System.Text", "Rune")
+                   || SystemTypes.IsNamed(named, "System.Numerics", "BigInteger"));
+    }
+
+    // exact(p): the array that p receives is exactly the parameter's array type at run time (PartialUseGuards.IsExactArray).
+    private static bool IsExactArrayArgument(MemberUse use, string name)
+    {
+        if (use.Member is not IMethodSymbol method || use.Argument(name) is not { } value)
+            return false;
+
+        foreach (var parameter in method.Parameters)
+            if (parameter.Name == name)
+                return parameter.Type is IArrayTypeSymbol required && PartialUseGuards.IsExactArray(use.Operation, value, required);
+
+        return false;
     }
 
     /// <summary>

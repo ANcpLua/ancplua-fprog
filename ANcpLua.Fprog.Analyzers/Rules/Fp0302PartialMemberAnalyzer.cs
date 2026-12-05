@@ -142,25 +142,9 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
         var use = context.Operation;
         if (!PartialUseGuards.GuardsPosition(use, collection, indices))
             Report(context, MemberSyntax.ElementAccessLocation(use.Syntax), "this[]", IsWritten(use) ? PositionWriteInstead : PositionInstead);
-        else if (collection?.Type is IArrayTypeSymbol array && AdmitsDerivedArray(array.ElementType)
-                 && TakesElementForWriting(use, context.ContainingSymbol) && !StoresNull(use)
-                 && !PartialUseGuards.HoldsExactArray(use, collection))
+        else if (collection?.Type is IArrayTypeSymbol array && TakesElementForWriting(use, context.ContainingSymbol)
+                 && !StoresNull(use) && !PartialUseGuards.IsExactArray(use, collection, array))
             Report(context, MemberSyntax.ElementAccessLocation(use.Syntax), "this[]", CovariantStoreInstead);
-    }
-
-    // Arrays of reference types are covariant: an E[] can be an array of a type derived from E or implementing it, and
-    // the runtime checks each store into it (docs/rules/FP0302.md, covariant arrays). A sealed class, a value type, a
-    // type parameter constrained to value types and System.Enum, from which only value types derive, admit no such array.
-    private static bool AdmitsDerivedArray(ITypeSymbol element)
-    {
-        return element switch
-        {
-            IArrayTypeSymbol inner => AdmitsDerivedArray(inner.ElementType),
-            ITypeParameterSymbol parameter => parameter is { HasValueTypeConstraint: false, HasUnmanagedTypeConstraint: false },
-            { SpecialType: SpecialType.System_Enum } => false,
-            { IsReferenceType: true } => !element.IsSealed,
-            _ => false
-        };
     }
 
     // The forms that store into the element or take a writable reference to it, which the runtime checks against the

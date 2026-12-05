@@ -19,9 +19,9 @@ M:System.ArgIterator.GetNextArg(System.RuntimeTypeHandle)	partial,effect		pass a
 M:System.ArgumentException.ThrowIfNullOrEmpty(System.String,System.String)	partial		test string.IsNullOrEmpty(argument) and return a failure value
 M:System.ArgumentException.ThrowIfNullOrWhiteSpace(System.String,System.String)	partial		test string.IsNullOrWhiteSpace(argument) and return a failure value
 M:System.Array.BinarySearch(System.Array,System.Int32,System.Int32,System.Object)	partial,hidden(culture)		check index and length first and use Array.BinarySearch<T> on a one-dimensional array with an explicit comparer such as StringComparer.Ordinal
-M:System.Array.BinarySearch(System.Array,System.Int32,System.Int32,System.Object,System.Collections.IComparer)	partial,hidden(culture)		check index and length first, then array.AsSpan(index, length).BinarySearch(value, comparer) on a typed array with an explicit comparer	comparer(comparer)
+M:System.Array.BinarySearch(System.Array,System.Int32,System.Int32,System.Object,System.Collections.IComparer)	partial,hidden(culture)		check index and length first, then array.AsSpan(index, length).BinarySearch(value, comparer) on a typed array with an explicit comparer	comparer(comparer) || culturefree(comparer)
 M:System.Array.BinarySearch(System.Array,System.Object)	partial,hidden(culture)		Array.BinarySearch<T>(array, value, comparer) on a one-dimensional array with an explicit comparer
-M:System.Array.BinarySearch(System.Array,System.Object,System.Collections.IComparer)	partial,hidden(culture)		array.AsSpan().BinarySearch(value, comparer) on a typed array with an explicit comparer	comparer(comparer)
+M:System.Array.BinarySearch(System.Array,System.Object,System.Collections.IComparer)	partial,hidden(culture)		array.AsSpan().BinarySearch(value, comparer) on a typed array with an explicit comparer	comparer(comparer) || culturefree(comparer)
 M:System.Array.BinarySearch``1(``0[],System.Int32,System.Int32,``0)	partial	comparable(T) && index >= 0 && length >= 0 && index + length <= n	check index and length first and pass an explicit comparer such as StringComparer.Ordinal
 M:System.Array.BinarySearch``1(``0[],System.Int32,System.Int32,``0,System.Collections.Generic.IComparer{``0})	partial	(comparable(T) || comparer(comparer)) && index >= 0 && length >= 0 && index + length <= n	check index and length first, then array.AsSpan(index, length).BinarySearch(value, comparer) with an explicit comparer
 M:System.Array.BinarySearch``1(``0[],``0)	partial	comparable(T)	Array.BinarySearch(array, value, comparer) with an explicit comparer such as StringComparer.Ordinal
@@ -84,12 +84,12 @@ M:System.Array.SetValue(System.Object,System.Int64,System.Int64,System.Int64)	pa
 M:System.Array.SetValue(System.Object,System.Int64[])	partial,effect		a new array with the changed element instead of writing in place
 M:System.Array.Sort(System.Array)	partial,hidden(culture),effect		a sorted copy of a typed array with Order(comparer) and an explicit comparer such as StringComparer.Ordinal
 M:System.Array.Sort(System.Array,System.Array)	partial,hidden(culture),effect		a sorted copy of the pairs with OrderBy and an explicit comparer such as StringComparer.Ordinal
-M:System.Array.Sort(System.Array,System.Array,System.Collections.IComparer)	partial,hidden(culture),effect		zip keys and items and OrderBy the key with an explicit comparer into new arrays	comparer(comparer)
+M:System.Array.Sort(System.Array,System.Array,System.Collections.IComparer)	partial,hidden(culture),effect		zip keys and items and OrderBy the key with an explicit comparer into new arrays	comparer(comparer) || culturefree(comparer)
 M:System.Array.Sort(System.Array,System.Array,System.Int32,System.Int32)	partial,hidden(culture),effect		a sorted copy of the checked range with OrderBy and an explicit comparer
-M:System.Array.Sort(System.Array,System.Array,System.Int32,System.Int32,System.Collections.IComparer)	partial,hidden(culture),effect		zip keys and items and OrderBy the key with an explicit comparer into new arrays after checking index and length	comparer(comparer)
-M:System.Array.Sort(System.Array,System.Collections.IComparer)	partial,hidden(culture),effect		copy and sort with an explicit comparer such as StringComparer.Ordinal: array.OfType<T>().Order(comparer).ToImmutableArray()	comparer(comparer)
+M:System.Array.Sort(System.Array,System.Array,System.Int32,System.Int32,System.Collections.IComparer)	partial,hidden(culture),effect		zip keys and items and OrderBy the key with an explicit comparer into new arrays after checking index and length	comparer(comparer) || culturefree(comparer)
+M:System.Array.Sort(System.Array,System.Collections.IComparer)	partial,hidden(culture),effect		copy and sort with an explicit comparer such as StringComparer.Ordinal: array.OfType<T>().Order(comparer).ToImmutableArray()	comparer(comparer) || culturefree(comparer)
 M:System.Array.Sort(System.Array,System.Int32,System.Int32)	partial,hidden(culture),effect		a sorted copy of the checked range with an explicit comparer
-M:System.Array.Sort(System.Array,System.Int32,System.Int32,System.Collections.IComparer)	partial,hidden(culture),effect		copy the elements into a typed array with array.OfType<T>().ToImmutableArray(), check index and length against its Length and call Sort(index, length, comparer) with an explicit comparer such as StringComparer.Ordinal	comparer(comparer)
+M:System.Array.Sort(System.Array,System.Int32,System.Int32,System.Collections.IComparer)	partial,hidden(culture),effect		copy the elements into a typed array with array.OfType<T>().ToImmutableArray(), check index and length against its Length and call Sort(index, length, comparer) with an explicit comparer such as StringComparer.Ordinal	comparer(comparer) || culturefree(comparer)
 M:System.Array.Sort``1(``0[])	partial,effect	comparable(T)	array.Order(comparer).ToArray() with an explicit comparer such as StringComparer.Ordinal
 M:System.Array.Sort``1(``0[],System.Collections.Generic.IComparer{``0})	partial,effect	comparable(T) || comparer(comparer)	sort a copy with an explicit comparer: ImmutableArray.CreateRange(array).Sort(comparer)
 M:System.Array.Sort``1(``0[],System.Comparison{``0})	effect		array.Order(Comparer<T>.Create(comparison)).ToArray() for a sorted copy
@@ -339,9 +339,9 @@ M:System.Collections.ArrayList.#ctor(System.Collections.ICollection)	partial		Im
 M:System.Collections.ArrayList.#ctor(System.Int32)	partial	capacity >= 0	check capacity >= 0 first
 M:System.Collections.ArrayList.Add(System.Object)	partial,effect		ImmutableList<object>.Add, which returns a new list
 M:System.Collections.ArrayList.AddRange(System.Collections.ICollection)	partial,effect		ImmutableList<object>.AddRange, which returns a new list
-M:System.Collections.ArrayList.BinarySearch(System.Int32,System.Int32,System.Object,System.Collections.IComparer)	partial,hidden(culture)		copy the elements into a typed array with OfType<T>().ToImmutableArray(), check index and count against its Length and search it with BinarySearch(index, count, value, comparer) and an explicit comparer such as StringComparer.Ordinal	comparer(comparer)
+M:System.Collections.ArrayList.BinarySearch(System.Int32,System.Int32,System.Object,System.Collections.IComparer)	partial,hidden(culture)		copy the elements into a typed array with OfType<T>().ToImmutableArray(), check index and count against its Length and search it with BinarySearch(index, count, value, comparer) and an explicit comparer such as StringComparer.Ordinal	comparer(comparer) || culturefree(comparer)
 M:System.Collections.ArrayList.BinarySearch(System.Object)	partial,hidden(culture)		copy the elements into a typed array with OfType<T>().ToImmutableArray() and search it with BinarySearch(value, comparer) and an explicit comparer such as StringComparer.Ordinal
-M:System.Collections.ArrayList.BinarySearch(System.Object,System.Collections.IComparer)	partial,hidden(culture)		copy the elements into a typed array with OfType<T>().ToImmutableArray() and search it with BinarySearch(value, comparer) and an explicit comparer such as StringComparer.Ordinal	comparer(comparer)
+M:System.Collections.ArrayList.BinarySearch(System.Object,System.Collections.IComparer)	partial,hidden(culture)		copy the elements into a typed array with OfType<T>().ToImmutableArray() and search it with BinarySearch(value, comparer) and an explicit comparer such as StringComparer.Ordinal	comparer(comparer) || culturefree(comparer)
 M:System.Collections.ArrayList.Clear	partial,effect		use ImmutableList<object>.Empty instead of clearing
 M:System.Collections.ArrayList.CopyTo(System.Array)	partial,effect		ToArray() returning a new array
 M:System.Collections.ArrayList.CopyTo(System.Array,System.Int32)	partial,effect		ToArray() returning a new array
@@ -362,8 +362,8 @@ M:System.Collections.ArrayList.Reverse	partial,effect		ImmutableList<object>.Rev
 M:System.Collections.ArrayList.Reverse(System.Int32,System.Int32)	partial,effect		reverse a copy (ImmutableList<T>.Reverse(index, count)) after checking index + count <= Count
 M:System.Collections.ArrayList.SetRange(System.Int32,System.Collections.ICollection)	partial,effect		ImmutableList<T>.SetItem for each index, returning a new list
 M:System.Collections.ArrayList.Sort	partial,hidden(culture),effect		copy and sort with an explicit comparer such as StringComparer.Ordinal: list.OfType<T>().Order(comparer).ToImmutableArray()
-M:System.Collections.ArrayList.Sort(System.Collections.IComparer)	partial,hidden(culture),effect		copy and sort with an explicit comparer such as StringComparer.Ordinal: list.OfType<T>().Order(comparer).ToImmutableArray()	comparer(comparer)
-M:System.Collections.ArrayList.Sort(System.Int32,System.Int32,System.Collections.IComparer)	partial,hidden(culture),effect		copy the elements into a typed array with OfType<T>().ToImmutableArray(), check index and count against its Length and call Sort(index, count, comparer) with an explicit comparer such as StringComparer.Ordinal	comparer(comparer)
+M:System.Collections.ArrayList.Sort(System.Collections.IComparer)	partial,hidden(culture),effect		copy and sort with an explicit comparer such as StringComparer.Ordinal: list.OfType<T>().Order(comparer).ToImmutableArray()	comparer(comparer) || culturefree(comparer)
+M:System.Collections.ArrayList.Sort(System.Int32,System.Int32,System.Collections.IComparer)	partial,hidden(culture),effect		copy the elements into a typed array with OfType<T>().ToImmutableArray(), check index and count against its Length and call Sort(index, count, comparer) with an explicit comparer such as StringComparer.Ordinal	comparer(comparer) || culturefree(comparer)
 M:System.Collections.ArrayList.ToArray(System.Type)	partial		OfType<T>().ToArray() for the elements that fit
 M:System.Collections.ArrayList.TrimToSize	partial,effect		build an immutable copy (ImmutableArray.CreateRange(list.Cast<object>())) instead of trimming
 M:System.Collections.ArrayList.get_Capacity	total		
@@ -2201,9 +2201,11 @@ M:System.MemoryExtensions.AsMemory(System.String,System.Int32)	partial	start >= 
 M:System.MemoryExtensions.AsMemory(System.String,System.Int32,System.Int32)	partial	start >= 0 && length >= 0 && start + length <= n	check start >= 0, length >= 0 and start + length <= text.Length first
 M:System.MemoryExtensions.AsMemory``1(System.ArraySegment{``0},System.Int32)	partial		check 0 <= start <= segment.Count first and back the segment with an exact T[] (not a covariant array)
 M:System.MemoryExtensions.AsMemory``1(System.ArraySegment{``0},System.Int32,System.Int32)	partial		check start and length against segment.Count first and use an exactly typed array
+M:System.MemoryExtensions.AsMemory``1(``0[])	partial	exact(array)	use an array whose runtime type is exactly T[], such as one the member creates with [.. values], or AsMemory to a ReadOnlyMemory<T>
 M:System.MemoryExtensions.AsMemory``1(``0[],System.Index)	partial		check the resolved index against array.Length first and use an exactly typed array
-M:System.MemoryExtensions.AsMemory``1(``0[],System.Int32)	partial		check 0 <= start <= array.Length first and pass an exact T[] (not a covariant array)
-M:System.MemoryExtensions.AsMemory``1(``0[],System.Int32,System.Int32)	partial		check start and length against array.Length first and use an exactly typed array
+M:System.MemoryExtensions.AsMemory``1(``0[],System.Int32)	partial	exact(array) && start >= 0 && start <= n	check 0 <= start <= array.Length first and pass an exact T[] (not a covariant array)
+M:System.MemoryExtensions.AsMemory``1(``0[],System.Int32,System.Int32)	partial	exact(array) && start >= 0 && length >= 0 && start + length <= n	check start and length against array.Length first and use an exactly typed array
+M:System.MemoryExtensions.AsMemory``1(``0[],System.Range)	partial		check the range against array.Length first and use an exactly typed array
 M:System.MemoryExtensions.AsSpan(System.String,System.Index)	partial		check the resolved index against text.Length first
 M:System.MemoryExtensions.AsSpan(System.String,System.Int32)	partial	start >= 0 && start <= n	check start <= text.Length first
 M:System.MemoryExtensions.AsSpan(System.String,System.Int32,System.Int32)	partial	start >= 0 && length >= 0 && start + length <= n	check start and length against text.Length first
@@ -2211,9 +2213,11 @@ M:System.MemoryExtensions.AsSpan(System.String,System.Range)	partial		check the 
 M:System.MemoryExtensions.AsSpan``1(System.ArraySegment{``0},System.Index)	partial		check the resolved index against segment.Count first and use an exactly typed array
 M:System.MemoryExtensions.AsSpan``1(System.ArraySegment{``0},System.Int32)	partial		check 0 <= start <= segment.Count first and back the segment with an exact T[] (not a covariant array)
 M:System.MemoryExtensions.AsSpan``1(System.ArraySegment{``0},System.Int32,System.Int32)	partial		check start and length against segment.Count first and use an exactly typed array
+M:System.MemoryExtensions.AsSpan``1(``0[])	partial	exact(array)	use an array whose runtime type is exactly T[], such as one the member creates with [.. values], or a ReadOnlySpan<T>
 M:System.MemoryExtensions.AsSpan``1(``0[],System.Index)	partial		check the resolved index against array.Length first and use an exactly typed array
-M:System.MemoryExtensions.AsSpan``1(``0[],System.Int32)	partial		check 0 <= start <= array.Length first and pass an exact T[] (not a covariant array)
-M:System.MemoryExtensions.AsSpan``1(``0[],System.Int32,System.Int32)	partial		check start and length against array.Length first and use an exactly typed array
+M:System.MemoryExtensions.AsSpan``1(``0[],System.Int32)	partial	exact(array) && start >= 0 && start <= n	check 0 <= start <= array.Length first and pass an exact T[] (not a covariant array)
+M:System.MemoryExtensions.AsSpan``1(``0[],System.Int32,System.Int32)	partial	exact(array) && start >= 0 && length >= 0 && start + length <= n	check start and length against array.Length first and use an exactly typed array
+M:System.MemoryExtensions.AsSpan``1(``0[],System.Range)	partial		check the range against array.Length first and use an exactly typed array
 M:System.MemoryExtensions.BinarySearch``1(System.ReadOnlySpan{``0},System.IComparable{``0})	total		
 M:System.MemoryExtensions.BinarySearch``1(System.Span{``0},System.IComparable{``0})	total		
 M:System.MemoryExtensions.BinarySearch``2(System.ReadOnlySpan{``0},``0,``1)	partial	comparable(T) || comparer(comparer)	pass a comparer that orders the elements (not Comparer<T>.Default over a type without IComparable<T>)
@@ -2245,13 +2249,14 @@ M:System.MemoryExtensions.TryWrite(System.Span{System.Char},System.IFormatProvid
 M:System.MemoryExtensions.TryWrite``1(System.Span{System.Char},System.IFormatProvider,System.Text.CompositeFormat,System.Int32@,``0)	partial,effect		string.Format(provider, format, arg0) for a new string, with a format of at most one argument
 M:System.MemoryExtensions.TryWrite``2(System.Span{System.Char},System.IFormatProvider,System.Text.CompositeFormat,System.Int32@,``0,``1)	partial,effect		string.Format(provider, format, arg0, arg1) for a new string, with a format of at most two arguments
 M:System.MemoryExtensions.TryWrite``3(System.Span{System.Char},System.IFormatProvider,System.Text.CompositeFormat,System.Int32@,``0,``1,``2)	partial,effect		string.Format(provider, format, arg0, arg1, arg2) for a new string, with a format of at most three arguments
-M:System.Memory`1.#ctor(`0[])	partial		copy into an exact T[] first, e.g. Enumerable.ToArray<T>(array)
-M:System.Memory`1.#ctor(`0[],System.Int32,System.Int32)	partial		check start and length against array.Length first and use an exactly typed array
+M:System.Memory`1.#ctor(`0[])	partial	exact(array)	copy into an exact T[] first, e.g. Enumerable.ToArray<T>(array)
+M:System.Memory`1.#ctor(`0[],System.Int32,System.Int32)	partial	exact(array) && start >= 0 && length >= 0 && start + length <= n	check start and length against array.Length first and use an exactly typed array
 M:System.Memory`1.CopyTo(System.Memory{`0})	partial,effect		ToArray() for a copy instead of writing into a destination
 M:System.Memory`1.GetHashCode	hidden(hash)		compare contents with Span.SequenceEqual instead of hashing
 M:System.Memory`1.Pin	partial,hidden(hash),effect		keep pinning in the shell; pass Span<T> or arrays to core code
 M:System.Memory`1.Slice(System.Int32)	partial	start >= 0 && start <= n	check 0 <= start <= Length first
 M:System.Memory`1.Slice(System.Int32,System.Int32)	partial	start >= 0 && length >= 0 && start + length <= n	check start and length against Length first
+M:System.Memory`1.op_Implicit(`0[])~System.Memory{`0}	partial	exact(array)	use an array whose runtime type is exactly T[], such as one the member creates with [.. values], or ReadOnlyMemory<T>
 M:System.ModuleHandle.GetHashCode	hidden(hash)		compare handles with Equals instead of hashing
 M:System.ModuleHandle.ResolveFieldHandle(System.Int32)	partial		resolve tokens in the shell and pass the handle in
 M:System.ModuleHandle.ResolveFieldHandle(System.Int32,System.RuntimeTypeHandle[],System.RuntimeTypeHandle[])	partial		resolve tokens in the shell and pass the handle in
@@ -2891,13 +2896,14 @@ M:System.Single.Sign(System.Single)	limit
 M:System.Single.ToString(System.String)	partial,hidden(culture)	format(format)	value.ToString(format, CultureInfo.InvariantCulture) with a constant format valid for float (not D or B)
 M:System.Single.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.Single@)	partial	(style >= 0 && style <= 511) || (style >= 640 && style <= 647) || (style >= 672 && style <= 679)	pass NumberStyles.Float or NumberStyles.HexFloat
 M:System.Span`1.#ctor(System.Void*,System.Int32)	partial		take a span over managed memory (an array or stackalloc); a pointer span needs an unmanaged T and length >= 0
-M:System.Span`1.#ctor(`0[])	partial		use an array whose runtime type is exactly T[], or ReadOnlySpan<T>
-M:System.Span`1.#ctor(`0[],System.Int32,System.Int32)	partial		check start and length against array.Length first and use an exactly typed array
+M:System.Span`1.#ctor(`0[])	partial	exact(array)	use an array whose runtime type is exactly T[], or ReadOnlySpan<T>
+M:System.Span`1.#ctor(`0[],System.Int32,System.Int32)	partial	exact(array) && start >= 0 && length >= 0 && start + length <= n	check start and length against array.Length first and use an exactly typed array
 M:System.Span`1.CopyTo(System.Span{`0})	partial,effect		ToArray() for a copy instead of writing into a destination
 M:System.Span`1.Equals(System.Object)	partial		SequenceEqual or the == operator
 M:System.Span`1.GetHashCode	partial		compare contents with SequenceEqual instead of hashing
 M:System.Span`1.Slice(System.Int32)	partial	start >= 0 && start <= n	check start <= Length first
 M:System.Span`1.Slice(System.Int32,System.Int32)	partial	start >= 0 && length >= 0 && start + length <= n	check start and length against Length first
+M:System.Span`1.op_Implicit(`0[])~System.Span{`0}	partial	exact(array)	use an array whose runtime type is exactly T[], such as one the member creates with [.. values], or a ReadOnlySpan<T>
 M:System.String.#ctor(System.Char*)	partial		new string(ReadOnlySpan<char>) over managed memory
 M:System.String.#ctor(System.Char*,System.Int32,System.Int32)	partial		new string(ReadOnlySpan<char>) over managed memory
 M:System.String.#ctor(System.Char,System.Int32)	partial	count >= 0	check count >= 0 first

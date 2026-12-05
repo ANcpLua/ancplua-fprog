@@ -392,20 +392,28 @@ internal static partial class PartialUseGuards
             return true;
         }
 
+        // A dynamic compound assignment, ++ or -- binds its operator at run time, which can be a user-defined one.
         private static bool IsPlainElementWrite(IOperation operation)
         {
-            return operation is ISimpleAssignmentOperation
-                                or ICoalesceAssignmentOperation
-                                or ICompoundAssignmentOperation
-                                   {
-                                       OperatorMethod: null,
-                                       InConversion.IsUserDefined: false,
-                                       OutConversion.IsUserDefined: false
-                                   }
-                                or IIncrementOrDecrementOperation { OperatorMethod: null }
-                   || operation is IDeconstructionAssignmentOperation { Target: var target, Value: var value }
-                      && TupleTarget(target) is { } targetTuple
-                      && IsPlainTupleDeconstruction(targetTuple, value);
+            return operation switch
+            {
+                ISimpleAssignmentOperation or ICoalesceAssignmentOperation => true,
+                ICompoundAssignmentOperation
+                    {
+                        OperatorMethod: null,
+                        InConversion.IsUserDefined: false,
+                        OutConversion.IsUserDefined: false
+                    } compound => !IsDynamic(compound.Target) && !IsDynamic(compound.Value),
+                IIncrementOrDecrementOperation { OperatorMethod: null } step => !IsDynamic(step.Target),
+                IDeconstructionAssignmentOperation { Target: var target, Value: var value }
+                    => TupleTarget(target) is { } targetTuple && IsPlainTupleDeconstruction(targetTuple, value),
+                _ => false
+            };
+        }
+
+        private static bool IsDynamic(IOperation operation)
+        {
+            return operation.Type?.TypeKind == TypeKind.Dynamic;
         }
 
         // A tuple literal on the right is taken apart element by element. Any other value of a tuple-shaped target

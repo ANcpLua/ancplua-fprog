@@ -2524,6 +2524,13 @@ public sealed class Fp0302Tests(TestContext testContext)
                                    return texts;
                                }
 
+                               public static string[] CastAfterTheCreation(object value)
+                               {
+                                   var names = new string[1];
+                                   {|FP0302:((object[])names)[0]|} = value;
+                                   return names;
+                               }
+
                                public static object[] FromACall(IEnumerable<object> values, object value)
                                {
                                    var copy = values.ToArray();
@@ -2702,6 +2709,179 @@ public sealed class Fp0302Tests(TestContext testContext)
                                public static Vector<long> OperatorByLanes(Vector<long> values, Vector<long> divisors) => values {|FP0302:/|} divisors;
 
                                public static Vector<T> Generic<T>(Vector<T> values, T divisor) where T : struct => Vector.{|FP0302:Divide|}(values, divisor);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_DynamicCompoundElementWrite_Reports()
+    {
+        // A dynamic += or ++ binds its operator at run time, and a user-defined operator can change the list (measured
+        // 2026-12-05 with SDK 11.0.100, PartialUseGuardsTests.DynamicCompoundRunsAUserOperatorThatShrinksTheList), so it
+        // ends the size test as a user-defined compound operator does.
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public static class DynamicElementWrite
+                           {
+                               public static object Compound(List<dynamic> slots)
+                               {
+                                   if (slots.Count >= 2)
+                                   {
+                                       slots[0] += 1;
+                                       return {|FP0302:slots[1]|};
+                                   }
+
+                                   return 0;
+                               }
+
+                               public static object Increment(List<dynamic> slots)
+                               {
+                                   if (slots.Count >= 2)
+                                   {
+                                       slots[0]++;
+                                       return {|FP0302:slots[1]|};
+                                   }
+
+                                   return 0;
+                               }
+
+                               public static object DynamicStep(List<int> slots, dynamic step)
+                               {
+                                   if (slots.Count >= 2)
+                                   {
+                                       slots[0] += step;
+                                       return {|FP0302:slots[1]|};
+                                   }
+
+                                   return 0;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_DynamicElementAssignment_NoReport()
+    {
+        // A plain = into a List<dynamic> runs the list's setter alone and leaves the size test standing.
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public static class DynamicElementWrite
+                           {
+                               public static object Assigned(List<dynamic> slots, dynamic value)
+                               {
+                                   if (slots.Count >= 2)
+                                   {
+                                       slots[0] = value;
+                                       return slots[1];
+                                   }
+
+                                   return 0;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_SpanOrMemoryOverAnArrayOfExactlyItsType_NoReport()
+    {
+        // exact(array): an array of a value type, of a sealed class or created by the member with its own type is no
+        // array of a derived element type, so a span or memory over it throws no ArrayTypeMismatchException (measured
+        // 2026-12-05 with SDK 11.0.100, MemberTableRuntimeTests.WritableSpanOverACovariantArray_Measure).
+        return VerifyAsync("""
+                           using System;
+
+                           [Fprog.FunctionalCore]
+                           public static class Views
+                           {
+                               public static Span<int> Numbers(int[] numbers) => new Span<int>(numbers);
+
+                               public static Memory<string> Names(string[] names) => new Memory<string>(names);
+
+                               public static int Created(object value)
+                               {
+                                   var cells = new object[2];
+                                   var span = new Span<object>(cells);
+                                   return span.Length;
+                               }
+
+                               public static int ConvertedFromCreated(object value)
+                               {
+                                   var created = new object[2];
+                                   Span<object> cells = created;
+                                   return cells.Length;
+                               }
+
+                               public static Span<string> NamesAsSpan(string[] names) => names.AsSpan();
+
+                               public static Span<int> Tail(int[] numbers) => numbers.Length >= 1 ? numbers.AsSpan(1) : default;
+
+                               public static Memory<int> Middle(int[] numbers) => numbers.Length >= 3 ? numbers.AsMemory(1, 1) : default;
+
+                               public static Span<int> Whole(int[] numbers) => new Span<int>(numbers, 0, numbers.Length);
+
+                               public static Memory<DayOfWeek> Days(DayOfWeek[] days) => new Memory<DayOfWeek>(days, 0, days.Length);
+
+                               public static Span<int> Converted(int[] numbers)
+                               {
+                                   Span<int> span = numbers;
+                                   return span;
+                               }
+
+                               public static Memory<string> ConvertedToMemory(string[] names)
+                               {
+                                   Memory<string> memory = names;
+                                   return memory;
+                               }
+
+                               public static ReadOnlySpan<object> ReadOnly(object[] values)
+                               {
+                                   ReadOnlySpan<object> view = values;
+                                   return view;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_SpanOrMemoryOverAnArrayThatADerivedArrayCanStandFor_Reports()
+    {
+        // A writable span or memory over an object[] that is a string[] throws ArrayTypeMismatchException (measured
+        // 2026-12-05 with SDK 11.0.100, MemberTableRuntimeTests.WritableSpanOverACovariantArray_Measure).
+        return VerifyAsync("""
+                           using System;
+
+                           [Fprog.FunctionalCore]
+                           public static class Views
+                           {
+                               public static Span<object> Constructed(object[] values) => new {|FP0302:Span|}<object>(values);
+
+                               public static Memory<object> ConstructedMemory(object[] values) => new {|FP0302:Memory|}<object>(values);
+
+                               public static Span<T> Generic<T>(T[] items) => new {|FP0302:Span|}<T>(items);
+
+                               public static Span<object> Tail(object[] values) => values.Length >= 1 ? values.{|FP0302:AsSpan|}(1) : default;
+
+                               public static Span<object> Whole(object[] values) => values.{|FP0302:AsSpan|}();
+
+                               public static Memory<object> WholeMemory(object[] values) => values.{|FP0302:AsMemory|}();
+
+                               public static Span<object> Converted(object[] values)
+                               {
+                                   Span<object> span = {|FP0302:values|};
+                                   return span;
+                               }
+
+                               public static Memory<object> ConvertedToMemory(object[] values)
+                               {
+                                   Memory<object> memory = {|FP0302:values|};
+                                   return memory;
+                               }
+
+                               public static Span<int> OutOfRange(int[] numbers, int start) => new {|FP0302:Span|}<int>(numbers, start, 1);
                            }
                            """);
     }

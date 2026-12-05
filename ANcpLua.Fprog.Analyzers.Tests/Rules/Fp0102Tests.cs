@@ -1404,6 +1404,87 @@ public sealed class Fp0102Tests(TestContext testContext)
                            """);
     }
 
+    [TestMethod]
+    public Task FP0102_UntypedSortWithTheDefaultComparerOfACultureFreeType_NoReport()
+    {
+        // culturefree(comparer): Comparer<T>.Default orders numbers, dates, chars, enums and tuples of them without the
+        // culture (measured 2026-12-05 with SDK 11.0.100, MemberTableRuntimeTests.DefaultComparer_MeasureCurrentCulture).
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections;
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public static class Untyped
+                           {
+                               public static Array Numbers(Array values)
+                               {
+                                   Array.Sort(values, Comparer<int>.Default);
+                                   return values;
+                               }
+
+                               public static int Dates(Array values, DateTime day) => Array.BinarySearch(values, day, Comparer<DateTime>.Default);
+
+                               public static ArrayList Pairs(ArrayList values)
+                               {
+                                   values.Sort(Comparer<(int, char)>.Default);
+                                   return values;
+                               }
+
+                               public static ArrayList Optional(ArrayList values)
+                               {
+                                   values.Sort(Comparer<long?>.Default);
+                                   return values;
+                               }
+
+                               public static Array Days(Array keys, Array items)
+                               {
+                                   Array.Sort(keys, items, Comparer<DayOfWeek>.Default);
+                                   return keys;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0102_UntypedSortWithTheDefaultComparerOfTextOrAnOpenType_Reports()
+    {
+        // Comparer<string>.Default and Comparer<object>.Default compare text by the current culture; a type parameter can
+        // be string.
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+
+                           [Fprog.FunctionalCore]
+                           public static class Untyped
+                           {
+                               public static Array Texts(Array values)
+                               {
+                                   Array.{|FP0102:Sort|}(values, Comparer<string>.Default);
+                                   return values;
+                               }
+
+                               public static Array Objects(Array values)
+                               {
+                                   Array.{|FP0102:Sort|}(values, Comparer<object>.Default);
+                                   return values;
+                               }
+
+                               public static Array Named(Array values)
+                               {
+                                   Array.{|FP0102:Sort|}(values, Comparer<(string, int)>.Default);
+                                   return values;
+                               }
+
+                               public static Array Open<T>(Array values)
+                               {
+                                   Array.{|FP0102:Sort|}(values, Comparer<T>.Default);
+                                   return values;
+                               }
+                           }
+                           """);
+    }
+
     private Task VerifyAsync(string source)
     {
         return FpAnalyzerTestHost.VerifyRuleAsync("FP0102", source, testContext.CancellationToken);
