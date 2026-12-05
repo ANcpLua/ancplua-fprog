@@ -123,6 +123,10 @@ internal static partial class PartialUseGuards
                     case IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out } argument:
                         Target(argument.Value, operation, writes);
                         break;
+                    case IDynamicInvocationOperation or IDynamicObjectCreationOperation or IDynamicIndexerAccessOperation:
+                        foreach (var written in DynamicRefArguments(operation))
+                            Target(written, operation, writes);
+                        break;
                     case IVariableDeclaratorOperation declarator:
                         Declarators[declarator.Symbol] = declarator;
                         if (declarator.Symbol.RefKind != RefKind.None)
@@ -169,6 +173,36 @@ internal static partial class PartialUseGuards
             return _bySymbol.TryGetValue(symbol.OriginalDefinition, out var writes) ? writes : NoWrites;
         }
 
+        // The arguments that a dynamic call passes as ref or out, which it binds at run time without parameter symbols.
+        private static IEnumerable<IOperation> DynamicRefArguments(IOperation operation)
+        {
+            for (var index = 0; ; index++)
+            {
+                ImmutableArray<IOperation> arguments;
+                RefKind? kind;
+                switch (operation)
+                {
+                    case IDynamicInvocationOperation invocation when index < invocation.Arguments.Length:
+                        arguments = invocation.Arguments;
+                        kind = invocation.GetArgumentRefKind(index);
+                        break;
+                    case IDynamicObjectCreationOperation creation when index < creation.Arguments.Length:
+                        arguments = creation.Arguments;
+                        kind = creation.GetArgumentRefKind(index);
+                        break;
+                    case IDynamicIndexerAccessOperation access when index < access.Arguments.Length:
+                        arguments = access.Arguments;
+                        kind = access.GetArgumentRefKind(index);
+                        break;
+                    default:
+                        yield break;
+                }
+
+                if (kind is RefKind.Ref or RefKind.Out)
+                    yield return arguments[index];
+            }
+        }
+
         private static bool ReturnsReference(IOperation? call)
         {
             return call switch
@@ -197,6 +231,11 @@ internal static partial class PartialUseGuards
                         continue;
                     case IConversionOperation conversion:
                         pending.Push(conversion.Operand);
+                        continue;
+                    case IConditionalOperation { IsRef: true, WhenFalse: { } whenFalse } conditional:
+                        // (flag ? ref a : ref b) = v writes the one it picks.
+                        pending.Push(conditional.WhenTrue);
+                        pending.Push(whenFalse);
                         continue;
                 }
 
@@ -247,6 +286,10 @@ internal static partial class PartialUseGuards
         {
             switch (Unwrap(value))
             {
+                case IConditionalOperation { IsRef: true, WhenFalse: { } whenFalse } conditional:
+                    Alias(conditional.WhenTrue);
+                    Alias(whenFalse);
+                    break;
                 case IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance, Type: { IsValueType: true } self }:
                     Aliased.Add(ThisKey(self));
                     break;
@@ -274,6 +317,10 @@ internal static partial class PartialUseGuards
                     break;
                 case IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out } argument:
                     Written(argument.Value, operation, events);
+                    break;
+                case IDynamicInvocationOperation or IDynamicObjectCreationOperation or IDynamicIndexerAccessOperation:
+                    foreach (var argument in DynamicRefArguments(operation))
+                        Written(argument, operation, events);
                     break;
                 case IEventAssignmentOperation subscription:
                     Written(subscription.EventReference, operation, events);
@@ -350,6 +397,10 @@ internal static partial class PartialUseGuards
                     case IParenthesizedOperation parenthesized:
                         pending.Push(parenthesized.Operand);
                         break;
+                    case IConditionalOperation { IsRef: true, WhenFalse: { } whenFalse } conditional:
+                        pending.Push(conditional.WhenTrue);
+                        pending.Push(whenFalse);
+                        break;
                     case IDeclarationExpressionOperation or IDiscardOperation:
                     case ILocalReferenceOperation { Local.IsRef: false }:
                     case IParameterReferenceOperation { Parameter.RefKind: RefKind.None }:
@@ -392,12 +443,14 @@ internal static partial class PartialUseGuards
             return true;
         }
 
-        // A dynamic compound assignment, ++ or -- binds its operator at run time, which can be a user-defined one.
+        // A dynamic compound assignment, ++ or -- binds its operator at run time, which can be a user-defined one, and so
+        // can a conversion of the stored value from dynamic.
         private static bool IsPlainElementWrite(IOperation operation)
         {
             return operation switch
             {
-                ISimpleAssignmentOperation or ICoalesceAssignmentOperation => true,
+                ISimpleAssignmentOperation simple => !ConvertsByUserCode(simple.Value),
+                ICoalesceAssignmentOperation coalesce => !ConvertsByUserCode(coalesce.Value),
                 ICompoundAssignmentOperation
                     {
                         OperatorMethod: null,
@@ -411,10 +464,6 @@ internal static partial class PartialUseGuards
             };
         }
 
-        private static bool IsDynamic(IOperation operation)
-        {
-            return operation.Type?.TypeKind == TypeKind.Dynamic;
-        }
 
         // A tuple literal on the right is taken apart element by element. Any other value of a tuple-shaped target
         // goes through its Deconstruct method, which is user code.

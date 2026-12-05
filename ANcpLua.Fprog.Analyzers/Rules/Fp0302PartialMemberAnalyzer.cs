@@ -155,11 +155,12 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
         if (IsWritten(reference))
             return true;
 
-        return reference.Parent switch
+        var holder = Holder(reference);
+        return holder.Parent switch
         {
             IVariableInitializerOperation { Parent: IVariableDeclaratorOperation { Symbol.RefKind: RefKind.Ref } } => true,
-            IReturnOperation => EnclosingFunction(reference, containingSymbol) is { RefKind: RefKind.Ref },
-            ISimpleAssignmentOperation { IsRef: true } assignment when assignment.Value == reference => assignment.Target switch
+            IReturnOperation => EnclosingFunction(holder, containingSymbol) is { RefKind: RefKind.Ref },
+            ISimpleAssignmentOperation { IsRef: true } assignment when assignment.Value == holder => assignment.Target switch
             {
                 ILocalReferenceOperation local => local.Local.RefKind == RefKind.Ref,
                 IParameterReferenceOperation parameter => parameter.Parameter.RefKind == RefKind.Ref,
@@ -184,11 +185,56 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
         return containingSymbol as IMethodSymbol;
     }
 
-    // Storing null passes the check of every array of a reference type.
+    // Storing null passes the check of every array of a reference type, and default(T) is null or a value of a value
+    // type, whose array admits no derived array: through =, ??= and a deconstruction from a tuple literal.
     private static bool StoresNull(IOperation reference)
     {
-        return reference.Parent is ISimpleAssignmentOperation { IsRef: false } assignment && assignment.Target == reference
-                                                                                     && assignment.Value.ConstantValue is { HasValue: true, Value: null };
+        var holder = Holder(reference);
+        switch (holder.Parent)
+        {
+            case ISimpleAssignmentOperation { IsRef: false } assignment when assignment.Target == holder:
+                return IsNullOrDefault(assignment.Value);
+            case ICoalesceAssignmentOperation coalesce when coalesce.Target == holder:
+                return IsNullOrDefault(coalesce.Value);
+            case ITupleOperation { Parent: IDeconstructionAssignmentOperation deconstruction } targets when deconstruction.Target == targets:
+                var index = targets.Elements.IndexOf(holder);
+                return MemberFacts.Strip(deconstruction.Value) is ITupleOperation values && index >= 0 && index < values.Elements.Length
+                       && IsNullOrDefault(values.Elements[index]);
+            default:
+                return false;
+        }
+    }
+
+    private static bool IsNullOrDefault(IOperation value)
+    {
+        return MemberFacts.Strip(value) is { ConstantValue: { HasValue: true, Value: null } } or IDefaultValueOperation;
+    }
+
+    // The operation that takes the element as a reference: the element itself, or the conditional ref expression that
+    // picks it, as in (flag ? ref slots[0] : ref other) = value.
+    private static IOperation Holder(IOperation reference)
+    {
+        var current = reference;
+        while (current.Parent is IConditionalOperation { IsRef: true } conditional && conditional.Condition != current)
+            current = conditional;
+
+        return current;
+    }
+
+    // A ref or out argument of a dynamic call, which binds at run time without parameter symbols.
+    private static bool IsDynamicRefArgument(IOperation reference)
+    {
+        switch (reference.Parent)
+        {
+            case IDynamicInvocationOperation invocation when invocation.Arguments.IndexOf(reference) is >= 0 and var index:
+                return invocation.GetArgumentRefKind(index) is RefKind.Ref or RefKind.Out;
+            case IDynamicObjectCreationOperation creation when creation.Arguments.IndexOf(reference) is >= 0 and var index:
+                return creation.GetArgumentRefKind(index) is RefKind.Ref or RefKind.Out;
+            case IDynamicIndexerAccessOperation access when access.Arguments.IndexOf(reference) is >= 0 and var index:
+                return access.GetArgumentRefKind(index) is RefKind.Ref or RefKind.Out;
+            default:
+                return false;
+        }
     }
 
     private static bool IsDictionaryIndexer(INamedTypeSymbol type, ITypeSymbol keyType)
@@ -229,10 +275,11 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
                && SymbolEqualityComparer.Default.Equals(keyType, type.TypeArguments[0]);
     }
 
-    // BitVector32 takes a bit mask in its int indexer, which no value is out of range for (measured 2026-12-04).
+    // BitVector32 takes a bit mask in its int indexer, which no value is out of range for (measured 2026-12-04). A
+    // StringBuilder's indexer is a position as well, also through ^ (measured 2026-12-05).
     private static bool IsPositionalType(ITypeSymbol? type)
     {
-        return type is IArrayTypeSymbol || type?.SpecialType == SpecialType.System_String
+        return type is IArrayTypeSymbol || type?.SpecialType == SpecialType.System_String || type is not null && Mutators.IsStringBuilder(type)
                || (type is INamedTypeSymbol named
                    && (IsInSystemCollections(named) && !SystemTypes.IsNamed(named, "System.Collections.Specialized", "BitVector32")
                        || IsSystemType(named, "Span`1") || IsSystemType(named, "ReadOnlySpan`1")));
@@ -309,12 +356,13 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
     // The target of an assignment, a compound assignment, ??=, ++ or --, a ref or out argument, or a deconstruction.
     private static bool IsWritten(IOperation reference)
     {
-        return reference.Parent switch
+        var holder = Holder(reference);
+        return holder.Parent switch
         {
-            IAssignmentOperation assignment => assignment.Target == reference,
+            IAssignmentOperation assignment => assignment.Target == holder,
             IIncrementOrDecrementOperation => true,
             IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out } => true,
-            _ => WriteOnlyTarget(reference)
+            _ => IsDynamicRefArgument(holder) || WriteOnlyTarget(holder)
         };
     }
 

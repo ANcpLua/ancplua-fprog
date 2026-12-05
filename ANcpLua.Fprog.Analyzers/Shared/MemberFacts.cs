@@ -13,7 +13,7 @@ namespace ancplua_fprog.Shared;
 internal static class MemberFacts
 {
     public static readonly ImmutableHashSet<string> Names =
-        ImmutableHashSet.Create("comparable", "nullable", "floating", "comparer", "culturefree", "exact", "nonempty", "format",
+        ImmutableHashSet.Create("comparable", "nullable", "floating", "vector", "comparer", "culturefree", "exact", "nonempty", "format",
             "composite", "invariant", "distinct", "samevalue", "zonefree", "zoned", "dated", "replacing", "empty", "address");
 
     // The static encodings whose fallbacks replace invalid input. Each instance is read-only, so its fallbacks stay
@@ -36,6 +36,8 @@ internal static class MemberFacts
                 return TypeArgument(use.Member, first) is { } type && HoldsNull(type);
             case "floating":
                 return TypeArgument(use.Member, first) is { } number && IsBinaryFloatingPoint(number);
+            case "vector":
+                return TypeArgument(use.Member, first) is { } element && IsVectorElement(element);
             case "comparer":
                 return use.Argument(first) is { } value && IsOwnComparer(value);
             case "culturefree":
@@ -131,20 +133,50 @@ internal static class MemberFacts
                && (SystemTypes.IsSystemNamespace(named.ContainingNamespace)
                    && named.Name is "Guid" or "DateTimeOffset" or "TimeSpan" or "DateOnly" or "TimeOnly" or "Int128" or "UInt128" or "Half"
                    || SystemTypes.IsNamed(named, "System.Text", "Rune")
-                   || SystemTypes.IsNamed(named, "System.Numerics", "BigInteger"));
+                   || SystemTypes.IsNamed(named, "System.Numerics", "BigInteger")
+                   || SystemTypes.IsNamed(named, "System.Numerics", "BFloat16")
+                   || SystemTypes.IsNamed(named, "System.Numerics", "Decimal32")
+                   || SystemTypes.IsNamed(named, "System.Numerics", "Decimal64")
+                   || SystemTypes.IsNamed(named, "System.Numerics", "Decimal128"));
     }
 
     // exact(p): the array that p receives is exactly the parameter's array type at run time (PartialUseGuards.IsExactArray).
+    // An ArraySegment<T>, as a parameter or as this, holds an array the use cannot see, so only an element type that
+    // admits no derived array decides it.
     private static bool IsExactArrayArgument(MemberUse use, string name)
     {
+        if (name == "this")
+            return use.Member.ContainingType is { } owner && IsExactSegment(owner);
+
         if (use.Member is not IMethodSymbol method || use.Argument(name) is not { } value)
             return false;
 
         foreach (var parameter in method.Parameters)
             if (parameter.Name == name)
-                return parameter.Type is IArrayTypeSymbol required && PartialUseGuards.IsExactArray(use.Operation, value, required);
+                return parameter.Type is IArrayTypeSymbol required
+                    ? PartialUseGuards.IsExactArray(use.Operation, value, required)
+                    : IsExactSegment(parameter.Type);
 
         return false;
+    }
+
+    private static bool IsExactSegment(ITypeSymbol type)
+    {
+        return type is INamedTypeSymbol { TypeArguments.Length: 1 } segment && SystemTypes.IsNamed(segment, "System", "ArraySegment", 1)
+                                                                            && PartialUseGuards.AdmitsNoDerivedArray(segment.TypeArguments[0]);
+    }
+
+    /// <summary>
+    ///     A type that <c>Vector&lt;T&gt;</c> supports: the integral types, <c>nint</c>, <c>nuint</c>, <c>float</c> and
+    ///     <c>double</c>. Any other element type throws <c>NotSupportedException</c> (measured 2026-12-05 with SDK 11.0.100
+    ///     through <c>Vector&lt;T&gt;.IsSupported</c>, <c>Vector&lt;decimal&gt;</c> and <c>Vector&lt;char&gt;</c>).
+    /// </summary>
+    private static bool IsVectorElement(ITypeSymbol type)
+    {
+        return type.SpecialType is SpecialType.System_Byte or SpecialType.System_SByte or SpecialType.System_Int16
+            or SpecialType.System_UInt16 or SpecialType.System_Int32 or SpecialType.System_UInt32 or SpecialType.System_Int64
+            or SpecialType.System_UInt64 or SpecialType.System_IntPtr or SpecialType.System_UIntPtr or SpecialType.System_Single
+            or SpecialType.System_Double;
     }
 
     /// <summary>

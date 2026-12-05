@@ -1485,6 +1485,31 @@ public sealed class Fp0102Tests(TestContext testContext)
                            """);
     }
 
+    [TestMethod]
+    public Task FP0102_UntypedSortWithTheDefaultComparerOfANet11NumericType_NoReport()
+    {
+        // MINOR T16 of the 0.13.0 review: BFloat16, Decimal32, Decimal64 and Decimal128 order by value (measured
+        // 2026-12-05 with SDK 11.0.100, MemberTableRuntimeTests.DefaultComparer_MeasureCurrentCulture).
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Numerics;
+
+                           [Fprog.FunctionalCore]
+                           public static class Untyped
+                           {
+                               public static Array Sorted(Array values)
+                               {
+                                   Array.Sort(values, Comparer<BFloat16>.Default);
+                                   Array.Sort(values, Comparer<Decimal32>.Default);
+                                   Array.Sort(values, Comparer<Decimal64>.Default);
+                                   Array.Sort(values, Comparer<Decimal128>.Default);
+                                   return values;
+                               }
+                           }
+                           """);
+    }
+
     private Task VerifyAsync(string source)
     {
         return FpAnalyzerTestHost.VerifyRuleAsync("FP0102", source, testContext.CancellationToken);

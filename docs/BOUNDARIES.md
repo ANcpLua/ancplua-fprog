@@ -87,8 +87,8 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   `ArrayList`), `OrderedDictionary`, shadowed subclass indexers or `Count`/`Length`, keyed indexers, user-defined
   compound operators or conversions, dynamic compound assignments, `++` and `--`, `Deconstruct` calls, `ref`/`out` element arguments and
   dynamic getters still invalidate the guard (measured 2026-12-04: `ObservableCollection<int>` and a `Collection<int>`
-  subclass can clear themselves inside an in-range `set_Item`). Write two elements of such a collection in one
-  deconstruction, `(list[0], list[1]) = (a, b)`, or copy into an array or `List<T>`. The size of an array is known without a test only where a local holds it from its creation
+  subclass can clear themselves inside an in-range `set_Item`). This holds for a deconstruction too, whose stores run
+  one after the other: to write several elements of such a collection, copy into an array or `List<T>`. The size of an array is known without a test only where a local holds it from its creation
   (`new T[size]`, an array initializer, a collection expression without a spread). A `stackalloc` span, an array in a
   field and an array from a call need a test of their own size: after `var slots = values.ToArray();`, test
   `slots.Length`, since a test on `values` says nothing about `slots`. A write into a multidimensional array or into
@@ -99,7 +99,8 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   exact, as after `var copy = values.ToArray();`. Create the array in the member instead, as `object[] copy = [.. values];`.
   The same holds for a writable `Span<T>` or `Memory<T>` over such an array (`exact(array)`). A span or memory over an
   `ArraySegment<T>` (its constructors, `AsSpan`, `AsMemory` and the conversions) is checked against the segment's array
-  as well; its rows with an index report at every use, and the forms without one have no row, so they pass.
+  as well; its rows with an index report at every use, and the forms without one have no row, so they pass. A store
+  through the segment's indexer carries `exact(this)`, which only an element type without derived arrays meets.
 - FP0303 (b) relies on nullable annotations.
 - FP0405 reads the result types that a member writes, the values its caller receives. A flag tuple that a field,
   a parameter or a local holds, or that `var` or a lambda without a written return type infers, is left to the

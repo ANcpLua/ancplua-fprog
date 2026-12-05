@@ -36,11 +36,14 @@
 #                    2026-12-01: on an encoding with an exception fallback these overloads threw as their array
 #                    siblings do, and on the six static encodings none threw (docs/model/purity.md, "replacing").
 #   covariant-array  a member that makes a writable Span<T> or Memory<T> over a whole T[] or a Range of it (AsSpan,
-#                    AsMemory, the implicit conversions): an array of a derived element type throws
-#                    ArrayTypeMismatchException, and the reference docs of these overloads name no exception. Written
-#                    down 2026-12-05 from MemberTableRuntimeTests.WritableSpanOverACovariantArray_Measure.
+#                    AsMemory, the implicit conversions), or fills a T[] (Array.Fill): an array of a derived element
+#                    type throws ArrayTypeMismatchException, and the reference docs of these overloads name no
+#                    exception. Written down 2026-12-05 from MemberTableRuntimeTests.WritableSpanOverACovariantArray_Measure
+#                    and Review013_Measure.
 F:System.BitConverter.IsLittleEndian	hidden-platform
 F:System.Collections.Comparer.Default	hidden-measured
+M:System.Array.Fill``1(``0[],``0)	covariant-array
+M:System.Array.Fill``1(``0[],``0,System.Int32,System.Int32)	covariant-array
 M:System.BitConverter.GetBytes(System.Char)	hidden-platform
 M:System.BitConverter.GetBytes(System.Double)	hidden-platform
 M:System.BitConverter.GetBytes(System.Half)	hidden-platform
@@ -306,6 +309,7 @@ M:System.Math.Sign(System.SByte)	math-twin
 M:System.MathF.Abs(System.Single)	math-twin
 M:System.MathF.Round(System.Single)	math-twin
 M:System.MemoryExtensions.AsMemory(System.String,System.Index)	index-twin
+M:System.MemoryExtensions.AsMemory(System.String,System.Range)	index-twin
 M:System.MemoryExtensions.AsMemory``1(``0[])	covariant-array
 M:System.MemoryExtensions.AsMemory``1(``0[],System.Index)	index-twin
 M:System.MemoryExtensions.AsMemory``1(``0[],System.Range)	covariant-array

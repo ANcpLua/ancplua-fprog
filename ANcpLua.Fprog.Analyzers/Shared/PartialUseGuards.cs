@@ -37,7 +37,23 @@ internal static partial class PartialUseGuards
     /// </summary>
     public static bool IsExactArray(IOperation use, IOperation array, IArrayTypeSymbol required)
     {
-        return !AdmitsDerivedArray(required.ElementType) || new Guard(use, array).CreatedAs(required);
+        if (!AdmitsDerivedArray(required.ElementType))
+            return true;
+
+        // The null constant is no array, and an array created in place has the type it is created with.
+        var operand = Unwrap(array);
+        if (operand is { ConstantValue: { HasValue: true, Value: null } })
+            return true;
+
+        return operand is IArrayCreationOperation or ICollectionExpressionOperation
+            ? SymbolEqualityComparer.Default.Equals(operand.Type, required)
+            : new Guard(use, array).CreatedAs(required);
+    }
+
+    /// <summary>An array of <paramref name="element" /> is exactly of its static type at run time, whatever holds it.</summary>
+    public static bool AdmitsNoDerivedArray(ITypeSymbol element)
+    {
+        return !AdmitsDerivedArray(element);
     }
 
     // Arrays of reference types are covariant: an E[] can be an array of a type derived from E or implementing it, and
@@ -48,7 +64,9 @@ internal static partial class PartialUseGuards
         return element switch
         {
             IArrayTypeSymbol inner => AdmitsDerivedArray(inner.ElementType),
-            ITypeParameterSymbol parameter => parameter is { HasValueTypeConstraint: false, HasUnmanagedTypeConstraint: false },
+            ITypeParameterSymbol parameter => parameter is { HasValueTypeConstraint: false, HasUnmanagedTypeConstraint: false }
+                                              && !parameter.ConstraintTypes.Any(static constraint => constraint.SpecialType == SpecialType.System_Enum
+                                                                                                     || constraint.IsValueType),
             { SpecialType: SpecialType.System_Enum } => false,
             { IsReferenceType: true } => !element.IsSealed,
             _ => false
@@ -402,7 +420,9 @@ internal static partial class PartialUseGuards
                 || _body.Of(local).Count != 0 || _body.Aliased.Contains(local) || DeclaredValue(declarator) is not { } initializer)
                 return null;
 
-            return SizePlusConstant(initializer, 0);
+            // A fractional constant, as in decimal max = values.Length - 0.5m, gives no bound on a whole number: the
+            // search reads its variables as whole numbers and would round the bound up.
+            return SizePlusConstant(initializer, 0) is { } offset && offset == decimal.Truncate(offset) ? offset : null;
 
             static decimal? SizePlusConstant(IOperation operation, int depth)
             {

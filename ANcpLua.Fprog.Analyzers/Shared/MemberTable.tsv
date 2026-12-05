@@ -43,6 +43,8 @@ M:System.Array.CreateInstance(System.Type,System.Int64[])	partial		a typed array
 M:System.Array.CreateInstanceFromArrayType(System.Type,System.Int32)	partial		new T[length] after checking length >= 0
 M:System.Array.CreateInstanceFromArrayType(System.Type,System.Int32[])	partial		a typed array creation with checked lengths
 M:System.Array.CreateInstanceFromArrayType(System.Type,System.Int32[],System.Int32[])	partial		a zero-based typed array with checked lengths
+M:System.Array.Fill``1(``0[],``0)	partial,effect	exact(array)	build a new array with the value instead of filling in place, from an array of exactly T[] such as [.. values]
+M:System.Array.Fill``1(``0[],``0,System.Int32,System.Int32)	partial,effect	exact(array) && startIndex >= 0 && count >= 0 && startIndex + count <= n	build a new array instead of filling in place, with startIndex and count checked against array.Length and an array of exactly T[]
 M:System.Array.FindIndex``1(``0[],System.Int32,System.Int32,System.Predicate{``0})	partial	startIndex >= 0 && count >= 0 && startIndex + count <= n	check startIndex and count against array.Length first
 M:System.Array.FindIndex``1(``0[],System.Int32,System.Predicate{``0})	partial	0 <= startIndex && startIndex <= n	check 0 <= startIndex <= array.Length first
 M:System.Array.FindLastIndex``1(``0[],System.Int32,System.Int32,System.Predicate{``0})	partial	(n == 0 && startIndex == -1 && count == 0) || (startIndex >= 0 && startIndex < n && count >= 0 && count <= startIndex + 1)	check startIndex and count against array.Length first
@@ -109,7 +111,7 @@ M:System.ArraySegment`1.Slice(System.Int32)	partial		check segment.Array is not 
 M:System.ArraySegment`1.Slice(System.Int32,System.Int32)	partial		segment.AsSpan(index, count) after checking the range
 M:System.ArraySegment`1.ToArray	partial		segment.AsSpan().ToArray(), which gives an empty array for a default segment
 M:System.ArraySegment`1.get_Item(System.Int32)	partial	0 <= index && index <= n - 1	check 0 <= index < segment.Count first
-M:System.ArraySegment`1.set_Item(System.Int32,`0)	partial,effect	0 <= index && index <= n - 1	check 0 <= index < segment.Count first; build a new array instead of setting through the segment
+M:System.ArraySegment`1.set_Item(System.Int32,`0)	partial,effect	exact(this) && 0 <= index && index <= n - 1	check 0 <= index < segment.Count first; build a new array instead of setting through the segment
 M:System.Attribute.GetCustomAttribute(System.Reflection.Assembly,System.Type)	partial		element.GetCustomAttributes<TAttribute>() as an array matched with a list pattern
 M:System.Attribute.GetCustomAttribute(System.Reflection.Assembly,System.Type,System.Boolean)	partial		element.GetCustomAttributes<TAttribute>(inherit) as an array matched with a list pattern
 M:System.Attribute.GetCustomAttribute(System.Reflection.MemberInfo,System.Type)	partial		element.GetCustomAttributes<TAttribute>() as an array matched with a list pattern
@@ -2199,6 +2201,7 @@ M:System.MathF.Sign(System.Single)	limit
 M:System.MemoryExtensions.AsMemory(System.String,System.Index)	partial		check the resolved index against text.Length first
 M:System.MemoryExtensions.AsMemory(System.String,System.Int32)	partial	start >= 0 && start <= n	check start <= text.Length first
 M:System.MemoryExtensions.AsMemory(System.String,System.Int32,System.Int32)	partial	start >= 0 && length >= 0 && start + length <= n	check start >= 0, length >= 0 and start + length <= text.Length first
+M:System.MemoryExtensions.AsMemory(System.String,System.Range)	partial		test start and length against text.Length and call AsMemory(start, length), which the test guards
 M:System.MemoryExtensions.AsMemory``1(System.ArraySegment{``0},System.Int32)	partial		check 0 <= start <= segment.Count first and back the segment with an exact T[] (not a covariant array)
 M:System.MemoryExtensions.AsMemory``1(System.ArraySegment{``0},System.Int32,System.Int32)	partial		check start and length against segment.Count first and use an exactly typed array
 M:System.MemoryExtensions.AsMemory``1(``0[])	partial	exact(array)	use an array whose runtime type is exactly T[], such as one the member creates with [.. values], or AsMemory to a ReadOnlyMemory<T>
@@ -2694,7 +2697,7 @@ M:System.Numerics.Vector.CreateScalar``1(``0)	hidden(platform)		compute over the
 M:System.Numerics.Vector.Create``1(System.ReadOnlySpan{``0})	partial,hidden(platform)		compute over the elements of a span in a loop, or take the Vector<T> as a parameter from the shell, which knows the vector width of the machine
 M:System.Numerics.Vector.Create``1(``0)	hidden(platform)		compute over the elements of a span in a loop, or take the Vector<T> as a parameter from the shell, which knows the vector width of the machine
 M:System.Numerics.Vector.Divide``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	partial	floating(T)	check that no divisor lane is zero for an integer element type
-M:System.Numerics.Vector.Divide``1(System.Numerics.Vector{``0},``0)	partial	floating(T) || right != 0	check right != 0 first for an integer element type
+M:System.Numerics.Vector.Divide``1(System.Numerics.Vector{``0},``0)	partial	vector(T) && (floating(T) || right != 0)	check right != 0 first for an integer element type
 M:System.Numerics.Vector.Dot``1(System.Numerics.Vector{``0},System.Numerics.Vector{``0})	total		
 M:System.Numerics.Vector.GetElement(System.Numerics.Vector2,System.Int32)	partial	index >= 0 && index <= 1	check 0 <= index <= 1 first or read the named field
 M:System.Numerics.Vector.GetElement(System.Numerics.Vector3,System.Int32)	partial	index >= 0 && index <= 2	check 0 <= index <= 2 first or read the named field
@@ -2809,7 +2812,7 @@ M:System.Numerics.Vector`1.op_Addition(System.Numerics.Vector{`0},System.Numeric
 M:System.Numerics.Vector`1.op_BitwiseAnd(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	total		
 M:System.Numerics.Vector`1.op_BitwiseOr(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	total		
 M:System.Numerics.Vector`1.op_Division(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	partial	floating(T)	check that no divisor lane is zero (Vector.EqualsAny(right, Vector<T>.Zero)) first
-M:System.Numerics.Vector`1.op_Division(System.Numerics.Vector{`0},`0)	partial	floating(T) || right != 0	check right != 0 first for an integer T
+M:System.Numerics.Vector`1.op_Division(System.Numerics.Vector{`0},`0)	partial	vector(T) && (floating(T) || right != 0)	check right != 0 first for an integer T
 M:System.Numerics.Vector`1.op_Equality(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	total		
 M:System.Numerics.Vector`1.op_ExclusiveOr(System.Numerics.Vector{`0},System.Numerics.Vector{`0})	total		
 M:System.Numerics.Vector`1.op_Explicit(System.Numerics.Vector{`0})~System.Numerics.Vector{System.Byte}	hidden(platform)		keep the lanes in their own element type, or convert each element with BinaryPrimitives and an explicit byte order

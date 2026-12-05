@@ -141,9 +141,18 @@ public sealed class MemberTableRuntimeTests(TestContext testContext)
                 Order('ä', 'z'),
                 Order(DateTime.MinValue, DateTime.MaxValue),
                 Order((1, 'ä'), (1, 'z')),
-                Order<DayOfWeek?>(DayOfWeek.Sunday, null)
+                Order<DayOfWeek?>(DayOfWeek.Sunday, null),
+                OrderOneAfterZero<System.Numerics.BFloat16>(),
+                OrderOneAfterZero<System.Numerics.Decimal32>(),
+                OrderOneAfterZero<System.Numerics.Decimal64>(),
+                OrderOneAfterZero<System.Numerics.Decimal128>()
             ];
             return (text, free);
+        }
+
+        static int OrderOneAfterZero<T>() where T : System.Numerics.INumberBase<T>
+        {
+            return Order(T.One, T.Zero);
         }
 
         // Comparer<T>.Default as an untyped Sort receives it, read through a type parameter.
@@ -151,6 +160,68 @@ public sealed class MemberTableRuntimeTests(TestContext testContext)
         {
             return Math.Sign(System.Collections.Generic.Comparer<T>.Default.Compare(first, second));
         }
+    }
+
+    /// <summary>
+    ///     The run-time behaviour behind the fixes of the 0.13.0 review (docs/rules/FP0302.md): a fractional held size,
+    ///     a conditional reference into a covariant array, the StringBuilder indexer, a deconstruction into an
+    ///     ObservableCollection, Vector&lt;T&gt; over an unsupported type, Array.Fill, ArraySegment and AsMemory(string, Range).
+    /// </summary>
+    [TestMethod]
+    public void Review013_Measure()
+    {
+        int[] empty = [];
+        decimal below = empty.Length - 0.5m;
+        Assert.ThrowsExactly<ArgumentException>(() => Math.Clamp(0m, 0m, below));
+
+        var covariant = (object[])Array.CreateInstance(typeof(string), 1);
+        object fallback = 0;
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => AssignThroughCondition(covariant, true, fallback));
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => TouchThroughCondition(covariant, true, fallback));
+
+        var sb = new System.Text.StringBuilder("x");
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => sb[0] = sb.Clear().Length == 0 ? 'a' : 'b');
+        var empties = new System.Text.StringBuilder();
+        Assert.ThrowsExactly<IndexOutOfRangeException>(() => _ = empties[^1]);
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => empties[^1] = 'a');
+
+        var observed = new System.Collections.ObjectModel.ObservableCollection<int> { 10, 20 };
+        observed.CollectionChanged += (_, _) =>
+        {
+            if (observed.Count > 0)
+                observed.Clear();
+        };
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => (observed[0], observed[1]) = (1, 2));
+
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = default(System.Numerics.Vector<decimal>) / 1m);
+        Assert.ThrowsExactly<NotSupportedException>(() => _ = System.Numerics.Vector.Divide(default(System.Numerics.Vector<char>), 'a'));
+        Assert.IsTrue(System.Numerics.Vector<byte>.IsSupported && System.Numerics.Vector<sbyte>.IsSupported
+                      && System.Numerics.Vector<short>.IsSupported && System.Numerics.Vector<ushort>.IsSupported
+                      && System.Numerics.Vector<int>.IsSupported && System.Numerics.Vector<uint>.IsSupported
+                      && System.Numerics.Vector<long>.IsSupported && System.Numerics.Vector<ulong>.IsSupported
+                      && System.Numerics.Vector<nint>.IsSupported && System.Numerics.Vector<nuint>.IsSupported
+                      && System.Numerics.Vector<float>.IsSupported && System.Numerics.Vector<double>.IsSupported);
+        Assert.IsFalse(System.Numerics.Vector<decimal>.IsSupported || System.Numerics.Vector<char>.IsSupported
+                       || System.Numerics.Vector<Half>.IsSupported || System.Numerics.Vector<bool>.IsSupported);
+
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => Array.Fill(covariant, 1));
+        Array.Fill(covariant, "text");
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => Array.Fill(new int[1], 1, 0, 5));
+        var segment = new ArraySegment<object>(covariant);
+        Assert.AreEqual("text", segment[0]);
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => segment[0] = 1);
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => _ = "ab".AsMemory(0..5));
+        return;
+
+        static object AssignThroughCondition(object[] slots, bool flag, object other)
+        {
+            (flag ? ref slots[0] : ref other) = 1;
+            return other;
+        }
+
+        static void TouchThroughCondition(object[] slots, bool flag, object other) => Touch(ref flag ? ref slots[0] : ref other);
+
+        static void Touch(ref object slot) => slot = slot is string ? 1 : 2;
     }
 
     [TestMethod]

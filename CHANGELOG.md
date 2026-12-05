@@ -3,6 +3,48 @@
 What each release changes for a project that references the package. The exact definition of every rule is in its
 file under [docs/rules](docs/rules).
 
+## 0.14.0 (unreleased)
+
+FP0302 is an error in the core, so a core with one of the uses below fails to build after the update. It reports for
+the first time:
+
+* Members, by new rows of the member table:
+  * `System.Array.Fill<T>(T[], T)` and `Array.Fill<T>(T[], T, int, int)`: `exact(array)`, and the second also a
+    `startIndex` and `count` inside the array. An array of a derived element type throws
+    `ArrayTypeMismatchException` (measured 2026-12-05 with SDK 11.0.100).
+  * `System.MemoryExtensions.AsMemory(string, Range)`, at every use, as `AsSpan(string, Range)` already did.
+* Uses of rows that reported fewer before:
+  * `ArraySegment<T>`'s indexer setter now also takes `exact(this)`: a store into a segment over an array of a
+    derived element type throws `ArrayTypeMismatchException`. A segment of a value type or a sealed class stays silent.
+  * `Vector.Divide<T>(Vector<T>, T)` and `Vector<T>.op_Division(Vector<T>, T)` take the new fact `vector(T)`: an
+    element type that `Vector<T>` does not support, such as `decimal` or `char`, throws `NotSupportedException`.
+* Forms:
+  * a positional read or write of a `StringBuilder`, also `sb[^1]`, which now runs through the positional form with
+    its guards; `sb[^1]` was not checked at all, and a write whose right side changes the builder now reports
+  * a write into an array element through a conditional ref expression, `(flag ? ref slots[0] : ref other) = value`,
+    or as a `ref` or `out` argument of a dynamic call, where the array admits a derived element type
+  * a write through a conditional ref expression or a dynamic `ref`/`out` argument to a local whose size or creation
+    a guard relied on, as in `(flag ? ref n : ref m) = -1; return new int[n];`
+  * a positional write whose store runs user code after the access: a user-defined or dynamic operator of `op=`,
+    `++` or `--`, a user-defined conversion or one from `dynamic`, or a `Deconstruct` method
+  * a later target of a deconstruction into a collection with a virtual or eventing setter, as `items[1]` in
+    `(items[0], items[1]) = (1, 2)` on an `ObservableCollection<int>`; `docs/BOUNDARIES.md` recommended this form
+    before and no longer does
+  * a later positional use after `slots[0] = value` where `value` converts by user code or from `dynamic`
+
+Fixed in the same release:
+
+* FP0302 reads a local that holds `c.Length` or `c.Count` plus a fractional constant, as in
+  `decimal max = values.Length - 0.5m`, as unknown. 0.13.0 rounded the bound up to `max >= 0`, so
+  `Math.Clamp(0m, 0m, max)` stayed silent, which throws `ArgumentException` for an empty array; it reports again, as in
+  0.12.0.
+* FP0302 no longer reports a covariant write or `exact(array)` for an array created in place
+  (`new object[2].AsSpan()`, `Span<object> view = new object[2];`), for the `null` constant
+  (`((object[]?)null).AsSpan()`), for a store of `null` or `default` through `??=` or a deconstruction from a tuple
+  literal, or for a type parameter constrained to `Enum`.
+* FP0102 no longer reports the untyped `Sort` and `BinarySearch` overloads with `Comparer<T>.Default` of `BFloat16`,
+  `Decimal32`, `Decimal64` or `Decimal128`, which order by value (`culturefree`).
+
 ## 0.13.0
 
 FP0302 and FP0102 are errors in the core, so a core with one of the uses below fails to build after the update. They

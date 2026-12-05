@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -75,16 +76,57 @@ internal static partial class PartialUseGuards
             if (_fixedSize || _collectionPath is not { } path || StoreOf(_use) is not { } store)
                 return true;
 
+            if (RunsUserCodeBeforeTheStore(store))
+                return false;
+
             var end = store.Syntax.Span.End;
-            return !Left(_use, end) && !Changed(_use, path, HasDirectSize(_collection?.Type), end);
+            var preserve = HasDirectSize(_collection?.Type);
+            if (Left(_use, end) || Changed(_use, path, preserve, end))
+                return false;
+
+            // A deconstruction stores its targets from left to right, so the store of an earlier target runs before
+            // this one: a virtual or eventing setter there can change the collection.
+            return store is not IDeconstructionAssignmentOperation
+                   || !_body.Events.All.Any(change => change.Kind == EventKind.Change && change.Operation == store
+                                                      && EarlierTargets(change) is { IsEmpty: false } earlier
+                                                      && !_body.Independent(new Event(change.Operation, change.End, change.Kind,
+                                                          change.Function, earlier, change.WritesStorage, change.Anytime), path.Root, preserve));
+        }
+
+        private ImmutableArray<IOperation> EarlierTargets(Event change)
+        {
+            var start = _use.Syntax.SpanStart;
+            return change.Targets.Where(target => target.Syntax.Span.End <= start).ToImmutableArray();
+        }
+
+        // User code that the store runs after the access and before the setter: a user-defined or dynamic operator of
+        // op=, ++ or --, a user-defined conversion or one from dynamic of the stored value, and a Deconstruct method.
+        private static bool RunsUserCodeBeforeTheStore(IOperation store)
+        {
+            return store switch
+            {
+                ICompoundAssignmentOperation compound => compound.OperatorMethod is not null || compound.InConversion.IsUserDefined
+                                                                                            || compound.OutConversion.IsUserDefined
+                                                                                            || IsDynamic(compound.Target)
+                                                                                            || IsDynamic(compound.Value),
+                IIncrementOrDecrementOperation step => step.OperatorMethod is not null || IsDynamic(step.Target),
+                ISimpleAssignmentOperation simple => ConvertsByUserCode(simple.Value),
+                ICoalesceAssignmentOperation coalesce => ConvertsByUserCode(coalesce.Value),
+                IDeconstructionAssignmentOperation deconstruction => CallsUserCode(deconstruction),
+                _ => false
+            };
         }
 
         // The assignment that stores into the use after it evaluates other code: c[i] = v, c[i] op= v, c[i] ??= v, or
-        // a deconstruction with c[i] among its targets. A ++, a -- and a ref or out argument run nothing in between.
+        // a deconstruction with c[i] among its targets, and a ++ or -- whose operator is user code. A built-in ++ or
+        // -- and a ref or out argument run nothing in between.
         private static IOperation? StoreOf(IOperation use)
         {
             if (use.Parent is IAssignmentOperation assignment && assignment.Target == use)
                 return assignment;
+
+            if (use.Parent is IIncrementOrDecrementOperation step && (step.OperatorMethod is not null || IsDynamic(step.Target)))
+                return step;
 
             var current = use;
             while (current.Parent is ITupleOperation tuple)
@@ -330,6 +372,43 @@ internal static partial class PartialUseGuards
         // A static property of a System type, such as DateTime.Now.
         public bool Volatile { get; set; }
     }
+
+    private static bool IsDynamic(IOperation operation)
+    {
+        return operation.Type?.TypeKind == TypeKind.Dynamic;
+    }
+
+    // A user-defined conversion of the stored value, or one from dynamic to a type other than object, which binds at run
+    // time and can run a user-defined conversion of the value's type.
+    private static bool ConvertsByUserCode(IOperation value)
+    {
+        return value is IConversionOperation { Conversion.IsUserDefined: true }
+               || value is IConversionOperation { Operand.Type.TypeKind: TypeKind.Dynamic, Type: { } target }
+               && target.SpecialType != SpecialType.System_Object && target.TypeKind != TypeKind.Dynamic;
+    }
+
+    // A deconstruction that calls a Deconstruct method, or converts an element by user code, on any level.
+    private static bool CallsUserCode(IDeconstructionAssignmentOperation deconstruction)
+    {
+        if (deconstruction.Syntax is not AssignmentExpressionSyntax syntax || deconstruction.SemanticModel is not { } model)
+            return true;
+
+        return Calls(Microsoft.CodeAnalysis.CSharp.CSharpExtensions.GetDeconstructionInfo(model, syntax), 0);
+
+        static bool Calls(Microsoft.CodeAnalysis.CSharp.DeconstructionInfo info, int depth)
+        {
+            if (depth > NestingDepth || info.Method is not null || info.Conversion is { IsUserDefined: true } or { IsDynamic: true })
+                return true;
+
+            foreach (var nested in info.Nested)
+                if (Calls(nested, depth + 1))
+                    return true;
+
+            return false;
+        }
+    }
+
+    private const int NestingDepth = 100;
 
     // The size of these collections never changes; only a new value in the variable changes it.
     private static bool IsFixedSize(ITypeSymbol? type)

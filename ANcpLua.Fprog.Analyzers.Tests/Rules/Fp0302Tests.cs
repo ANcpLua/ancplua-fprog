@@ -2718,7 +2718,8 @@ public sealed class Fp0302Tests(TestContext testContext)
     {
         // A dynamic += or ++ binds its operator at run time, and a user-defined operator can change the list (measured
         // 2026-12-05 with SDK 11.0.100, PartialUseGuardsTests.DynamicCompoundRunsAUserOperatorThatShrinksTheList), so it
-        // ends the size test as a user-defined compound operator does.
+        // ends the size test as a user-defined compound operator does. The operator runs between the access and the
+        // setter, so the write itself reports as well (MINOR T12 of the 0.13.0 review).
         return VerifyAsync("""
                            using System.Collections.Generic;
 
@@ -2729,7 +2730,7 @@ public sealed class Fp0302Tests(TestContext testContext)
                                {
                                    if (slots.Count >= 2)
                                    {
-                                       slots[0] += 1;
+                                       {|FP0302:slots[0]|} += 1;
                                        return {|FP0302:slots[1]|};
                                    }
 
@@ -2740,7 +2741,7 @@ public sealed class Fp0302Tests(TestContext testContext)
                                {
                                    if (slots.Count >= 2)
                                    {
-                                       slots[0]++;
+                                       {|FP0302:slots[0]|}++;
                                        return {|FP0302:slots[1]|};
                                    }
 
@@ -2751,7 +2752,7 @@ public sealed class Fp0302Tests(TestContext testContext)
                                {
                                    if (slots.Count >= 2)
                                    {
-                                       slots[0] += step;
+                                       {|FP0302:slots[0]|} += step;
                                        return {|FP0302:slots[1]|};
                                    }
 
@@ -2882,6 +2883,494 @@ public sealed class Fp0302Tests(TestContext testContext)
                                }
 
                                public static Span<int> OutOfRange(int[] numbers, int start) => new {|FP0302:Span|}<int>(numbers, start, 1);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_HeldSizeWithAFractionalOffset_Reports()
+    {
+        // A decimal local that holds values.Length - 0.5m is -0.5m for an empty array, so Math.Clamp(0m, 0m, max)
+        // throws ArgumentException (measured 2026-12-05 with SDK 11.0.100, MemberTableRuntimeTests.Review013_Measure).
+        return VerifyAsync("""
+                           using System;
+
+                           [Fprog.FunctionalCore]
+                           public static class DecimalHeld
+                           {
+                               public static decimal ClampMinus(int[] values)
+                               {
+                                   decimal max = values.Length - 0.5m;
+                                   return Math.{|FP0302:Clamp|}(0m, 0m, max);
+                               }
+
+                               public static decimal ClampPlus(int[] values)
+                               {
+                                   decimal max = values.Length + 0.5m;
+                                   return Math.{|FP0302:Clamp|}(0m, 1m, max);
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_HeldSizeWithAWholeDecimalOffset_NoReport()
+    {
+        return VerifyAsync("""
+                           using System;
+
+                           [Fprog.FunctionalCore]
+                           public static class DecimalHeld
+                           {
+                               public static decimal ClampPlus(int[] values)
+                               {
+                                   decimal max = values.Length + 1m;
+                                   return Math.Clamp(0m, 1m, max);
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ConditionalReferenceToAnElement_Reports()
+    {
+        // A writable reference that a conditional ref expression picks is checked as the element itself is (measured
+        // 2026-12-05 with SDK 11.0.100, MemberTableRuntimeTests.Review013_Measure).
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class CovRefCond
+                           {
+                               private static void Touch(ref object slot) => slot = 1;
+
+                               public static void Local(object[] slots, bool flag, object fallback)
+                               {
+                                   if (slots.Length >= 1)
+                                   {
+                                       ref object r = ref (flag ? ref {|FP0302:slots[0]|} : ref fallback);
+                                       r = 1;
+                                   }
+                               }
+
+                               public static void Assign(object[] slots, bool flag, object fallback)
+                               {
+                                   if (slots.Length >= 1)
+                                       (flag ? ref {|FP0302:slots[0]|} : ref fallback) = 1;
+                               }
+
+                               public static ref object Return(object[] slots, object[] other, bool flag, ref object fallback)
+                               {
+                                   if (slots.Length >= 1 && other.Length >= 1)
+                                       return ref (flag ? ref {|FP0302:slots[0]|} : ref {|FP0302:other[0]|});
+                                   return ref fallback;
+                               }
+
+                               public static void Call(object[] slots, bool flag, object fallback)
+                               {
+                                   if (slots.Length >= 1)
+                                       Touch(ref (flag ? ref {|FP0302:slots[0]|} : ref fallback));
+                               }
+
+                               public static void Rebind(object[] slots, bool flag, object fallback)
+                               {
+                                   if (slots.Length >= 1)
+                                   {
+                                       ref object r = ref fallback;
+                                       r = ref (flag ? ref {|FP0302:slots[0]|} : ref fallback);
+                                       r = 1;
+                                   }
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ReadOnlyConditionalReferenceToAnElement_NoReport()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public static class CovRefCond
+                           {
+                               public static object Peek(object[] slots, bool flag, object fallback)
+                               {
+                                   if (slots.Length == 0)
+                                       return fallback;
+
+                                   ref readonly object r = ref (flag ? ref slots[0] : ref fallback);
+                                   return r;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_WriteThroughAConditionalReference_Reports()
+    {
+        // A conditional ref expression on the left or as a ref alias writes the local it picks.
+        return VerifyAsync("""
+                           using System;
+
+                           [Fprog.FunctionalCore]
+                           public static class RefCondBypass
+                           {
+                               public static int[] WriteHeld(int[] values, bool flag)
+                               {
+                                   var n = values.Length;
+                                   var m = 0;
+                                   (flag ? ref n : ref m) = -1;
+                                   return new int[{|FP0302:n|}];
+                               }
+
+                               public static int[] AliasHeld(int[] values, bool flag)
+                               {
+                                   var n = values.Length;
+                                   var m = 0;
+                                   ref var r = ref (flag ? ref n : ref m);
+                                   r = -1;
+                                   return new int[{|FP0302:n|}];
+                               }
+
+                               public static object[] OverwriteExact(object[] other, bool flag)
+                               {
+                                   object[] slots = new object[1];
+                                   (flag ? ref slots : ref other) = other;
+                                   if (slots.Length >= 1)
+                                       {|FP0302:slots[0]|} = 1;
+
+                                   return slots;
+                               }
+
+                               public static Span<object> AliasExact(object[] other, bool flag)
+                               {
+                                   object[] slots = new object[1];
+                                   ref var r = ref (flag ? ref slots : ref other);
+                                   r = other;
+                                   return slots.{|FP0302:AsSpan|}();
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_StringBuilderPositions_Reports()
+    {
+        // A StringBuilder's indexer is positional: its setter checks the index after the right side, and sb[^1] takes
+        // the length at the access (measured 2026-12-05 with SDK 11.0.100, MemberTableRuntimeTests.Review013_Measure).
+        return VerifyAsync("""
+                           using System.Text;
+
+                           [Fprog.FunctionalCore]
+                           public static class SbCases
+                           {
+                               public static StringBuilder Simple(StringBuilder sb)
+                               {
+                                   if (sb.Length >= 1)
+                                       {|FP0302:sb[0]|} = sb.Clear().Length == 0 ? 'a' : 'b';
+
+                                   return sb;
+                               }
+
+                               public static StringBuilder Compound(StringBuilder sb)
+                               {
+                                   if (sb.Length >= 1)
+                                       {|FP0302:sb[0]|} += sb.Clear().Length == 0 ? '\0' : '\0';
+
+                                   return sb;
+                               }
+
+                               public static StringBuilder Deconstruct(StringBuilder sb)
+                               {
+                                   if (sb.Length >= 2)
+                                       ({|FP0302:sb[0]|}, {|FP0302:sb[1]|}) = ('a', sb.Clear().Length == 0 ? 'b' : 'c');
+
+                                   return sb;
+                               }
+
+                               public static char HatRead(StringBuilder sb) => {|FP0302:sb[^1]|};
+
+                               public static StringBuilder HatWrite(StringBuilder sb)
+                               {
+                                   {|FP0302:sb[^1]|} = 'a';
+                                   return sb;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_GuardedStringBuilderPositions_NoReport()
+    {
+        return VerifyAsync("""
+                           using System.Text;
+
+                           [Fprog.FunctionalCore]
+                           public static class SbCases
+                           {
+                               public static StringBuilder Pair(StringBuilder sb)
+                               {
+                                   if (sb.Length >= 2)
+                                   {
+                                       sb[0] = 'a';
+                                       sb[1] = 'b';
+                                   }
+
+                                   return sb;
+                               }
+
+                               public static char Last(StringBuilder sb) => sb.Length > 0 ? sb[^1] : ' ';
+
+                               public static char First(StringBuilder sb) => sb.Length > 0 ? sb[0] : ' ';
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_DeconstructionIntoAnEventingCollection_Reports()
+    {
+        // A deconstruction stores its targets one after the other, and an ObservableCollection<T> runs its handlers in
+        // the first store (measured 2026-12-05 with SDK 11.0.100, MemberTableRuntimeTests.Review013_Measure).
+        return VerifyAsync("""
+                           using System.Collections.ObjectModel;
+
+                           [Fprog.FunctionalCore]
+                           public static class ObsDecon
+                           {
+                               public static ObservableCollection<int> Two(ObservableCollection<int> items)
+                               {
+                                   if (items.Count >= 2)
+                                       (items[0], {|FP0302:items[1]|}) = (1, 2);
+
+                                   return items;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_MemberTableGapsOfTheReview_Reports()
+    {
+        // Vector<T> throws NotSupportedException for an element type it does not support, Array.Fill and a store
+        // through an ArraySegment<T> check a covariant array, and AsMemory(string, Range) checks the range (measured
+        // 2026-12-05 with SDK 11.0.100, MemberTableRuntimeTests.Review013_Measure).
+        return VerifyAsync("""
+                           using System;
+                           using System.Numerics;
+
+                           [Fprog.FunctionalCore]
+                           public static class TableGaps
+                           {
+                               public static Vector<decimal> Dec(Vector<decimal> values) => values {|FP0302:/|} 1m;
+
+                               public static Vector<char> Chr(Vector<char> values) => Vector.{|FP0302:Divide|}(values, 'a');
+
+                               public static object[] Fill(object[] slots)
+                               {
+                                   Array.{|FP0302:Fill|}(slots, (object)1);
+                                   return slots;
+                               }
+
+                               public static int[] FillRange(int[] slots)
+                               {
+                                   Array.{|FP0302:Fill|}(slots, 1, 0, 5);
+                                   return slots;
+                               }
+
+                               public static ArraySegment<object> Segment(ArraySegment<object> seg)
+                               {
+                                   if (seg.Count >= 1)
+                                       {|FP0302:seg[0]|} = 1;
+
+                                   return seg;
+                               }
+
+                               public static ReadOnlyMemory<char> Slice(string text) => text.{|FP0302:AsMemory|}(0..5);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_MemberTableGapsOfTheReview_NoReport()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Numerics;
+
+                           [Fprog.FunctionalCore]
+                           public static class TableGaps
+                           {
+                               public static Vector<int> Halves(Vector<int> values) => values / 2;
+
+                               public static Vector<long> Parts(Vector<long> values, long parts) => parts != 0 ? Vector.Divide(values, parts) : values;
+
+                               public static int[] Filled(int[] numbers)
+                               {
+                                   Array.Fill(numbers, 1);
+                                   Array.Fill(numbers, 2, 0, numbers.Length);
+                                   return numbers;
+                               }
+
+                               public static string[] Names(string[] names)
+                               {
+                                   Array.Fill(names, "x");
+                                   return names;
+                               }
+
+                               public static object[] Created(object value)
+                               {
+                                   var cells = new object[2];
+                                   Array.Fill(cells, value);
+                                   return cells;
+                               }
+
+                               public static ArraySegment<int> Segment(ArraySegment<int> seg)
+                               {
+                                   if (seg.Count >= 1)
+                                       seg[0] = 1;
+
+                                   return seg;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_DynamicRefArgumentsAndUserCodeInAStore_Reports()
+    {
+        // A dynamic call writes its ref and out arguments, and an operator, a conversion or a Deconstruct method that
+        // the store runs between the access and the setter can change the list (MINOR T10 to T12 of the 0.13.0 review).
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+
+                           public sealed record Box(int Value)
+                           {
+                               public static Box operator +(Box box, int amount) => new(box.Value + amount);
+                           }
+
+                           public sealed record Pair(int First, int Second)
+                           {
+                               public void Deconstruct(out int first, out int second) => (first, second) = (First, Second);
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public static class UserCode
+                           {
+                               public static int[] Negated(int[] values, dynamic mutator)
+                               {
+                                   var n = values.Length;
+                                   mutator.Negate(ref n);
+                                   return new int[{|FP0302:n|}];
+                               }
+
+                               public static object[] Through(object[] slots, dynamic target)
+                               {
+                                   if (slots.Length >= 1)
+                                       target.M(ref {|FP0302:slots[0]|});
+
+                                   return slots;
+                               }
+
+                               public static object[] ThroughOut(object[] slots, dynamic target)
+                               {
+                                   if (slots.Length >= 1)
+                                       target.O(out {|FP0302:slots[0]|});
+
+                                   return slots;
+                               }
+
+                               public static List<dynamic> Added(List<dynamic> slots)
+                               {
+                                   if (slots.Count >= 1)
+                                       {|FP0302:slots[0]|} += 1;
+
+                                   return slots;
+                               }
+
+                               public static List<dynamic> Incremented(List<dynamic> slots)
+                               {
+                                   if (slots.Count >= 1)
+                                       {|FP0302:slots[0]|}++;
+
+                                   return slots;
+                               }
+
+                               public static int Converted(List<int> slots, dynamic value)
+                               {
+                                   if (slots.Count >= 2)
+                                   {
+                                       {|FP0302:slots[0]|} = value;
+                                       return {|FP0302:slots[1]|};
+                                   }
+
+                                   return 0;
+                               }
+
+                               public static List<Box> Boxed(List<Box> slots)
+                               {
+                                   if (slots.Count >= 1)
+                                       {|FP0302:slots[0]|} += 1;
+
+                                   return slots;
+                               }
+
+                               public static List<int> Deconstructed(List<int> slots, Pair pair)
+                               {
+                                   if (slots.Count >= 2)
+                                       ({|FP0302:slots[0]|}, {|FP0302:slots[1]|}) = pair;
+
+                                   return slots;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ExactArraysCreatedInPlaceOrNullStores_NoReport()
+    {
+        // MINOR T13 to T15 of the 0.13.0 review: an array created in place, a type parameter constrained to Enum, and a
+        // store of null or default meet no element type check.
+        return VerifyAsync("""
+                           #nullable enable
+                           using System;
+
+                           [Fprog.FunctionalCore]
+                           public static class Exact
+                           {
+                               public static int InPlace()
+                               {
+                                   Span<object> a = new object[2];
+                                   var b = new object[2].AsSpan();
+                                   var c = new Span<object>(new object[2]);
+                                   Memory<object> d = new object[2];
+                                   return a.Length + b.Length + c.Length + d.Length;
+                               }
+
+                               public static T[] Enums<T>(T[] slots, T value) where T : Enum
+                               {
+                                   if (slots.Length >= 1)
+                                       slots[0] = value;
+
+                                   return slots;
+                               }
+
+                               public static object?[] Nulls(object?[] slots)
+                               {
+                                   if (slots.Length >= 1)
+                                   {
+                                       slots[0] ??= null;
+                                       (slots[0], _) = (null, 1);
+                                   }
+
+                                   return slots;
+                               }
+
+                               public static T[] Defaults<T>(T[] slots)
+                               {
+                                   if (slots.Length >= 1)
+                                       slots[0] = default!;
+
+                                   return slots;
+                               }
+
+                               public static int Empty() => ((object[]?)null).AsSpan().Length;
                            }
                            """);
     }
@@ -3190,7 +3679,7 @@ public sealed class Fp0302Tests(TestContext testContext)
                                {
                                    if (slots.Count >= 2)
                                    {
-                                       slots[0] += new Counter(1);
+                                       {|FP0302:slots[0]|} += new Counter(1);
                                        {|FP0302:slots[1]|} = new Counter(2);
                                    }
                                }
@@ -3243,7 +3732,7 @@ public sealed class Fp0302Tests(TestContext testContext)
                                {
                                    if (slots.Count >= 3)
                                    {
-                                       (slots[0], (slots[1], slots[2])) = (0, new Pair(slots));
+                                       ({|FP0302:slots[0]|}, ({|FP0302:slots[1]|}, {|FP0302:slots[2]|})) = (0, new Pair(slots));
                                        return {|FP0302:slots[0]|};
                                    }
 
@@ -3276,7 +3765,7 @@ public sealed class Fp0302Tests(TestContext testContext)
                                {
                                    if (slots.Count >= 1)
                                    {
-                                       (slots[0], var (first, second)) = (0, new Pair(slots));
+                                       ({|FP0302:slots[0]|}, var (first, second)) = (0, new Pair(slots));
                                        return {|FP0302:slots[0]|} + first + second;
                                    }
 
@@ -3287,7 +3776,7 @@ public sealed class Fp0302Tests(TestContext testContext)
                                {
                                    if (slots.Count >= 1)
                                    {
-                                       (slots[0], (int first, int second)) = (0, new Pair(slots));
+                                       ({|FP0302:slots[0]|}, (int first, int second)) = (0, new Pair(slots));
                                        return {|FP0302:slots[0]|} + first + second;
                                    }
 
@@ -3341,7 +3830,7 @@ public sealed class Fp0302Tests(TestContext testContext)
                                {
                                    if (slots.Count >= 2)
                                    {
-                                       slots[0] += 1;
+                                       {|FP0302:slots[0]|} += 1;
                                        {|FP0302:slots[1]|} = new Box(2);
                                    }
                                }
@@ -3350,7 +3839,7 @@ public sealed class Fp0302Tests(TestContext testContext)
                                {
                                    if (slots.Count >= 2)
                                    {
-                                       slots[0] += "x";
+                                       {|FP0302:slots[0]|} += "x";
                                        {|FP0302:slots[1]|} = new Box(2);
                                    }
                                }
