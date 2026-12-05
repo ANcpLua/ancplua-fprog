@@ -3,7 +3,7 @@
 What each release changes for a project that references the package. The exact definition of every rule is in its
 file under [docs/rules](docs/rules).
 
-## 0.16.0 (unreleased)
+## 0.16.0
 
 FP0104, FP0105 and FP0102 are errors in the core, so a core with one of the uses below fails to build after the
 update. Each `effect` row of the member table now names what the member writes: `effect(this)` for its receiver,
