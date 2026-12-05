@@ -143,7 +143,7 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
         if (!PartialUseGuards.GuardsPosition(use, collection, indices))
             Report(context, MemberSyntax.ElementAccessLocation(use.Syntax), "this[]", IsWritten(use) ? PositionWriteInstead : PositionInstead);
         else if (collection?.Type is IArrayTypeSymbol array && TakesElementForWriting(use, context.ContainingSymbol)
-                 && !StoresNull(use) && !PartialUseGuards.IsExactArray(use, collection, array))
+                 && !StoresNull(use, array.ElementType) && !PartialUseGuards.IsExactArray(use, collection, array))
             Report(context, MemberSyntax.ElementAccessLocation(use.Syntax), "this[]", CovariantStoreInstead);
     }
 
@@ -185,29 +185,34 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
         return containingSymbol as IMethodSymbol;
     }
 
-    // Storing null passes the check of every array of a reference type, and default(T) is null or a value of a value
-    // type, whose array admits no derived array: through =, ??= and a deconstruction from a tuple literal.
-    private static bool StoresNull(IOperation reference)
+    // Storing null passes the check of every array of a reference type, and default(T) of the element type itself is null
+    // or a value of a value type, whose array admits no derived array: through =, ??= and a deconstruction from a tuple
+    // literal. A default converted to the element type, as default(int) boxed into an object[], is a value.
+    private static bool StoresNull(IOperation reference, ITypeSymbol element)
     {
         var holder = Holder(reference);
         switch (holder.Parent)
         {
             case ISimpleAssignmentOperation { IsRef: false } assignment when assignment.Target == holder:
-                return IsNullOrDefault(assignment.Value);
+                return IsNullOrDefault(assignment.Value, element);
             case ICoalesceAssignmentOperation coalesce when coalesce.Target == holder:
-                return IsNullOrDefault(coalesce.Value);
+                return IsNullOrDefault(coalesce.Value, element);
             case ITupleOperation { Parent: IDeconstructionAssignmentOperation deconstruction } targets when deconstruction.Target == targets:
                 var index = targets.Elements.IndexOf(holder);
                 return MemberFacts.Strip(deconstruction.Value) is ITupleOperation values && index >= 0 && index < values.Elements.Length
-                       && IsNullOrDefault(values.Elements[index]);
+                       && IsNullOrDefault(values.Elements[index], element);
             default:
                 return false;
         }
     }
 
-    private static bool IsNullOrDefault(IOperation value)
+    // The null constant through any conversion: a boxed default(int) stays the constant 0. A default only of the
+    // element type itself.
+    private static bool IsNullOrDefault(IOperation value, ITypeSymbol element)
     {
-        return MemberFacts.Strip(value) is { ConstantValue: { HasValue: true, Value: null } } or IDefaultValueOperation;
+        var stripped = MemberFacts.Strip(value);
+        return stripped.ConstantValue is { HasValue: true, Value: null }
+               || stripped is IDefaultValueOperation { Type: { } type } && SymbolEqualityComparer.Default.Equals(type, element);
     }
 
     // The operation that takes the element as a reference: the element itself, or the conditional ref expression that

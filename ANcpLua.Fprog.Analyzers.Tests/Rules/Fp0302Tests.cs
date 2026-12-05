@@ -3376,6 +3376,131 @@ public sealed class Fp0302Tests(TestContext testContext)
     }
 
     [TestMethod]
+    public Task FP0302_ReviewOf9d27154_Reports()
+    {
+        // From the review of 9d27154 by @prompt1: a default boxed into an object[] is a value that a string[] rejects, a
+        // deconstruction of a tuple value into an eventing collection still stores one after the other, an operator of a
+        // generic math interface runs the type argument's own operator, and a user-defined conversion of a compound
+        // operand runs between the access and the setter (measured 2026-12-05 with SDK 11.0.100,
+        // MemberTableRuntimeTests.Review013Followup_Measure).
+        return VerifyAsync("""
+                           using System.Collections.Generic;
+                           using System.Collections.ObjectModel;
+                           using System.Numerics;
+
+                           public sealed class Box(int value)
+                           {
+                               public static implicit operator int(Box box) => box.Value;
+
+                               private int Value { get; } = value;
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public static class Review
+                           {
+                               public static object[] Boxed(object[] slots)
+                               {
+                                   if (slots.Length > 0)
+                                       {|FP0302:slots[0]|} = default(int);
+
+                                   return slots;
+                               }
+
+                               public static object[] BoxedOpen<T>(object[] slots)
+                               {
+                                   if (slots.Length > 0)
+                                       {|FP0302:slots[0]|} = default(T)!;
+
+                                   return slots;
+                               }
+
+                               public static ObservableCollection<int> Pair(ObservableCollection<int> items, (int, int) pair)
+                               {
+                                   if (items.Count >= 2)
+                                       (items[0], {|FP0302:items[1]|}) = pair;
+
+                                   return items;
+                               }
+
+                               public static List<T> GenericMath<T>(List<T> list) where T : INumber<T>
+                               {
+                                   if (list.Count >= 1)
+                                       {|FP0302:list[0]|} += T.One;
+
+                                   return list;
+                               }
+
+                               public static List<int> ConvertedOperand(List<int> items, Box box)
+                               {
+                                   if (items.Count >= 1)
+                                       {|FP0302:items[0]|} += box;
+
+                                   return items;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_ReviewOf9d27154_NoReport()
+    {
+        // A tuple value and a System Deconstruct run no user code, and the operators and conversions that a System type
+        // declares, as TimeSpan + TimeSpan and int to BigInteger, run none either.
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Numerics;
+
+                           [Fprog.FunctionalCore]
+                           public static class Review
+                           {
+                               public static List<int> Pair(List<int> list, (int, int) pair)
+                               {
+                                   if (list.Count >= 2)
+                                       (list[0], list[1]) = pair;
+
+                                   return list;
+                               }
+
+                               public static List<int> Entry(List<int> list, KeyValuePair<int, int> entry)
+                               {
+                                   if (list.Count >= 2)
+                                       (list[0], list[1]) = entry;
+
+                                   return list;
+                               }
+
+                               public static List<TimeSpan> Shifted(List<TimeSpan> list, int i, TimeSpan span)
+                               {
+                                   if (i >= 0 && i < list.Count)
+                                       list[i] += span;
+
+                                   return list;
+                               }
+
+                               public static TimeSpan ShiftedThenRead(List<TimeSpan> list, TimeSpan span)
+                               {
+                                   if (list.Count >= 2)
+                                   {
+                                       list[0] += span;
+                                       return list[1];
+                                   }
+
+                                   return span;
+                               }
+
+                               public static List<BigInteger> Converted(List<BigInteger> list, int i)
+                               {
+                                   if (i >= 0 && i < list.Count)
+                                       list[i] = 5;
+
+                                   return list;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
     public Task FP0302_SizePreservingPositionalWrites_NoReport()
     {
         return VerifyAsync("""

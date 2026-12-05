@@ -443,60 +443,13 @@ internal static partial class PartialUseGuards
             return true;
         }
 
-        // A dynamic compound assignment, ++ or -- binds its operator at run time, which can be a user-defined one, and so
-        // can a conversion of the stored value from dynamic.
+        // A write that runs no user code before its store (RunsUserCode): a dynamic or user-defined operator or
+        // conversion, or a Deconstruct method of user code, can change the collection.
         private static bool IsPlainElementWrite(IOperation operation)
         {
-            return operation switch
-            {
-                ISimpleAssignmentOperation simple => !ConvertsByUserCode(simple.Value),
-                ICoalesceAssignmentOperation coalesce => !ConvertsByUserCode(coalesce.Value),
-                ICompoundAssignmentOperation
-                    {
-                        OperatorMethod: null,
-                        InConversion.IsUserDefined: false,
-                        OutConversion.IsUserDefined: false
-                    } compound => !IsDynamic(compound.Target) && !IsDynamic(compound.Value),
-                IIncrementOrDecrementOperation { OperatorMethod: null } step => !IsDynamic(step.Target),
-                IDeconstructionAssignmentOperation { Target: var target, Value: var value }
-                    => TupleTarget(target) is { } targetTuple && IsPlainTupleDeconstruction(targetTuple, value),
-                _ => false
-            };
-        }
-
-
-        // A tuple literal on the right is taken apart element by element. Any other value of a tuple-shaped target
-        // goes through its Deconstruct method, which is user code.
-        private static bool IsPlainTupleDeconstruction(ITupleOperation targetTuple, IOperation value)
-        {
-            if (StripTupleConversion(value) is not ITupleOperation valueTuple
-                || targetTuple.Elements.Length != valueTuple.Elements.Length)
-                return false;
-
-            for (var i = 0; i < targetTuple.Elements.Length; i++)
-                if (TupleTarget(targetTuple.Elements[i]) is { } nestedTarget
-                    && !IsPlainTupleDeconstruction(nestedTarget, valueTuple.Elements[i]))
-                    return false;
-
-            return true;
-        }
-
-        // The tuple a target takes apart: (a, b), or var (a, b), which declares the elements.
-        private static ITupleOperation? TupleTarget(IOperation target)
-        {
-            var current = StripTupleConversion(target);
-            if (current is IDeclarationExpressionOperation declaration)
-                current = StripTupleConversion(declaration.Expression);
-
-            return current as ITupleOperation;
-        }
-
-        private static IOperation? StripTupleConversion(IOperation? operation)
-        {
-            while (operation is IParenthesizedOperation or IConversionOperation { OperatorMethod: null })
-                operation = operation is IParenthesizedOperation p ? p.Operand : ((IConversionOperation)operation).Operand;
-
-            return operation;
+            return operation is ISimpleAssignmentOperation or ICoalesceAssignmentOperation or ICompoundAssignmentOperation
+                       or IIncrementOrDecrementOperation or IDeconstructionAssignmentOperation
+                   && !RunsUserCode(operation);
         }
 
         private static bool IsSizePreservingElement(IOperation target)

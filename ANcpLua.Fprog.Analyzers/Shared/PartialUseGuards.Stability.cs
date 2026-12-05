@@ -76,7 +76,7 @@ internal static partial class PartialUseGuards
             if (_fixedSize || _collectionPath is not { } path || StoreOf(_use) is not { } store)
                 return true;
 
-            if (RunsUserCodeBeforeTheStore(store))
+            if (RunsUserCode(store))
                 return false;
 
             var end = store.Syntax.Span.End;
@@ -99,24 +99,6 @@ internal static partial class PartialUseGuards
             return change.Targets.Where(target => target.Syntax.Span.End <= start).ToImmutableArray();
         }
 
-        // User code that the store runs after the access and before the setter: a user-defined or dynamic operator of
-        // op=, ++ or --, a user-defined conversion or one from dynamic of the stored value, and a Deconstruct method.
-        private static bool RunsUserCodeBeforeTheStore(IOperation store)
-        {
-            return store switch
-            {
-                ICompoundAssignmentOperation compound => compound.OperatorMethod is not null || compound.InConversion.IsUserDefined
-                                                                                            || compound.OutConversion.IsUserDefined
-                                                                                            || IsDynamic(compound.Target)
-                                                                                            || IsDynamic(compound.Value),
-                IIncrementOrDecrementOperation step => step.OperatorMethod is not null || IsDynamic(step.Target),
-                ISimpleAssignmentOperation simple => ConvertsByUserCode(simple.Value),
-                ICoalesceAssignmentOperation coalesce => ConvertsByUserCode(coalesce.Value),
-                IDeconstructionAssignmentOperation deconstruction => CallsUserCode(deconstruction),
-                _ => false
-            };
-        }
-
         // The assignment that stores into the use after it evaluates other code: c[i] = v, c[i] op= v, c[i] ??= v, or
         // a deconstruction with c[i] among its targets, and a ++ or -- whose operator is user code. A built-in ++ or
         // -- and a ref or out argument run nothing in between.
@@ -125,7 +107,7 @@ internal static partial class PartialUseGuards
             if (use.Parent is IAssignmentOperation assignment && assignment.Target == use)
                 return assignment;
 
-            if (use.Parent is IIncrementOrDecrementOperation step && (step.OperatorMethod is not null || IsDynamic(step.Target)))
+            if (use.Parent is IIncrementOrDecrementOperation step && RunsUserCode(step))
                 return step;
 
             var current = use;
@@ -378,16 +360,52 @@ internal static partial class PartialUseGuards
         return operation.Type?.TypeKind == TypeKind.Dynamic;
     }
 
-    // A user-defined conversion of the stored value, or one from dynamic to a type other than object, which binds at run
-    // time and can run a user-defined conversion of the value's type.
+    /// <summary>
+    ///     User code that a write runs after the access and before the setter: an operator of <c>op=</c>, <c>++</c> or
+    ///     <c>--</c>, a conversion of the stored value or of a compound operand, or a <c>Deconstruct</c> method, when user
+    ///     code declares it or <c>dynamic</c> binds it at run time. An operator or conversion that a System type declares,
+    ///     as <c>TimeSpan + TimeSpan</c> or <c>int</c> to <c>BigInteger</c>, runs none, unless it is an abstract or virtual
+    ///     member of a generic math interface, which runs the type argument's own operator.
+    /// </summary>
+    private static bool RunsUserCode(IOperation write)
+    {
+        return write switch
+        {
+            ICompoundAssignmentOperation compound => IsUserMethod(compound.OperatorMethod) || IsUserConversion(compound.InConversion)
+                                                                                            || IsUserConversion(compound.OutConversion)
+                                                                                            || IsDynamic(compound.Target)
+                                                                                            || IsDynamic(compound.Value)
+                                                                                            || ConvertsByUserCode(compound.Value),
+            IIncrementOrDecrementOperation step => IsUserMethod(step.OperatorMethod) || IsDynamic(step.Target),
+            ISimpleAssignmentOperation simple => ConvertsByUserCode(simple.Value),
+            ICoalesceAssignmentOperation coalesce => ConvertsByUserCode(coalesce.Value),
+            IDeconstructionAssignmentOperation deconstruction => CallsUserCode(deconstruction),
+            _ => false
+        };
+    }
+
+    private static bool IsUserMethod(IMethodSymbol? method)
+    {
+        return method is not null && (method.IsAbstract || method.IsVirtual || !SystemTypes.IsDeclaredInSystem(method.ContainingType));
+    }
+
+    private static bool IsUserConversion(CommonConversion conversion)
+    {
+        return conversion.IsUserDefined && (conversion.MethodSymbol is null || IsUserMethod(conversion.MethodSymbol));
+    }
+
+    // A user-defined conversion of the value, or one from dynamic to a type other than object, which binds at run time
+    // and can run a user-defined conversion of the value's type.
     private static bool ConvertsByUserCode(IOperation value)
     {
-        return value is IConversionOperation { Conversion.IsUserDefined: true }
+        return value is IConversionOperation { Conversion.IsUserDefined: true } conversion && IsUserConversion(conversion.Conversion)
                || value is IConversionOperation { Operand.Type.TypeKind: TypeKind.Dynamic, Type: { } target }
                && target.SpecialType != SpecialType.System_Object && target.TypeKind != TypeKind.Dynamic;
     }
 
-    // A deconstruction that calls a Deconstruct method, or converts an element by user code, on any level.
+    // A deconstruction that calls a Deconstruct method of user code, or converts an element by user code, on any level. A
+    // tuple value is taken apart by its fields, and a Deconstruct method of a System type, as of KeyValuePair, runs no
+    // user code.
     private static bool CallsUserCode(IDeconstructionAssignmentOperation deconstruction)
     {
         if (deconstruction.Syntax is not AssignmentExpressionSyntax syntax || deconstruction.SemanticModel is not { } model)
@@ -397,7 +415,8 @@ internal static partial class PartialUseGuards
 
         static bool Calls(Microsoft.CodeAnalysis.CSharp.DeconstructionInfo info, int depth)
         {
-            if (depth > NestingDepth || info.Method is not null || info.Conversion is { IsUserDefined: true } or { IsDynamic: true })
+            if (depth > NestingDepth || IsUserMethod(info.Method) || info.Conversion is { IsDynamic: true }
+                || info.Conversion is { IsUserDefined: true, MethodSymbol: var method } && (method is null || IsUserMethod(method)))
                 return true;
 
             foreach (var nested in info.Nested)

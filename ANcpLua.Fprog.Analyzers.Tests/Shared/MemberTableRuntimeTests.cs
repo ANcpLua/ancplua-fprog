@@ -224,6 +224,36 @@ public sealed class MemberTableRuntimeTests(TestContext testContext)
         static void Touch(ref object slot) => slot = slot is string ? 1 : 2;
     }
 
+    /// <summary>
+    ///     From the review of 9d27154: a default boxed into an object[] that is a string[] throws, and a user-defined
+    ///     conversion of a compound operand runs after the access and before the setter (docs/rules/FP0302.md).
+    /// </summary>
+    [TestMethod]
+    public void Review013Followup_Measure()
+    {
+        var covariant = (object[])Array.CreateInstance(typeof(string), 1);
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => covariant[0] = default(int));
+        covariant[0] = null!;
+        Assert.IsNull(covariant[0]);
+
+        var items = new System.Collections.Generic.List<int> { 1 };
+        var box = new ClearingBox(items);
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => items[0] += box);
+        Assert.IsEmpty(items);
+    }
+
+    // Clears the list that holds the value it converts for.
+    private sealed class ClearingBox(System.Collections.Generic.List<int> owner)
+    {
+        public static implicit operator int(ClearingBox box)
+        {
+            box.Owner.Clear();
+            return 1;
+        }
+
+        private System.Collections.Generic.List<int> Owner { get; } = owner;
+    }
+
     [TestMethod]
     public void CaseInsensitiveComparer_MeasureCurrentCulture()
     {

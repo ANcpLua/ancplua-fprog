@@ -47,8 +47,15 @@ Fixed in the same release:
   0.12.0.
 * FP0302 no longer reports a covariant write or `exact(array)` for an array created in place
   (`new object[2].AsSpan()`, `Span<object> view = new object[2];`), for the `null` constant
-  (`((object[]?)null).AsSpan()`), for a store of `null` or `default` through `??=` or a deconstruction from a tuple
-  literal, or for a type parameter constrained to `Enum`.
+  (`((object[]?)null).AsSpan()`), for a store of the `null` constant or of `default` of the element type through `=`,
+  `??=` or a deconstruction from a tuple literal, or for a type parameter constrained to `Enum`. A `default(int)` boxed
+  into an `object[]` is a value and still reports.
+* FP0302 reads an operator, conversion or `Deconstruct` that a System type declares as running no user code, so
+  `list[i] += span` over `List<TimeSpan>`, `list[i] = 5` over `List<BigInteger>` and `(list[0], list[1]) = entry` for a
+  `KeyValuePair` keep their guard, and so does a deconstruction of a tuple value such as `(list[0], list[1]) = pair`.
+  An abstract or virtual operator of a generic math interface, as `list[0] += T.One` for `T : INumber<T>`, runs the
+  type argument's operator and reports; so does a compound operand that converts by user code, as `items[0] += box`
+  where `box` converts to `int` through its own operator.
 * FP0302 now guards `MemoryExtensions.AsSpan<T>(ArraySegment<T>, int)`, `AsSpan<T>(ArraySegment<T>, int, int)`,
   `AsMemory<T>(ArraySegment<T>, int)` and `AsMemory<T>(ArraySegment<T>, int, int)` with `exact(segment)` and their
   `int` bounds (all four return empty without throwing on `default(ArraySegment<T>)`), and the `instead` texts on the
