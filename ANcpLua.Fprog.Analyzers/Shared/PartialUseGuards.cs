@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 
 namespace ancplua_fprog.Shared;
@@ -45,9 +47,118 @@ internal static partial class PartialUseGuards
         if (operand is { ConstantValue: { HasValue: true, Value: null } })
             return true;
 
-        return operand is IArrayCreationOperation or ICollectionExpressionOperation
-            ? SymbolEqualityComparer.Default.Equals(operand.Type, required)
-            : new Guard(use, array).CreatedAs(required);
+        return operand switch
+        {
+            IArrayCreationOperation or ICollectionExpressionOperation => SymbolEqualityComparer.Default.Equals(operand.Type, required),
+            IFieldReferenceOperation { Field: { IsReadOnly: true, RefKind: RefKind.None } field }
+                when SymbolEqualityComparer.Default.Equals(field.Type, required) => IsCreatedReadonlyField(use, field),
+            _ => new Guard(use, array).CreatedAs(required)
+        };
+    }
+
+    // Per field definition: whether every value it receives is an array created with exactly its declared type.
+    private static readonly ConditionalWeakTable<IFieldSymbol, StrongBox<bool>> CreatedFields = new();
+
+    /// <summary>
+    ///     True when every value the readonly <paramref name="field" /> receives is an array that its initializer or a
+    ///     plain assignment creates with exactly the field's declared type (<c>new T[n]</c>, an array initializer or a
+    ///     collection expression), and nothing takes a reference to it. The compiler admits a write to a readonly field
+    ///     only in its initializer and in the constructors and init accessors of its own type, and a copy of an instance
+    ///     (<c>this = other</c> in a struct, <c>with</c>, a memberwise clone) carries a field of another instance that
+    ///     held to the same, so the declarations of the type, in every file of the compilation, hold every write. A
+    ///     field of a referenced assembly is not read (docs/rules/FP0302.md, covariant arrays).
+    /// </summary>
+    private static bool IsCreatedReadonlyField(IOperation use, IFieldSymbol field)
+    {
+        var definition = field.OriginalDefinition;
+        if (use.SemanticModel is not { } model || definition.IsImplicitlyDeclared
+            || definition.ContainingType.DeclaringSyntaxReferences.IsEmpty)
+            return false;
+
+        return CreatedFields.GetValue(definition, _ => new StrongBox<bool>(ReceivesOnlyCreations(model, definition))).Value;
+    }
+
+    private static bool ReceivesOnlyCreations(SemanticModel useModel, IFieldSymbol field)
+    {
+        // The type can be declared in several files (a partial class); each is read through its own semantic model, as
+        // EntryRule reads a declaration in another file.
+        var models = new Dictionary<SyntaxTree, SemanticModel> { [useModel.SyntaxTree] = useModel };
+        SemanticModel ModelOf(SyntaxTree tree)
+        {
+            if (!models.TryGetValue(tree, out var model))
+                models[tree] = model = useModel.Compilation.GetSemanticModel(tree);
+
+            return model;
+        }
+
+        foreach (var reference in field.DeclaringSyntaxReferences)
+            if (reference.GetSyntax() is VariableDeclaratorSyntax { Initializer: { } initializer }
+                && (ModelOf(reference.SyntaxTree).GetOperation(initializer) is not IFieldInitializerOperation { Value: var value }
+                    || !CreatesExactly(value, field.Type)))
+                return false;
+
+        foreach (var reference in field.ContainingType.DeclaringSyntaxReferences)
+        {
+            if (reference.GetSyntax() is not TypeDeclarationSyntax type)
+                return false;
+
+            var model = ModelOf(reference.SyntaxTree);
+            foreach (var member in type.Members)
+                foreach (var root in Roots(member))
+                {
+                    if (model.GetOperation(root) is not { } operation)
+                        continue;
+
+                    var body = new Body(operation);
+                    if (body.Aliased.Contains(field))
+                        return false;
+
+                    foreach (var write in body.Of(field).All)
+                        if (write.Operation is not ISimpleAssignmentOperation { IsRef: false } assignment
+                            || Unwrap(assignment.Target) is not IFieldReferenceOperation
+                            || !CreatesExactly(assignment.Value, field.Type))
+                            return false;
+                }
+        }
+
+        return true;
+    }
+
+    // The syntax of a member whose operations can write a field of its type: a body or an initializer. A nested type
+    // cannot write a readonly field of the type around it.
+    private static IEnumerable<SyntaxNode> Roots(MemberDeclarationSyntax member)
+    {
+        switch (member)
+        {
+            case BaseMethodDeclarationSyntax method:
+                yield return method;
+                break;
+            case BasePropertyDeclarationSyntax property:
+                if (property.AccessorList is { } accessors)
+                    foreach (var accessor in accessors.Accessors)
+                        yield return accessor;
+
+                if (property is PropertyDeclarationSyntax { ExpressionBody: { } arrow })
+                    yield return arrow;
+                else if (property is IndexerDeclarationSyntax { ExpressionBody: { } indexerArrow })
+                    yield return indexerArrow;
+
+                if (property is PropertyDeclarationSyntax { Initializer: { } propertyInitializer })
+                    yield return propertyInitializer;
+                break;
+            case BaseFieldDeclarationSyntax fields:
+                foreach (var variable in fields.Declaration.Variables)
+                    if (variable.Initializer is { } fieldInitializer)
+                        yield return fieldInitializer;
+                break;
+        }
+    }
+
+    private static bool CreatesExactly(IOperation value, ITypeSymbol type)
+    {
+        var created = Unwrap(value);
+        return created is IArrayCreationOperation or ICollectionExpressionOperation
+               && SymbolEqualityComparer.Default.Equals(created.Type, type);
     }
 
     /// <summary>An array of <paramref name="element" /> is exactly of its static type at run time, whatever holds it.</summary>

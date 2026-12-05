@@ -2653,6 +2653,292 @@ public sealed class Fp0302Tests(TestContext testContext)
     }
 
     [TestMethod]
+    public Task FP0302_StoreIntoAReadonlyFieldCreatedWithItsType_NoReport()
+    {
+        // A readonly field receives values only in its initializer and in the constructors and init accessors of its
+        // type; when each of them creates an array of exactly the field's type, so is the array behind the field. The
+        // forms of 2026-12-05 in RefTrace's neighbours (TypeCache) and nami (DuckDbStore) are the first two.
+        return VerifyAsync("""
+                           #nullable enable
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Threading.Tasks;
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Cache
+                           {
+                               private readonly object?[] _cache;
+
+                               public Cache(ushort size) => _cache = new object?[size];
+
+                               public object? Set(int index, object value)
+                               {
+                                   if (index < 0 || index >= _cache.Length)
+                                       return null;
+
+                                   _cache[index] = value;
+                                   return value;
+                               }
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Workers
+                           {
+                               private static readonly object[] Shared = new object[4];
+                               private readonly Task[] _tasks;
+                               private readonly IComparable[] _keys = [];
+                               private readonly object[] _listed;
+                               private readonly object[] _inited = new object[1];
+
+                               public Workers(ushort count, IEnumerable<object> values, bool none)
+                               {
+                                   if (none)
+                                       _tasks = [];
+                                   else
+                                       _tasks = new Task[count];
+
+                                   for (var i = 0; i < _tasks.Length; i++)
+                                       _tasks[i] = Task.CompletedTask;
+
+                                   _listed = [.. values];
+                                   if (_listed.Length > 0)
+                                       _listed[0] = count;
+                               }
+
+                               public object Inited
+                               {
+                                   init => _inited = new object[] { value };
+                               }
+
+                               public IComparable[] Keys(IComparable key)
+                               {
+                                   if (_keys.Length > 0)
+                                       _keys[0] = key;
+
+                                   return _keys;
+                               }
+
+                               public static object[] Pool(object value)
+                               {
+                                   if (Shared.Length > 0)
+                                       Shared[0] = value;
+
+                                   return Shared;
+                               }
+
+                               public object[] Initialized(object value)
+                               {
+                                   if (_inited.Length > 0)
+                                       _inited[0] = value;
+
+                                   return _inited;
+                               }
+
+                               public Span<object> View() => new Span<object>(_listed);
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public struct Row
+                           {
+                               private readonly object[] _cells;
+
+                               public Row(ushort size) => _cells = new object[size];
+
+                               public Row Replace(Row other)
+                               {
+                                   this = other;
+                                   if (_cells.Length > 0)
+                                       _cells[0] = other;
+
+                                   return this;
+                               }
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Generic<T> where T : class
+                           {
+                               private readonly T[] _items;
+
+                               public Generic(ushort size) => _items = new T[size];
+
+                               public T[] Put(T item)
+                               {
+                                   if (_items.Length > 0)
+                                       _items[0] = item;
+
+                                   return _items;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_StoreIntoAReadonlyFieldNotProvenCreatedWithItsType_Reports()
+    {
+        // A field that is not readonly, or a readonly field that receives a value from elsewhere, an array of another
+        // type, a value through out, a deconstruction or a ref local can hold an array of a derived element type. The deconstruction from a tuple literal stores an exact array and still
+        // reports: the fact reads plain assignments only.
+        return VerifyAsync("""
+                           #nullable enable
+                           [Fprog.FunctionalCore]
+                           public sealed class Holders
+                           {
+                               private readonly object[] _given;
+                               private readonly object[] _derived = new string[1];
+                               private readonly object[] _twice = new object[1];
+                               private readonly object[] _out;
+                               private readonly object[] _pair;
+                               private readonly object[] _aliased = new object[1];
+                               private object[] _writable = new object[1];
+
+                               public Holders(object[] given, object[] other)
+                               {
+                                   _given = given;
+                                   if (given.Length > 0)
+                                       _twice = other;
+
+                                   Make(out _out);
+                                   (_pair, _) = (new object[1], 0);
+                                   ref var alias = ref _aliased;
+                                   alias = other;
+                               }
+
+                               public object[] Given(object value)
+                               {
+                                   if (_given.Length > 0)
+                                       {|FP0302:_given[0]|} = value;
+
+                                   return _given;
+                               }
+
+                               public object[] Derived(object value)
+                               {
+                                   if (_derived.Length > 0)
+                                       {|FP0302:_derived[0]|} = value;
+
+                                   return _derived;
+                               }
+
+                               public object[] Twice(object value)
+                               {
+                                   if (_twice.Length > 0)
+                                       {|FP0302:_twice[0]|} = value;
+
+                                   return _twice;
+                               }
+
+                               public object[] Out(object value)
+                               {
+                                   if (_out.Length > 0)
+                                       {|FP0302:_out[0]|} = value;
+
+                                   return _out;
+                               }
+
+                               public object[] Pair(object value)
+                               {
+                                   if (_pair.Length > 0)
+                                       {|FP0302:_pair[0]|} = value;
+
+                                   return _pair;
+                               }
+
+                               public object[] Aliased(object value)
+                               {
+                                   if (_aliased.Length > 0)
+                                       {|FP0302:_aliased[0]|} = value;
+
+                                   return _aliased;
+                               }
+
+                               public object[] Writable(object value)
+                               {
+                                   var slots = _writable;
+                                   if (slots.Length > 0)
+                                       {|FP0302:slots[0]|} = value;
+
+                                   return slots;
+                               }
+
+                               public System.Span<object> View() => new System.{|FP0302:Span|}<object>(_given);
+
+                               private static void Make(out object[] made) => made = new object[1];
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public async Task FP0302_ReadonlyFieldOfAPartialTypeOrAnotherAssembly_Reports()
+    {
+        // The fact reads every file that declares the field's type: Split assigns an exact array in its other file and
+        // stays silent, Leaky assigns a parameter there and reports. A field of a referenced assembly has no
+        // declarations to read and reports even when every value is a creation.
+        await FpAnalyzerTestHost.VerifyRuleInFilesAsync("FP0302", [
+            ("Part1.cs", """
+                         [Fprog.FunctionalCore]
+                         public sealed partial class Split
+                         {
+                             private readonly object[] _cells = new object[2];
+
+                             public object[] Put(object value)
+                             {
+                                 if (_cells.Length > 0)
+                                     _cells[0] = value;
+
+                                 return _cells;
+                             }
+                         }
+
+                         [Fprog.FunctionalCore]
+                         public sealed partial class Leaky
+                         {
+                             private readonly object[] _cells = new object[2];
+
+                             public object[] Put(object value)
+                             {
+                                 if (_cells.Length > 0)
+                                     {|FP0302:_cells[0]|} = value;
+
+                                 return _cells;
+                             }
+                         }
+                         """),
+            ("Part2.cs", """
+                         public sealed partial class Split
+                         {
+                             public Split(bool large) { if (large) _cells = new object[8]; }
+                         }
+
+                         public sealed partial class Leaky
+                         {
+                             public Leaky(object[] cells) => _cells = cells;
+                         }
+                         """)
+        ], null, testContext.CancellationToken);
+
+        await FpAnalyzerTestHost.VerifyRuleWithReferencedAssemblyAsync("FP0302", """
+            [Fprog.FunctionalCore]
+            public static class User
+            {
+                public static object[] Put(Library.Holder holder, object value)
+                {
+                    if (holder.Cells.Length > 0)
+                        {|FP0302:holder.Cells[0]|} = value;
+
+                    return holder.Cells;
+                }
+            }
+            """, """
+            namespace Library;
+
+            public sealed class Holder
+            {
+                public readonly object[] Cells = new object[2];
+            }
+            """, testContext.CancellationToken);
+    }
+
+    [TestMethod]
     public Task FP0302_CovariantStoreMessage_Reports()
     {
         return VerifyAsync("""
@@ -2670,7 +2956,7 @@ public sealed class Fp0302Tests(TestContext testContext)
                            """,
             new DiagnosticResult("FP0302", DiagnosticSeverity.Error)
                 .WithLocation(0)
-                .WithMessage("'this[]' fails for some inputs; instead of 'this[]': write into an array that this member creates with new T[n], an array initializer or a collection expression, or build an ImmutableArray<T>, since an array of a derived element type throws ArrayTypeMismatchException for a value of another type. Return the failure as Fprog.Option<T> or Fprog.Result<T, TError> (which the package compiles into the project that defines FPROG_TYPES) rather than a stand-in value such as 0, \"\" or an empty collection, and fail the whole result, not each element, when a batch fails on any bad element."));
+                .WithMessage("'this[]' fails for some inputs; instead of 'this[]': write into an array that this member creates with new T[n], an array initializer or a collection expression, or that a readonly field of its type receives only from such creations, or build an ImmutableArray<T>, since an array of a derived element type throws ArrayTypeMismatchException for a value of another type. Return the failure as Fprog.Option<T> or Fprog.Result<T, TError> (which the package compiles into the project that defines FPROG_TYPES) rather than a stand-in value such as 0, \"\" or an empty collection, and fail the whole result, not each element, when a batch fails on any bad element."));
     }
 
     [TestMethod]

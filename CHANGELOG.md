@@ -3,6 +3,16 @@
 What each release changes for a project that references the package. The exact definition of every rule is in its
 file under [docs/rules](docs/rules).
 
+## 0.15.1 (unreleased)
+
+* FP0302 no longer reports a write into a readonly field, or a writable span or memory over it, when the field's
+  initializer and its assignments in its own type all create an array of exactly its declared type
+  (`private readonly Task[] _tasks;` with `_tasks = new Task[count];` in the constructor). Measured on 2026-12-05 over
+  about 1,000 C# files of six repositories with every type in core: the covariant array form reported three writes,
+  all into such fields, and none remain. A field of a referenced assembly still reports.
+* The instead of `Memory<T>(T[])` no longer suggests `Enumerable.ToArray`, whose array FP0302 reports; it suggests an
+  array the member creates, as the other rows do.
+
 ## 0.15.0
 
 FP0302 and FP0102 are errors in the core, so a core with one of the uses below fails to build after the update. They

@@ -2255,7 +2255,7 @@ M:System.MemoryExtensions.TryWrite(System.Span{System.Char},System.IFormatProvid
 M:System.MemoryExtensions.TryWrite``1(System.Span{System.Char},System.IFormatProvider,System.Text.CompositeFormat,System.Int32@,``0)	partial,effect		string.Format(provider, format, arg0) for a new string, with a format of at most one argument
 M:System.MemoryExtensions.TryWrite``2(System.Span{System.Char},System.IFormatProvider,System.Text.CompositeFormat,System.Int32@,``0,``1)	partial,effect		string.Format(provider, format, arg0, arg1) for a new string, with a format of at most two arguments
 M:System.MemoryExtensions.TryWrite``3(System.Span{System.Char},System.IFormatProvider,System.Text.CompositeFormat,System.Int32@,``0,``1,``2)	partial,effect		string.Format(provider, format, arg0, arg1, arg2) for a new string, with a format of at most three arguments
-M:System.Memory`1.#ctor(`0[])	partial	exact(array)	copy into an exact T[] first, e.g. Enumerable.ToArray<T>(array)
+M:System.Memory`1.#ctor(`0[])	partial	exact(array)	use an array whose runtime type is exactly T[], such as one the member creates with [.. values], or ReadOnlyMemory<T>
 M:System.Memory`1.#ctor(`0[],System.Int32,System.Int32)	partial	exact(array) && start >= 0 && length >= 0 && start + length <= n	check start and length against array.Length first and use an exactly typed array
 M:System.Memory`1.CopyTo(System.Memory{`0})	partial,effect		ToArray() for a copy instead of writing into a destination
 M:System.Memory`1.GetHashCode	hidden(hash)		compare contents with Span.SequenceEqual instead of hashing

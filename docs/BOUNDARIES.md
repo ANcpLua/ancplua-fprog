@@ -136,6 +136,10 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   ended with "Stack overflow". Roslyn 5.12.0 gives `stackalloc` no operation of its own (`OperationKind.None`), so the
   array size form of FP0302, which reads `IArrayCreationOperation`, does not see it. Test the size before the
   `stackalloc`, or create an array.
+- FP0302 takes a readonly field whose initializer and assignments in its own type all create an array of exactly its
+  declared type to hold such an array ([Covariant arrays](rules/FP0302.md#covariant-arrays)). Reflection
+  (`FieldInfo.SetValue`), `[UnsafeAccessor]` and `Unsafe.AsRef` write a readonly field from outside its type, and a
+  covariant array stored there that way throws `ArrayTypeMismatchException` on a write that FP0302 leaves silent.
 - A fact decides what it reads at the call. A format, key or comparer that arrives in a variable, a key computed by
   an expression, a selector other than a lambda that returns its parameter or one member of it, a comparer outside the
   known ones, and a source with a spread leave the fact unknown, so the use reports: `value.ToString(format, provider)`,

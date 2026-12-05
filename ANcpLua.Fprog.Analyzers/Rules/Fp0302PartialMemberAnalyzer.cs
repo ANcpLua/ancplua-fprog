@@ -27,7 +27,7 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
 
     // An array of a derived element type can stand in for the array, and it rejects a value of another type.
     private const string CovariantStoreInstead =
-        "write into an array that this member creates with new T[n], an array initializer or a collection expression, or build an ImmutableArray<T>, since an array of a derived element type throws ArrayTypeMismatchException for a value of another type";
+        "write into an array that this member creates with new T[n], an array initializer or a collection expression, or that a readonly field of its type receives only from such creations, or build an ImmutableArray<T>, since an array of a derived element type throws ArrayTypeMismatchException for a value of another type";
 
     private const string DivisionInstead = "check that the divisor is not 0 first";
 
