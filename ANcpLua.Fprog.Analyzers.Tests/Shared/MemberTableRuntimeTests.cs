@@ -254,6 +254,27 @@ public sealed class MemberTableRuntimeTests(TestContext testContext)
         private System.Collections.Generic.List<int> Owner { get; } = owner;
     }
 
+    /// <summary>
+    ///     N2 and N3 of the 0.14.0 review: a null store through an ArraySegment over a covariant array, Array.Fill with
+    ///     null, with a count of 0 and over an empty array throw nothing, while a value of another type does
+    ///     (docs/model/purity.md, nullvalue).
+    /// </summary>
+    [TestMethod]
+    public void Review014_Measure()
+    {
+        var covariant = (object?[])Array.CreateInstance(typeof(string), 2);
+        var segment = new ArraySegment<object?>(covariant);
+        segment[0] = null;
+        Assert.IsNull(segment[0]);
+        Array.Fill(covariant, null);
+        Array.Fill(covariant, 1, 0, 0);
+        var empty = (object[])Array.CreateInstance(typeof(string), 0);
+        Array.Fill(empty, 1);
+        Assert.IsEmpty(empty);
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => Array.Fill(covariant, 1, 0, 1));
+        Assert.ThrowsExactly<ArrayTypeMismatchException>(() => segment[1] = 1);
+    }
+
     [TestMethod]
     public void CaseInsensitiveComparer_MeasureCurrentCulture()
     {

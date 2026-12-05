@@ -384,6 +384,16 @@ internal static partial class PartialUseGuards
         };
     }
 
+    // The Deconstruct that the compiler writes for a positional record reads the record's positional properties; when
+    // the compiler writes their getters too, they read the backing fields and run no user code. A property the record
+    // declares with a getter of its own, or one from metadata, counts as user code.
+    private static bool IsSynthesizedRecordDeconstruct(IMethodSymbol method)
+    {
+        return method is { IsImplicitlyDeclared: true, Name: "Deconstruct", ContainingType: { IsRecord: true } record }
+               && method.Parameters.All(parameter => record.GetMembers(parameter.Name).OfType<IPropertySymbol>()
+                                                        .Any(static property => property.GetMethod is { IsImplicitlyDeclared: true }));
+    }
+
     private static bool IsUserMethod(IMethodSymbol? method)
     {
         return method is not null && (method.IsAbstract || method.IsVirtual || !SystemTypes.IsDeclaredInSystem(method.ContainingType));
@@ -415,7 +425,8 @@ internal static partial class PartialUseGuards
 
         static bool Calls(Microsoft.CodeAnalysis.CSharp.DeconstructionInfo info, int depth)
         {
-            if (depth > NestingDepth || IsUserMethod(info.Method) || info.Conversion is { IsDynamic: true }
+            if (depth > NestingDepth || IsUserMethod(info.Method) && !IsSynthesizedRecordDeconstruct(info.Method!)
+                || info.Conversion is { IsDynamic: true }
                 || info.Conversion is { IsUserDefined: true, MethodSymbol: var method } && (method is null || IsUserMethod(method)))
                 return true;
 

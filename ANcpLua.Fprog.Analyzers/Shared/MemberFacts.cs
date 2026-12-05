@@ -13,7 +13,7 @@ namespace ancplua_fprog.Shared;
 internal static class MemberFacts
 {
     public static readonly ImmutableHashSet<string> Names =
-        ImmutableHashSet.Create("comparable", "nullable", "floating", "vector", "comparer", "culturefree", "exact", "nonempty", "format",
+        ImmutableHashSet.Create("comparable", "nullable", "floating", "vector", "comparer", "culturefree", "exact", "nullvalue", "nonempty", "format",
             "composite", "invariant", "distinct", "samevalue", "zonefree", "zoned", "dated", "replacing", "empty", "address");
 
     // The static encodings whose fallbacks replace invalid input. Each instance is read-only, so its fallbacks stay
@@ -44,6 +44,8 @@ internal static class MemberFacts
                 return use.Argument(first) is { } defaultComparer && IsCultureFreeDefaultComparer(defaultComparer);
             case "exact":
                 return IsExactArrayArgument(use, first, compilation);
+            case "nullvalue":
+                return IsNullArgument(use, first);
             case "nonempty":
                 return use.Argument(first) is { } text && FormatFacts.Text(text).ConstantValue is { HasValue: true, Value: string { Length: > 0 } };
             case "invariant":
@@ -156,6 +158,29 @@ internal static class MemberFacts
                 return parameter.Type is IArrayTypeSymbol required
                     ? PartialUseGuards.IsExactArray(use.Operation, value, required)
                     : IsExactSegment(use.Operation, value, parameter.Type, compilation);
+
+        return false;
+    }
+
+    // nullvalue(p): the argument for p is null at run time, which passes the element type check of every array: the
+    // null constant through any conversion, or default of the parameter's own type (null, or a value of a value type,
+    // whose array admits no derived array). A default converted to the parameter's type, as a boxed default(int), is a
+    // value.
+    private static bool IsNullArgument(MemberUse use, string name)
+    {
+        if (use.Argument(name) is not { } value)
+            return false;
+
+        var stripped = Strip(value);
+        if (stripped.ConstantValue is { HasValue: true, Value: null })
+            return true;
+
+        if (stripped is not IDefaultValueOperation { Type: { } type } || use.Member is not IMethodSymbol method)
+            return false;
+
+        foreach (var parameter in method.Parameters)
+            if (parameter.Name == name)
+                return SymbolEqualityComparer.Default.Equals(type, parameter.Type);
 
         return false;
     }

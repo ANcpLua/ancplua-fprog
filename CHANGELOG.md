@@ -9,9 +9,10 @@ FP0302 is an error in the core, so a core with one of the uses below fails to bu
 the first time:
 
 * Members, by new rows of the member table:
-  * `System.Array.Fill<T>(T[], T)` and `Array.Fill<T>(T[], T, int, int)`: `exact(array)`, and the second also a
-    `startIndex` and `count` inside the array. An array of a derived element type throws
-    `ArrayTypeMismatchException` (measured 2026-12-05 with SDK 11.0.100).
+  * `System.Array.Fill<T>(T[], T)` and `Array.Fill<T>(T[], T, int, int)`: `exact(array)`, a null `value`
+    (`nullvalue(value)`) or nothing to fill (an empty array, a `count` of 0), and the second also a `startIndex` and
+    `count` inside the array. An array of a derived element type throws `ArrayTypeMismatchException` for a value of
+    another type, and null or an empty fill throws nothing (measured 2026-12-05 with SDK 11.0.100).
   * `System.MemoryExtensions.AsMemory(string, Range)`, at every use, as `AsSpan(string, Range)` already did.
   * `System.MemoryExtensions.AsSpan<T>(ArraySegment<T>)`, `AsMemory<T>(ArraySegment<T>)`,
     `Span<T>.op_Implicit(ArraySegment<T>)` and `Memory<T>.op_Implicit(ArraySegment<T>)` (`exact(segment)`), and
@@ -40,6 +41,15 @@ the first time:
   * a later positional use after `slots[0] = value` where `value` converts by user code or from `dynamic`
 
 Fixed in the same release:
+
+* FP0302 no longer reports a deconstruction from a positional record whose `Deconstruct` and getters the compiler
+  writes, as `(list[0], list[1]) = point` for `readonly record struct Point(int X, int Y)` under `list.Count >= 2`:
+  they read the record's backing fields. A positional property with a getter of its own still runs user code and
+  reports (N1 of the 0.14.0 review).
+* FP0302 no longer reports a store of null through `ArraySegment<T>` (`segment[0] = null`) or `Array.Fill(slots, null)`,
+  which pass every array, nor `Array.Fill` with nothing to fill: the new fact `nullvalue(p)` holds for the null constant
+  or `default` of the parameter's own type ([The member table](docs/model/purity.md#the-member-table)); a boxed
+  `default(int)` is a value and still reports (N2 and N3 of the 0.14.0 review).
 
 * FP0302 reads a local that holds `c.Length` or `c.Count` plus a fractional constant, as in
   `decimal max = values.Length - 0.5m`, as unknown. 0.13.0 rounded the bound up to `max >= 0`, so

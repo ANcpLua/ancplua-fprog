@@ -3501,6 +3501,134 @@ public sealed class Fp0302Tests(TestContext testContext)
     }
 
     [TestMethod]
+    public Task FP0302_NewFalseReportsOf0140_NoReport()
+    {
+        // N1 to N3 of the 0.14.0 review: the Deconstruct the compiler writes for a positional record reads the record's
+        // own backing fields, and a null store or an empty fill passes every array (measured 2026-12-05 with SDK 11.0.100,
+        // MemberTableRuntimeTests.Review014_Measure).
+        return VerifyAsync("""
+                           #nullable enable
+                           using System;
+                           using System.Collections.Generic;
+
+                           public readonly record struct Point(int X, int Y);
+
+                           public sealed record Pair(int First, int Second);
+
+                           [Fprog.FunctionalCore]
+                           public static class NullSafe
+                           {
+                               public static List<int> Points(List<int> list, Point point)
+                               {
+                                   if (list.Count >= 2)
+                                       (list[0], list[1]) = point;
+
+                                   return list;
+                               }
+
+                               public static List<int> Pairs(List<int> list, Pair pair)
+                               {
+                                   if (list.Count >= 2)
+                                       (list[0], list[1]) = pair;
+
+                                   return list;
+                               }
+
+                               public static ArraySegment<object?> SegmentNull(ArraySegment<object?> segment)
+                               {
+                                   if (segment.Count >= 1)
+                                       segment[0] = null;
+
+                                   return segment;
+                               }
+
+                               public static object?[] FillNull(object?[] slots)
+                               {
+                                   Array.Fill(slots, null);
+                                   return slots;
+                               }
+
+                               public static object[] FillNone(object[] slots, object value)
+                               {
+                                   Array.Fill(slots, value, 0, 0);
+                                   return slots;
+                               }
+
+                               public static object[] FillEmpty(object[] slots, object value)
+                               {
+                                   if (slots.Length == 0)
+                                       Array.Fill(slots, value);
+
+                                   return slots;
+                               }
+
+                               public static T[] FillDefault<T>(T[] slots)
+                               {
+                                   Array.Fill(slots, default!);
+                                   return slots;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_NeighboursOfTheNewFalseReportsOf0140_Reports()
+    {
+        // A positional record whose property has a getter of its own runs that getter in its Deconstruct, a value other
+        // than null is checked, and default(int) boxed into an object[] is a value.
+        return VerifyAsync("""
+                           #nullable enable
+                           using System;
+                           using System.Collections.Generic;
+
+                           public readonly record struct Counted(int X, int Y)
+                           {
+                               public int X { get => X; init => X = value; }
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public static class NotNull
+                           {
+                               public static List<int> Counts(List<int> list, Counted counted)
+                               {
+                                   if (list.Count >= 2)
+                                       ({|FP0302:list[0]|}, {|FP0302:list[1]|}) = counted;
+
+                                   return list;
+                               }
+
+                               public static ArraySegment<object> SegmentValue(ArraySegment<object> segment, object value)
+                               {
+                                   if (segment.Count >= 1)
+                                       {|FP0302:segment[0]|} = value;
+
+                                   return segment;
+                               }
+
+                               public static object[] FillValue(object[] slots, object value)
+                               {
+                                   Array.{|FP0302:Fill|}(slots, value);
+                                   return slots;
+                               }
+
+                               public static object[] FillBoxedDefault(object[] slots)
+                               {
+                                   Array.{|FP0302:Fill|}(slots, default(int));
+                                   return slots;
+                               }
+
+                               public static object[] FillSome(object[] slots, object value)
+                               {
+                                   if (slots.Length >= 1)
+                                       Array.{|FP0302:Fill|}(slots, value, 0, 1);
+
+                                   return slots;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
     public Task FP0302_SizePreservingPositionalWrites_NoReport()
     {
         return VerifyAsync("""

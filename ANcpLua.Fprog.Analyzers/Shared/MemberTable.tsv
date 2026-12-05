@@ -43,8 +43,8 @@ M:System.Array.CreateInstance(System.Type,System.Int64[])	partial		a typed array
 M:System.Array.CreateInstanceFromArrayType(System.Type,System.Int32)	partial		new T[length] after checking length >= 0
 M:System.Array.CreateInstanceFromArrayType(System.Type,System.Int32[])	partial		a typed array creation with checked lengths
 M:System.Array.CreateInstanceFromArrayType(System.Type,System.Int32[],System.Int32[])	partial		a zero-based typed array with checked lengths
-M:System.Array.Fill``1(``0[],``0)	partial,effect	exact(array)	build a new array with the value instead of filling in place, from an array of exactly T[] such as [.. values]
-M:System.Array.Fill``1(``0[],``0,System.Int32,System.Int32)	partial,effect	exact(array) && startIndex >= 0 && count >= 0 && startIndex + count <= n	build a new array instead of filling in place, with startIndex and count checked against array.Length and an array of exactly T[]
+M:System.Array.Fill``1(``0[],``0)	partial,effect	exact(array) || nullvalue(value) || n == 0	build a new array with the value instead of filling in place, from an array of exactly T[] such as [.. values]
+M:System.Array.Fill``1(``0[],``0,System.Int32,System.Int32)	partial,effect	(exact(array) || nullvalue(value) || count == 0) && startIndex >= 0 && count >= 0 && startIndex + count <= n	build a new array instead of filling in place, with startIndex and count checked against array.Length and an array of exactly T[]
 M:System.Array.FindIndex``1(``0[],System.Int32,System.Int32,System.Predicate{``0})	partial	startIndex >= 0 && count >= 0 && startIndex + count <= n	check startIndex and count against array.Length first
 M:System.Array.FindIndex``1(``0[],System.Int32,System.Predicate{``0})	partial	0 <= startIndex && startIndex <= n	check 0 <= startIndex <= array.Length first
 M:System.Array.FindLastIndex``1(``0[],System.Int32,System.Int32,System.Predicate{``0})	partial	(n == 0 && startIndex == -1 && count == 0) || (startIndex >= 0 && startIndex < n && count >= 0 && count <= startIndex + 1)	check startIndex and count against array.Length first
@@ -111,7 +111,7 @@ M:System.ArraySegment`1.Slice(System.Int32)	partial		assign ReadOnlySpan<T> view
 M:System.ArraySegment`1.Slice(System.Int32,System.Int32)	partial		assign ReadOnlySpan<T> view = segment, check 0 <= index <= view.Length, take var tail = view.Slice(index), check 0 <= count <= tail.Length and call tail.Slice(0, count)
 M:System.ArraySegment`1.ToArray	partial		((ReadOnlySpan<T>)segment).ToArray(), which gives an empty array for a default segment
 M:System.ArraySegment`1.get_Item(System.Int32)	partial	0 <= index && index <= n - 1	check 0 <= index < segment.Count first
-M:System.ArraySegment`1.set_Item(System.Int32,`0)	partial,effect	exact(this) && 0 <= index && index <= n - 1	check 0 <= index < segment.Count first; build a new array instead of setting through the segment
+M:System.ArraySegment`1.set_Item(System.Int32,`0)	partial,effect	(exact(this) || nullvalue(value)) && 0 <= index && index <= n - 1	check 0 <= index < segment.Count first; build a new array instead of setting through the segment
 M:System.Attribute.GetCustomAttribute(System.Reflection.Assembly,System.Type)	partial		element.GetCustomAttributes<TAttribute>() as an array matched with a list pattern
 M:System.Attribute.GetCustomAttribute(System.Reflection.Assembly,System.Type,System.Boolean)	partial		element.GetCustomAttributes<TAttribute>(inherit) as an array matched with a list pattern
 M:System.Attribute.GetCustomAttribute(System.Reflection.MemberInfo,System.Type)	partial		element.GetCustomAttributes<TAttribute>() as an array matched with a list pattern
