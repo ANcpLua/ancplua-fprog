@@ -54,25 +54,29 @@ no skills or MCP servers, 0.011 USD.
 
 ### With Gemini 4 Neon
 
-When `--model` (`MODEL`) starts with `gemini-` (for example `gemini-4-neon`), `scripts/eval.py` runs
-`@google/gemini-cli@0.72.0` through Bun (`bun x --bun`, resolved via `mise which bun` from `~` with fallback to `PATH`
-when `mise` is absent or times out) instead of `claude -p`. Before any session starts, `scripts/eval.py` refuses any
+When `--model` (`MODEL`) starts with `gemini-` (for example `gemini-4-neon`), `scripts/eval.py` runs Antigravity CLI
+(`agy`, since 2026-12-06; previously `@google/gemini-cli@0.72.0` through Bun, which `geminicli.com/docs/` states is not
+optimized for Gemini 4 Neon) instead of `claude -p`. Before any session starts, `scripts/eval.py` refuses any
 `gemini-*` model that has no entry in `GEMINI_PRICES` and refuses any `gemini-*` `--judge-model` (also for `rescore`
 and `rejudge`, and a `gemini-*` `selftest --model`, which names the judge there). `FPROG_EVAL_GEMINI_API_KEY_FILE` is
 required and stops before any session if unset, unreadable or empty (`make` never sets it). Each trial gets its own
-isolated `GEMINI_CLI_HOME` outside the project folder (`0600` `.gemini/settings.json`): user `~/.gemini` and
-`~/.agents` stay out, `context.fileName` is `["AGENTS.md"]`, `tools.core` allows only the six file/shell tools
-(`read_file`, `replace`, `write_file`, `run_shell_command`, `glob`, `grep_search`), `skills.enabled`,
-`experimental.autoMemory`, hooks, MCP and telemetry are disabled, and all internal CLI helper aliases plus
-`overrideScope: "core"` are pinned to the requested model with `thinkingConfig.thinkingLevel` from `--effort`
-(`EFFORT`, default `low`). After every session `scripts/eval.py` reads `stats.models` and stops the run immediately
-(`SystemExit`, recorded in `results.json`'s `stopped` field) if any other model ran or if billable per-model usage is
-missing or unpriced (missing `result` event or empty `stats.models`), so `--max-cost-usd` never keeps running on
-unaccounted `0.0` sessions. Output tokens billed include thinking tokens, read from `tokens.thoughts` of each model in
-`stats.models`, or computed as `total_tokens - input_tokens - output_tokens` where a model reports no `tokens` object;
-`gemini-4-neon` prices come from `ai.google.dev/gemini-api/docs/pricing` (checked 2026-12-03: 3.00 USD / 1M uncached
-input, 0.15 USD / 1M cached input, 15.00 USD / 1M output + thinking). Gate 3 keeps a Claude judge (`opus` by default
-when `MODEL=gemini-*`), or `--no-judge` records `pending_judge` for a later `rejudge` pass.
+isolated `HOME` outside the project folder (`0600` `.gemini/antigravity-cli/settings.json`), with `NUGET_PACKAGES`
+preserved to the real `~/.nuget/packages` so `dotnet build` keeps the local cache and `CLAUDE*`/`ANTIGRAVITY*` stripped
+from the environment: user `~/.gemini` (including `~/.gemini/GEMINI.md`), user skills, hooks and MCP servers stay out,
+`--disable-slash-commands` disables slash-command expansion, `modelProvider` is `"gemini"`, `allowNonWorkspaceAccess` is
+`false`, `permissions.allow` scopes `read_file` and `write_file` to the trial folder (with `command(*)` for
+`dotnet build`), `permissions.deny` blocks `mcp(*)`, `read_url(*)`, `execute_url(*)` and `download_url(*)`, and
+`--effort` sets the thinking level (`low`, `medium`, `high` or `xhigh`; default `low`). Arm B's project `AGENTS.md` is
+loaded natively by `agy`. After every session `scripts/eval.py` reads `init.model` and `result.usage` from
+`--output-format stream-json` and stops the run immediately (`SystemExit`, recorded in `results.json`'s `stopped` field)
+if `init.model` is missing or differs from the requested model, or if `result` or its integer token counts are missing
+or unpriced, so `--max-cost-usd` never keeps running on unaccounted `0.0` sessions. In `agy 1.5.25` (measured
+2026-12-06), `input_tokens` is uncached input, `cache_read_tokens` is cached input, and `output_tokens` already includes
+`thinking_tokens` (`eval.py` records `output = output_tokens - thinking_tokens`, `thoughts = thinking_tokens`, and
+`tokens = input + cache_read + output_tokens` without double-counting thoughts in `cost_usd`). `gemini-4-neon` prices
+come from `aistudio.google.com/docs/pricing` (checked 2026-12-03: 3.00 USD / 1M uncached input, 0.15 USD / 1M cached
+input, 15.00 USD / 1M output + thinking). Gate 3 keeps a Claude judge (`opus` by default when `MODEL=gemini-*`), or
+`--no-judge` records `pending_judge` for a later `rejudge` pass.
 
 ```sh
 FPROG_EVAL_GEMINI_API_KEY_FILE="$(vitals keys path neon-review)" \
@@ -82,8 +86,16 @@ FPROG_EVAL_GEMINI_API_KEY_FILE="$(vitals keys path neon-review)" \
     --model gemini-4-neon --effort low --judge-model opus --max-cost-usd 1
 ```
 
-Measured 2026-12-04 with key `neon-review` (`gemini-4-neon`, `effort: low`, single model confirmed in `stats.models`,
-0 unexpected models):
+Measured 2026-12-06 on `agy 1.5.25` with key `neon-review` (`gemini-4-neon`, `effort: low`, `init.model` confirmed as
+`gemini-4-neon`):
+
+- `probe` (arm B): saw only `<work>/probe/AGENTS.md` (`## Functional core`), zero `~/.gemini/GEMINI.md`, zero user
+  skills (only `agy`'s six built-in skills `agy-customizations`, `antigravity-guide`, `conversations`, `run-workflow`,
+  `swarm_monitor`, `swarm_pane`), zero MCP tools, zero hooks. Usage: 2,233 uncached input, 8,016 cached input, 362
+  output, 943 thoughts (11,554 total), 13.5 s, **0.027 USD**.
+
+Earlier measurement from 2026-12-04 on the previous `@google/gemini-cli@0.72.0` runner with key `neon-review`
+(`gemini-4-neon`, `effort: low`, single model confirmed in `stats.models`, 0 unexpected models):
 
 - `probe` (arm B): saw only `<work>/probe/AGENTS.md` (`## Functional core`), the six core tools, zero MCP tools, zero
   hooks, no `~/.gemini/GEMINI.md`; before adding `"skills": {"enabled": false}` it also listed the two bundled CLI

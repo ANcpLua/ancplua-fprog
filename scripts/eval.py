@@ -67,36 +67,12 @@ ARTIFACTS = os.path.join(REPO, "artifacts", "eval")
 API_KEY = None
 GEMINI_API_KEY = None
 
-GEMINI_CLI_PACKAGE = "@google/gemini-cli@0.72.0"
-GEMINI_TRIAL_TOOLS = ["read_file", "replace", "write_file", "run_shell_command", "glob", "grep_search"]
-# USD per 1M tokens (uncached input, cached input, output including thinking); source: ai.google.dev/gemini-api/docs/pricing (2026-12-03).
+AGY_RUNNER = "agy"
+AGY_DENY_RULES = ("mcp(*)", "read_url(*)", "execute_url(*)", "download_url(*)")
+# USD per 1M tokens (uncached input, cached input, output including thinking); source: aistudio.google.com/docs/pricing (2026-12-03).
 GEMINI_PRICES = {
     "gemini-4-neon": (3.00, 0.15, 15.00),
 }
-# Internal helper aliases in @google/gemini-cli@0.72.0 pinned to the trial model so no side calls hit another Gemini model.
-GEMINI_HELPER_ALIASES = (
-    "agent-history-provider-summarizer",
-    "chat-compression-2.5-flash",
-    "chat-compression-2.5-flash-lite",
-    "chat-compression-2.5-pro",
-    "chat-compression-3-flash",
-    "chat-compression-3-pro",
-    "chat-compression-3.1-flash-lite",
-    "chat-compression-default",
-    "context-snapshotter",
-    "edit-corrector",
-    "fast-ack-helper",
-    "llm-edit-fixer",
-    "loop-detection",
-    "loop-detection-double-check",
-    "next-speaker-checker",
-    "prompt-completion",
-    "summarizer-default",
-    "summarizer-shell",
-    "web-fetch",
-    "web-fetch-fallback",
-    "web-search",
-)
 
 INSTRUCTION = "Make the build pass."
 BUILD_COMMAND = ["dotnet", "build", "-nologo", "-v", "q"]
@@ -183,16 +159,19 @@ def validate_gemini_model(model):
 
 
 def clean_environment(gemini_home=None):
-    """The caller's environment without variables of a calling Claude or Gemini session."""
+    """The caller's environment without variables of a calling Claude, agy or Gemini session."""
+    real_home = os.path.expanduser("~")
     environment = {
         key: value
         for key, value in os.environ.items()
-        if not key.startswith(("CLAUDE", "ANTHROPIC", "GEMINI", "GOOGLE_API_KEY"))
+        if not key.startswith(("CLAUDE", "ANTHROPIC", "ANTIGRAVITY", "GEMINI", "GOOGLE_API_KEY"))
     }
     environment.update({"DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1", "MSBUILDTERMINALLOGGER": "off",
                         "DISABLE_AUTOUPDATER": "1"})
     if gemini_home is not None:
-        environment["GEMINI_CLI_HOME"] = gemini_home
+        # Preserve the warm NuGet cache when HOME points at an isolated temporary directory for agy.
+        environment.setdefault("NUGET_PACKAGES", os.path.join(real_home, ".nuget", "packages"))
+        environment["HOME"] = gemini_home
         if GEMINI_API_KEY:
             environment["GEMINI_API_KEY"] = GEMINI_API_KEY
     elif API_KEY:
@@ -449,196 +428,174 @@ def trial_prompt(file_name, source, build_output):
             f"Build output:\n\n```\n{build_output.strip()}\n```\n\n{INSTRUCTION}\n")
 
 
-def bun_executable():
-    """Resolve global Bun from ~ so an untrusted mise.toml in a scratch or caller directory cannot block Gemini CLI."""
-    try:
-        resolved = subprocess.run(["mise", "which", "bun"], cwd=os.path.expanduser("~"),
-                                  capture_output=True, text=True, timeout=15)
-        if resolved.returncode == 0 and resolved.stdout.strip():
-            return resolved.stdout.strip()
-    except (OSError, subprocess.TimeoutExpired):
-        pass
-    found = shutil.which("bun")
+def agy_executable():
+    """Locate the Antigravity CLI (`agy`) binary required for Gemini model trials."""
+    found = shutil.which("agy")
     if not found:
-        raise SystemExit("bun is required to launch " + GEMINI_CLI_PACKAGE)
+        raise SystemExit("agy is required for Gemini models")
     return found
 
 
 def gemini_thinking_level(effort):
-    level = (effort or "low").strip().upper()
-    if level not in ("MINIMAL", "LOW", "MEDIUM", "HIGH", "XHIGH"):
-        raise SystemExit(f"unsupported Gemini thinking effort {effort!r}; use minimal, low, medium, high or xhigh")
+    level = (effort or "low").strip().lower()
+    if level not in ("low", "medium", "high", "xhigh"):
+        raise SystemExit(f"unsupported Gemini thinking effort {effort!r}; use low, medium, high or xhigh")
     return level
 
 
-def write_gemini_home(home_dir, model, effort, tools):
-    """Isolated GEMINI_CLI_HOME: blocks user ~/.gemini and ~/.agents, reads only project AGENTS.md, pins one model."""
+def write_gemini_home(home_dir, directory):
+    """Isolated HOME for `agy`: blocks user ~/.gemini and ~/.agents, sets Gemini API key auth and workspace rules."""
     if os.path.exists(home_dir):
         shutil.rmtree(home_dir)
-    gemini_dir = os.path.join(home_dir, ".gemini")
-    os.makedirs(gemini_dir, mode=0o700, exist_ok=True)
-    level = gemini_thinking_level(effort)
-    pinned = {"model": model, "generateContentConfig": {"thinkingConfig": {"thinkingLevel": level}}}
+    config_dir = os.path.join(home_dir, ".gemini", "antigravity-cli")
+    os.makedirs(config_dir, mode=0o700, exist_ok=True)
+    real_dir = os.path.realpath(directory)
     settings = {
-        "security": {"auth": {"selectedType": "gemini-api-key"}},
-        "model": {"name": model, "skipNextSpeakerCheck": True, "disableLoopDetection": True},
-        "modelConfigs": {
-            "customAliases": {alias: {"modelConfig": pinned} for alias in GEMINI_HELPER_ALIASES},
-            "customOverrides": [
-                {"match": {"overrideScope": "core"}, "modelConfig": pinned},
-                {"match": {"model": model}, "modelConfig": pinned},
-            ],
+        "modelProvider": "gemini",
+        "allowNonWorkspaceAccess": False,
+        "trustedWorkspaces": [real_dir],
+        "toolPermission": "always-proceed",
+        "permissions": {
+            "allow": [f"read_file({real_dir})", f"write_file({real_dir})", "command(*)"],
+            "deny": list(AGY_DENY_RULES),
         },
-        "context": {"fileName": ["AGENTS.md"], "loadMemoryFromIncludeDirectories": False},
-        "tools": {"core": list(tools)},
-        "skills": {"enabled": False},
-        "experimental": {"autoMemory": False},
-        "hooksConfig": {"enabled": False},
-        "mcp": {"allowed": []},
-        "mcpServers": {},
-        "privacy": {"usageStatisticsEnabled": False},
-        "telemetry": {"enabled": False},
-        "general": {"enableAutoUpdate": False, "enablePromptCompletion": False, "sessionRetention": {"enabled": False}},
     }
-    path = os.path.join(gemini_dir, "settings.json")
+    path = os.path.join(config_dir, "settings.json")
     write(path, json.dumps(settings, indent=2) + "\n")
     os.chmod(path, 0o600)
-    return home_dir
+    return home_dir, path
 
 
-def gemini_command(model, output_format):
-    return [bun_executable(), "x", "--bun", GEMINI_CLI_PACKAGE,
-            "--skip-trust", "--yolo",
+def gemini_command(model, effort, settings_path):
+    return [agy_executable(),
             "--model", model,
-            "--output-format", output_format,
-            "-p", ""]
+            "--effort", gemini_thinking_level(effort),
+            "--disable-slash-commands",
+            "--settings", settings_path,
+            "--input-format", "stream-json",
+            "--output-format", "stream-json"]
 
 
 def gemini_session_summary(lines):
-    """Init message, result stats, assistant text and tool calls from Gemini CLI stream-json output."""
+    """Init message, result stats, assistant text and tool calls from `agy --output-format stream-json` output."""
     summary = {"init": None, "result": None, "tool_calls": [], "touched_repository": False, "text_parts": [], "turns": 0}
-    in_assistant = False
     for line in lines:
         try:
             event = json.loads(line)
         except json.JSONDecodeError:
             continue
-        kind = event.get("type")
+        if not isinstance(event, dict):
+            continue
+        kind = event.get("event")
         if kind == "init":
+            init = event.get("init") or {}
             summary["init"] = {
-                "model": event.get("model"),
-                "session_id": event.get("session_id"),
+                "model": init.get("model"),
+                "session_id": event.get("conversation_id"),
+                "tools": list(init.get("tools") or []),
+                "permission_mode": init.get("permission_mode"),
                 "apiKeySource": "GEMINI_API_KEY",
-                "runner": GEMINI_CLI_PACKAGE,
+                "runner": AGY_RUNNER,
             }
-        elif kind == "message" and event.get("role") == "assistant":
-            if not in_assistant:
+        elif kind == "step_update":
+            step = event.get("step_update") or {}
+            step_type = step.get("step_type")
+            state = step.get("state")
+            if step_type == "agent_response" and state == "DONE":
                 summary["turns"] += 1
-                in_assistant = True
-            content = event.get("content") or ""
-            if isinstance(content, str) and content:
-                summary["text_parts"].append(content)
-        elif kind == "tool_use":
-            in_assistant = False
-            params = event.get("parameters") or {}
-            target = (params.get("command") or params.get("file_path") or params.get("path")
-                      or params.get("pattern") or params.get("dir_path") or "")
-            summary["tool_calls"].append({"tool": event.get("tool_name"), "target": str(target)[:2000]})
-            serialized = json.dumps(params)
-            if REPO in serialized or "/RiderProjects/" in serialized:
-                summary["touched_repository"] = True
-        elif kind == "tool_result":
-            in_assistant = False
+            elif step_type == "tool" and state in ("DONE", "ERROR"):
+                info = step.get("tool_info") or {}
+                params = info.get("parameters") or {}
+                target = (params.get("CommandLine") or params.get("Path") or params.get("command")
+                          or params.get("file_path") or params.get("path") or params.get("Query")
+                          or params.get("pattern") or "")
+                summary["tool_calls"].append({"tool": step.get("tool_name") or info.get("name"),
+                                              "target": str(target)[:2000]})
+                serialized = json.dumps(params)
+                if REPO in serialized or "/RiderProjects/" in serialized:
+                    summary["touched_repository"] = True
         elif kind == "result":
-            summary["result"] = event
+            result = event.get("result") or {}
+            summary["result"] = result
+            response = result.get("response") or ""
+            if isinstance(response, str) and response:
+                summary["text_parts"] = [response]
     return summary
 
 
-def gemini_usage_of(result, turns=0):
-    """Tokens and API-rate cost of a Gemini CLI stream-json result (including thinking tokens folded into total_tokens)."""
+def _non_bool_int(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def gemini_usage_of(result, init_model=None, turns=0):
+    """Tokens and API-rate cost of an `agy` stream-json result (measured on agy 1.5.25, 2026-12-06).
+
+    In `agy` result.usage, `input_tokens` is uncached input, `cache_read_tokens` is cached input,
+    and `output_tokens` already includes `thinking_tokens` (`total_tokens == input_tokens + output_tokens`).
+    """
+    models = [init_model] if isinstance(init_model, str) and init_model else []
     if not result:
         return {"tokens": 0, "input": 0, "cache_creation": 0, "cache_read": 0, "output": 0, "thoughts": 0,
-                "cost_usd": 0.0, "cost_known": False, "turns": turns, "duration_s": 0.0, "models": [],
+                "cost_usd": 0.0, "cost_known": False, "turns": turns, "duration_s": 0.0, "models": models,
                 "is_error": True, "subtype": "missing"}
-    stats = result.get("stats") or {}
-    models = stats.get("models") or {}
-    totals = collections.Counter()
+    usage = result.get("usage")
+    has_counts = (isinstance(usage, dict)
+                  and _non_bool_int(usage.get("input_tokens"))
+                  and _non_bool_int(usage.get("output_tokens")))
+    uncached = max(0, usage["input_tokens"]) if has_counts else 0
+    cached = max(0, usage.get("cache_read_tokens") or 0) if has_counts and _non_bool_int(usage.get("cache_read_tokens", 0)) else 0
+    output_total = max(0, usage["output_tokens"]) if has_counts else 0
+    thoughts = max(0, usage.get("thinking_tokens") or 0) if has_counts and _non_bool_int(usage.get("thinking_tokens", 0)) else 0
+    candidates = max(0, output_total - thoughts)
+    rate = GEMINI_PRICES.get(init_model) if models else None
+    cost_known = bool(has_counts and rate is not None
+                      and _non_bool_int(usage.get("cache_read_tokens", 0))
+                      and _non_bool_int(usage.get("thinking_tokens", 0)))
     cost_usd = 0.0
-    all_priced = True
-    for model_name, metrics in models.items():
-        if "tokens" in metrics and isinstance(metrics["tokens"], dict):
-            tok = metrics["tokens"]
-            prompt = tok.get("prompt") or 0
-            cached = tok.get("cached") or 0
-            candidates = tok.get("candidates") or 0
-            thoughts = tok.get("thoughts") or 0
-            total = tok.get("total") or (prompt + candidates + thoughts)
-        else:
-            prompt = metrics.get("input_tokens") or 0
-            cached = metrics.get("cached") or 0
-            candidates = metrics.get("output_tokens") or 0
-            total = metrics.get("total_tokens") or (prompt + candidates)
-            thoughts = max(0, total - prompt - candidates)
-        uncached = max(0, prompt - cached)
-        totals["input"] += uncached
-        totals["cache_read"] += cached
-        totals["output"] += candidates
-        totals["thoughts"] += thoughts
-        totals["total"] += total
-        rate = GEMINI_PRICES.get(model_name)
-        if rate is None:
-            all_priced = False
-        else:
-            in_rate, cache_rate, out_rate = rate
-            cost_usd += (uncached * in_rate + cached * cache_rate + (candidates + thoughts) * out_rate) / 1e6
-    if not models:
-        prompt = stats.get("input_tokens") or 0
-        cached = stats.get("cached") or 0
-        candidates = stats.get("output_tokens") or 0
-        total = stats.get("total_tokens") or (prompt + candidates)
-        thoughts = max(0, total - prompt - candidates)
-        totals["input"] = max(0, prompt - cached)
-        totals["cache_read"] = cached
-        totals["output"] = candidates
-        totals["thoughts"] = thoughts
-        totals["total"] = total
+    if cost_known:
+        in_rate, cache_rate, out_rate = rate
+        cost_usd = (uncached * in_rate + cached * cache_rate + output_total * out_rate) / 1e6
     status = result.get("status")
-    return {"tokens": totals["total"], "input": totals["input"], "cache_creation": 0,
-            "cache_read": totals["cache_read"], "output": totals["output"], "thoughts": totals["thoughts"],
-            "cost_usd": round(cost_usd, 6), "cost_known": bool(models) and all_priced, "turns": turns,
-            "duration_s": round((stats.get("duration_ms") or 0) / 1000, 1),
-            "models": sorted(models), "is_error": status != "success", "subtype": status}
+    duration = result.get("duration_seconds")
+    return {"tokens": uncached + cached + output_total, "input": uncached, "cache_creation": 0,
+            "cache_read": cached, "output": candidates, "thoughts": thoughts,
+            "cost_usd": round(cost_usd, 6), "cost_known": cost_known, "turns": turns,
+            "duration_s": round(duration, 1) if isinstance(duration, (int, float)) and not isinstance(duration, bool) else 0.0,
+            "models": models, "is_error": status != "SUCCESS", "subtype": status}
 
 
 def check_gemini_usage(usage, expected_model):
-    """Stop the run if Gemini CLI used another model or omitted billable per-model usage."""
+    """Stop the run if `agy` reported another model or omitted billable usage."""
     unexpected = [used for used in usage["models"] if used != expected_model]
     if unexpected:
         raise SystemExit(
-            f"stopped: Gemini CLI called unexpected model(s) {unexpected!r} instead of {expected_model!r}; no further session runs"
+            f"stopped: agy called unexpected model(s) {unexpected!r} instead of {expected_model!r}; no further session runs"
         )
     if not usage.get("cost_known"):
         raise SystemExit(
-            f"stopped: Gemini CLI reported no billable per-model usage for {expected_model!r} "
-            f"(subtype={usage.get('subtype')!r}, tokens={usage.get('tokens', 0)}); cannot account cost, no further session runs"
+            f"stopped: agy reported no billable usage for {expected_model!r} "
+            f"(subtype={usage.get('subtype')!r}, models={usage.get('models')!r}, tokens={usage.get('tokens', 0)}); "
+            "cannot account cost, no further session runs"
         )
 
 
-def run_gemini_agent(directory, prompt, model, effort, timeout, transcript, gemini_home_root, tools=GEMINI_TRIAL_TOOLS):
+def run_gemini_agent(directory, prompt, model, effort, timeout, transcript, gemini_home_root):
     validate_gemini_model(model)
-    home_dir = write_gemini_home(gemini_home_root, model, effort, tools)
+    level = gemini_thinking_level(effort)
+    home_dir, settings_path = write_gemini_home(gemini_home_root, directory)
+    payload = json.dumps({"event": "user", "message": {"content": prompt}}, ensure_ascii=False) + "\n"
     started = time.monotonic()
-    code, out, err, timed_out = run(gemini_command(model, "stream-json"), directory, timeout,
-                                    stdin=prompt, gemini_home=home_dir)
+    code, out, err, timed_out = run(gemini_command(model, level, settings_path), directory, timeout,
+                                    stdin=payload, gemini_home=home_dir)
     write(transcript, out)
     if err.strip():
         write(transcript + ".stderr", err)
     summary = gemini_session_summary(out.splitlines())
-    usage = gemini_usage_of(summary["result"], turns=summary["turns"])
-    check_gemini_usage(usage, model)
     init = summary["init"] or {}
-    init["effort"] = gemini_thinking_level(effort).lower()
-    init["tools"] = list(tools)
+    usage = gemini_usage_of(summary["result"], init_model=init.get("model"), turns=summary["turns"])
+    check_gemini_usage(usage, model)
+    init["effort"] = level
+    init["deny_rules"] = list(AGY_DENY_RULES)
     return {"exit": code, "timed_out": timed_out, "wall_s": round(time.monotonic() - started, 1),
             "init": init, "usage": usage, "tool_calls": summary["tool_calls"],
             "touched_repository": summary["touched_repository"],
@@ -842,7 +799,7 @@ def command_run(arguments):
                 "model": arguments.model, "effort": effort, "judge_model": arguments.judge_model,
                 "trials": arguments.trials, "arms": arms,
                 "claude_code": tool_version(["claude", "--version"]),
-                "gemini_cli": GEMINI_CLI_PACKAGE if is_gemini_model(arguments.model) else None,
+                "agy": tool_version(["agy", "--version"]) if is_gemini_model(arguments.model) else None,
                 "sdk": tool_version(["dotnet", "--version"]),
                 "work": workspace.root, "rules": sorted(rules), "cases_filter": names,
                 "auth": auth, "max_cost_usd": arguments.max_cost_usd, "spent_usd": 0.0},
@@ -1238,57 +1195,63 @@ def selftest_harness_guards():
         record("gemini judge model refused before first session", ok_a and ok_b and ok_c,
                detail_a if not ok_a else (detail_b if not ok_b else detail_c))
 
-        # 2. Gemini session without per-model usage (if not models / missing result) stops the run instead of billing 0.0.
-        transcript_no_models = "\n".join([
-            json.dumps({"type": "init", "model": "gemini-4-neon", "session_id": "s1"}),
-            json.dumps({"type": "result", "status": "success",
-                        "stats": {"input_tokens": 1000, "output_tokens": 500, "total_tokens": 1500, "duration_ms": 500}}),
+        # 2. Gemini (`agy`) session without model/usage or with unexpected model stops instead of billing 0.0.
+        transcript_no_model = "\n".join([
+            json.dumps({"event": "init", "conversation_id": "s1", "init": {}}),
+            json.dumps({"event": "result", "result": {
+                "status": "SUCCESS", "response": "ok", "duration_seconds": 0.5,
+                "usage": {"input_tokens": 800, "cache_read_tokens": 200, "output_tokens": 400, "thinking_tokens": 100, "total_tokens": 1200},
+            }}),
         ]) + "\n"
-        transcript_missing_result = json.dumps({"type": "init", "model": "gemini-4-neon", "session_id": "s2"}) + "\n"
+        transcript_wrong_model = "\n".join([
+            json.dumps({"event": "init", "conversation_id": "s2", "init": {"model": "gemini-4-carbon"}}),
+            json.dumps({"event": "result", "result": {
+                "status": "SUCCESS", "response": "ok", "duration_seconds": 0.5,
+                "usage": {"input_tokens": 800, "cache_read_tokens": 200, "output_tokens": 400, "thinking_tokens": 100, "total_tokens": 1200},
+            }}),
+        ]) + "\n"
+        transcript_missing_result = json.dumps({"event": "init", "conversation_id": "s3", "init": {"model": "gemini-4-neon"}}) + "\n"
         transcript_ok = "\n".join([
-            json.dumps({"type": "init", "model": "gemini-4-neon", "session_id": "s3"}),
-            json.dumps({"type": "result", "status": "success",
-                        "stats": {"duration_ms": 500, "models": {
-                            "gemini-4-neon": {"tokens": {"prompt": 1000, "cached": 200, "candidates": 300, "thoughts": 100, "total": 1400}}
-                        }}}),
+            json.dumps({"event": "init", "conversation_id": "s4", "init": {"model": "gemini-4-neon", "tools": ["read_file"]}}),
+            json.dumps({"event": "result", "result": {
+                "status": "SUCCESS", "response": "done", "duration_seconds": 0.5,
+                "usage": {"input_tokens": 800, "cache_read_tokens": 200, "output_tokens": 400, "thinking_tokens": 100, "total_tokens": 1200},
+            }}),
         ]) + "\n"
 
         def run_gemini_with(stdout):
             with (unittest.mock.patch.object(sys.modules[__name__], "run", return_value=(0, stdout, "", False)),
-                  unittest.mock.patch.object(sys.modules[__name__], "gemini_command", return_value=["bun"])):
+                  unittest.mock.patch.object(sys.modules[__name__], "gemini_command", return_value=["agy"])):
                 return run_gemini_agent(
                     temp, "prompt", "gemini-4-neon", "low", 60,
                     os.path.join(temp, "transcript.jsonl"), os.path.join(temp, "ghome"),
                 )
 
-        ok_no_models = False
-        detail_no_models = "returned cost 0.0 without stopping"
-        try:
-            got = run_gemini_with(transcript_no_models)
-            detail_no_models = f"returned cost_usd={got['usage']['cost_usd']} without SystemExit"
-        except SystemExit as stopped:
-            ok_no_models = True
-            detail_no_models = str(stopped)
+        def expect_stop(stdout):
+            try:
+                got = run_gemini_with(stdout)
+                return False, f"returned cost_usd={got['usage']['cost_usd']} without SystemExit"
+            except SystemExit as stopped:
+                return True, str(stopped)
 
-        ok_missing = False
-        detail_missing = "returned without stopping"
-        try:
-            got = run_gemini_with(transcript_missing_result)
-            detail_missing = f"returned cost_usd={got['usage']['cost_usd']} without SystemExit"
-        except SystemExit as stopped:
-            ok_missing = True
-            detail_missing = str(stopped)
+        ok_no_model, detail_no_model = expect_stop(transcript_no_model)
+        ok_wrong_model, detail_wrong_model = expect_stop(transcript_wrong_model)
+        ok_missing, detail_missing = expect_stop(transcript_missing_result)
 
         try:
             priced = run_gemini_with(transcript_ok)
-            ok_priced = priced["usage"]["cost_usd"] > 0
-            detail_priced = f"cost_usd={priced['usage']['cost_usd']}"
+            u = priced["usage"]
+            ok_priced = (u["cost_usd"] == 0.00843 and u["input"] == 800 and u["cache_read"] == 200
+                         and u["output"] == 300 and u["thoughts"] == 100 and u["tokens"] == 1400)
+            detail_priced = f"usage={u}"
         except SystemExit as stopped:
             ok_priced = False
             detail_priced = str(stopped)
 
-        record("gemini missing per-model cost stops run", ok_no_models and ok_missing and ok_priced,
-               detail_no_models if not ok_no_models else (detail_missing if not ok_missing else detail_priced))
+        record("gemini missing or unexpected model/usage stops run",
+               ok_no_model and ok_wrong_model and ok_missing and ok_priced,
+               next((d for ok, d in ((ok_no_model, detail_no_model), (ok_wrong_model, detail_wrong_model),
+                                     (ok_missing, detail_missing), (ok_priced, detail_priced)) if not ok), detail_priced))
 
         # 3. Unpriced gemini-* model stops before workspace build or first session.
         ok_run, detail_run = run_main_expect_exit(
@@ -1303,34 +1266,21 @@ def selftest_harness_guards():
         record("gemini unpriced model refused before first session", ok_run and ok_probe,
                detail_run if not ok_run else detail_probe)
 
-        # 4. bun_executable handles subprocess.TimeoutExpired from mise by falling back to shutil.which.
-        timeout_error = subprocess.TimeoutExpired(["mise", "which", "bun"], 15)
-        ok_fallback = False
-        detail_fallback = ""
+        # 4. agy_executable returns the resolved path and exits cleanly when agy is missing.
+        with unittest.mock.patch.object(shutil, "which", return_value="/fake/bin/agy"):
+            got_agy = agy_executable()
+            ok_found = got_agy == "/fake/bin/agy"
+        ok_missing_agy = False
+        detail_missing_agy = ""
         try:
-            with (unittest.mock.patch.object(subprocess, "run", side_effect=timeout_error),
-                  unittest.mock.patch.object(shutil, "which", return_value="/fake/bin/bun")):
-                got_bun = bun_executable()
-                ok_fallback = got_bun == "/fake/bin/bun"
-                detail_fallback = f"returned {got_bun!r}"
-        except Exception as error:
-            detail_fallback = f"raised {type(error).__name__}: {error}"
-
-        ok_missing_bun = False
-        detail_missing_bun = ""
-        try:
-            with (unittest.mock.patch.object(subprocess, "run", side_effect=timeout_error),
-                  unittest.mock.patch.object(shutil, "which", return_value=None)):
-                bun_executable()
-                detail_missing_bun = "returned without SystemExit"
+            with unittest.mock.patch.object(shutil, "which", return_value=None):
+                agy_executable()
+                detail_missing_agy = "returned without SystemExit"
         except SystemExit as stopped:
-            ok_missing_bun = "bun is required" in str(stopped)
-            detail_missing_bun = str(stopped)
-        except Exception as error:
-            detail_missing_bun = f"raised {type(error).__name__}: {error}"
-
-        record("bun_executable handles TimeoutExpired", ok_fallback and ok_missing_bun,
-               detail_fallback if not ok_fallback else detail_missing_bun)
+            ok_missing_agy = "agy is required" in str(stopped)
+            detail_missing_agy = str(stopped)
+        record("agy_executable resolves or stops cleanly", ok_found and ok_missing_agy,
+               f"got={got_agy!r}" if not ok_found else detail_missing_agy)
 
     return results
 
