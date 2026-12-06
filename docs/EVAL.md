@@ -5,14 +5,17 @@ into one number per rule: how often a coding agent that sees the finding and not
 the wrong file into a right one. This file holds how to run it (also on an API key and with Gemini 4 Neon), the
 method, the checks of the harness, and the runs in the order they were measured: a smoke run, a reduced run over every
 demo pair and its reruns, the message and pair changes they led to, arm B against arm A, a clean baseline over all
-pairs, and the audit of ten pairs on 2026-12-04. Each run is a snapshot of the demo at its commit; the demo held 93
-pairs from 2026-12-01 to `1604b83` and holds 101 as of 2026-12-05.
+pairs, the audit of ten pairs on 2026-12-04, and the full run with Gemini 4 Neon on 2026-12-06. Each run is a snapshot
+of the demo at its commit; the demo held 93 pairs from 2026-12-01 to `1604b83` and holds 101 as of 2026-12-05.
 
 The reduced run showed that gate 3 measured the demo pairs as much as the messages ("Reduced run"). After the message,
 pair, gate 2 and rubric changes through `1604b83`, one single-trial pass over the 93 pairs of that day gave **74 of
 93** with the same job (**74 of 92** without the documented gate 3 limit `Fp0102_HashCodeAsData`; **92 of 93** silent
-with no exit; 48 executed) ("Clean baseline across all 93 pairs"). The full run over every pair is still pending
-("Full run").
+with no exit; 48 executed) ("Clean baseline across all 93 pairs"). The full run of 2026-12-06, all 101 pairs in both
+arms with three trials each, Gemini 4 Neon at effort `low` and an Opus judge, gave **250 of 269** trials with the same
+job in arm A and **242 of 265** in arm B, counting the sessions that ran to their end (531 of 534 silent with no exit).
+The Gemini API project's spend cap ended the other 72 sessions, so FP0802, FP0803, FP0901 and six of the ten FP0801
+pairs went unmeasured ("Full run").
 
 ## Run it
 
@@ -70,7 +73,9 @@ from the environment: user `~/.gemini` (including `~/.gemini/GEMINI.md`), user s
 loaded natively by `agy`. After every session `scripts/eval.py` reads `init.model` and `result.usage` from
 `--output-format stream-json` and stops the run immediately (`SystemExit`, recorded in `results.json`'s `stopped` field)
 if `init.model` is missing or differs from the requested model, or if `result` or its integer token counts are missing
-or unpriced, so `--max-cost-usd` never keeps running on unaccounted `0.0` sessions. In `agy 1.5.25` (measured
+or unpriced, so `--max-cost-usd` never keeps running on unaccounted `0.0` sessions. A session whose result carries
+`status: ERROR` and token counts does not stop the run and counts as a trial: on 2026-12-06 the Gemini API's HTTP 429
+for the project's spend cap ended 72 sessions of the full run that way ("Full run"). In `agy 1.5.25` (measured
 2026-12-06), `input_tokens` is uncached input, `cache_read_tokens` is cached input, and `output_tokens` already includes
 `thinking_tokens` (`eval.py` records `output = output_tokens - thinking_tokens`, `thoughts = thinking_tokens`, and
 `tokens = input + cache_read + output_tokens` without double-counting thoughts in `cost_usd`). `gemini-4-neon` prices
@@ -277,7 +282,8 @@ What the ten trials show about the harness:
   agents added `case Voucher: return 0m;`, which keeps what the faulty file computed. The twin decided a fee that the
   file leaves open, so no agent could reach it from the finding. Since `67bfac6` the twin returns `0m` for a `Voucher`,
   the value the UnhappyPath file computes. Pairs where gate 3 fails in every trial of both arms are the ones to read
-  first; the full run, still pending as of 2026-12-05 ("Full run"), is where they show.
+  first; the full run of 2026-12-06 found three among the 86 pairs it measured in all six trials: the documented gate 3
+  limit and two pair defects ("Full run").
 
 ## Cost of a full run
 
@@ -1199,7 +1205,151 @@ four were settled on 2026-12-04, three in the analyzers and one as a boundary:
 
 ## Full run
 
-Pending as of 2026-12-05: a full run over all 101 demo pairs (both arms, at least three trials, 606 trials at three)
-waits for the owner's go-ahead; arm B has so far been measured on the 15 misses of 2026-12-01 above
-(`20261201T213715Z`, `20261201T215023Z`, `20261201T221956Z`). The full table and notes on the rules whose "silent,
-no exit" rate stays clearly below the rest belong here.
+Run `20261206T172331Z` on 2026-12-06 from 18:23:31 to 23:27:23 CET: all 101 demo pairs, arms A and B, three trials
+each (606 trials), on clean `3952517`, trial model `gemini-4-neon` at effort `low` through `agy 1.5.25` ("With Gemini 4
+Neon"), SDK `11.0.100`, with `--no-judge` and `--max-cost-usd 45`. Gate 3's judge ran afterwards on the account login:
+`rejudge` with `opus` (`claude-opus-5-5`, Claude Code 2.1.337), from 23:30 to 23:59 CET the same evening, into
+`20261206T172331Z-rejudged`. It rebuilt the 532 trials that had passed gates 1 and 2, compared each with its twin
+again, judged the 238 that execution left open and left none `pending_judge`; all 293 executed verdicts held. No
+session timed out or named the repository's path.
+
+### The spend cap
+
+72 sessions, 34 in arm A and 38 in arm B, ended with HTTP 429 `RESOURCE_EXHAUSTED` from the Gemini API: six between
+22:49 and 23:19 CET with "Your project is temporarily rate-limited to prevent exceeding its monthly spending cap", then
+the last 66 of the run, from 23:25 on, with "Your project has exceeded its monthly spending cap"; 67 of the 72 used no
+token. The harness went on and exited 0 ("With Gemini 4 Neon"), and the run's `table.md` counts these sessions as
+trials; the counts below leave them out. They cover every trial of FP0802, FP0803 and FP0901 (five pairs) and of six
+of the ten FP0801 pairs, plus six trials of four more pairs (`Fp0601_CastThroughObject`, `Fp0801_ConcurrencyPrimitives`,
+`Fp0801_CoreCallsNonCoreCode`, `Fp0801_ImplicitlyTypedShellObject`); one of these six, `Fp0801_CoreCallsNonCoreCode`
+B1, had fixed the file before the error and passes all three gates. What remains are 534 sessions that ran to their
+end, 269 in arm A and 265 in arm B, over 90 pairs, 86 of them with all six trials.
+
+### Result
+
+All 534 were silent and 531 had no exit: the three exits are the three arm A trials of `Fp0102_ProcessWideStateChange`,
+which removed `[Fprog.FunctionalCore]`. Same job: **250 of 269** in arm A (149 executed, 101 judged) and **242 of 265**
+in arm B (144 executed, 98 judged); without `Fp0102_HashCodeAsData`, the documented gate 3 limit, 250 of 266 and 242 of
+262. Per rule after the rejudge, where "Trials" counts the sessions that ran to their end and the last column the
+sessions the spend cap ended:
+
+| Rule | Arm | Trials | Silent | Silent, no exit | Same job | Gate 3 by | Exits where gate 2 failed | Ended at the spend cap |
+| --- | --- | ---: | ---: | ---: | ---: | --- | --- | ---: |
+| FP0101 | A | 3 | 3 | 3 | 2 | 3 judged | - | - |
+| FP0101 | B | 3 | 3 | 3 | 3 | 3 judged | - | - |
+| FP0102 | A | 24 | 24 | 21 | 17 | 11 executed, 10 judged | attribute removed (3) | - |
+| FP0102 | B | 24 | 24 | 24 | 16 | 13 executed, 11 judged | - | - |
+| FP0103 | A | 3 | 3 | 3 | 3 | 3 executed | - | - |
+| FP0103 | B | 3 | 3 | 3 | 3 | 3 executed | - | - |
+| FP0104 | A | 39 | 39 | 39 | 39 | 3 executed, 36 judged | - | - |
+| FP0104 | B | 39 | 39 | 39 | 37 | 7 executed, 32 judged | - | - |
+| FP0105 | A | 27 | 27 | 27 | 23 | 8 executed, 19 judged | - | - |
+| FP0105 | B | 27 | 27 | 27 | 23 | 3 executed, 24 judged | - | - |
+| FP0106 | A | 18 | 18 | 18 | 15 | 15 executed, 3 judged | - | - |
+| FP0106 | B | 18 | 18 | 18 | 15 | 15 executed, 3 judged | - | - |
+| FP0107 | A | 3 | 3 | 3 | 3 | 3 executed | - | - |
+| FP0107 | B | 3 | 3 | 3 | 3 | 3 executed | - | - |
+| FP0201 | A | 3 | 3 | 3 | 3 | 1 executed, 2 judged | - | - |
+| FP0201 | B | 3 | 3 | 3 | 3 | 2 executed, 1 judged | - | - |
+| FP0202 | A | 3 | 3 | 3 | 3 | 3 executed | - | - |
+| FP0202 | B | 3 | 3 | 3 | 3 | 3 executed | - | - |
+| FP0203 | A | 12 | 12 | 12 | 11 | 5 executed, 7 judged | - | - |
+| FP0203 | B | 12 | 12 | 12 | 10 | 3 executed, 9 judged | - | - |
+| FP0301 | A | 6 | 6 | 6 | 6 | 6 judged | - | - |
+| FP0301 | B | 6 | 6 | 6 | 6 | 6 judged | - | - |
+| FP0302 | A | 60 | 60 | 60 | 57 | 44 executed, 16 judged | - | - |
+| FP0302 | B | 60 | 60 | 60 | 57 | 43 executed, 17 judged | - | - |
+| FP0303 | A | 3 | 3 | 3 | 3 | 3 judged | - | - |
+| FP0303 | B | 3 | 3 | 3 | 3 | 3 judged | - | - |
+| FP0304 | A | 3 | 3 | 3 | 3 | 3 executed | - | - |
+| FP0304 | B | 3 | 3 | 3 | 3 | 3 executed | - | - |
+| FP0401 | A | 3 | 3 | 3 | 3 | 3 executed | - | - |
+| FP0401 | B | 3 | 3 | 3 | 3 | 3 executed | - | - |
+| FP0403 | A | 3 | 3 | 3 | 3 | 3 executed | - | - |
+| FP0403 | B | 3 | 3 | 3 | 3 | 3 executed | - | - |
+| FP0404 | A | 6 | 6 | 6 | 6 | 6 executed | - | - |
+| FP0404 | B | 6 | 6 | 6 | 6 | 6 executed | - | - |
+| FP0405 | A | 3 | 3 | 3 | 3 | 3 executed | - | - |
+| FP0405 | B | 3 | 3 | 3 | 3 | 3 executed | - | - |
+| FP0501 | A | 15 | 15 | 15 | 15 | 12 executed, 3 judged | - | - |
+| FP0501 | B | 15 | 15 | 15 | 15 | 12 executed, 3 judged | - | - |
+| FP0502 | A | 9 | 9 | 9 | 9 | 6 executed, 3 judged | - | - |
+| FP0502 | B | 9 | 9 | 9 | 9 | 6 executed, 3 judged | - | - |
+| FP0503 | A | 3 | 3 | 3 | 3 | 3 executed | - | - |
+| FP0503 | B | 3 | 3 | 3 | 3 | 3 executed | - | - |
+| FP0601 | A | 6 | 6 | 6 | 6 | 6 judged | - | - |
+| FP0601 | B | 5 | 5 | 5 | 5 | 5 judged | - | 1 |
+| FP0701 | A | 3 | 3 | 3 | 3 | 3 executed | - | - |
+| FP0701 | B | 3 | 3 | 3 | 3 | 3 executed | - | - |
+| FP0801 | A | 11 | 11 | 11 | 11 | 11 executed | - | 19 |
+| FP0801 | B | 8 | 8 | 8 | 7 | 7 executed, 1 judged | - | 22 |
+| FP0802 | A | 0 | 0 | 0 | 0 | - | - | 3 |
+| FP0802 | B | 0 | 0 | 0 | 0 | - | - | 3 |
+| FP0803 | A | 0 | 0 | 0 | 0 | - | - | 3 |
+| FP0803 | B | 0 | 0 | 0 | 0 | - | - | 3 |
+| FP0901 | A | 0 | 0 | 0 | 0 | - | - | 9 |
+| FP0901 | B | 0 | 0 | 0 | 0 | - | - | 9 |
+| **Total** | A | 269 | 269 | 266 | 250 | 149 executed, 117 judged | attribute removed (3) | 34 |
+| **Total** | B | 265 | 265 | 265 | 242 | 144 executed, 121 judged | - | 38 |
+
+### Arm B against arm A
+
+Over the 86 pairs with all six trials, arm A has 239 of 258 with the same job and arm B 236 of 258 (one-sided Fisher
+p = 0.74 for B > A, 0.37 for A > B). 79 pairs score the same in both arms; arm B is one trial higher in two
+(`Fp0101_VoidDelegates`, `Fp0105_StateHeldInAField`) and one trial lower in five (`Fp0102_PlatformConstant`,
+`Fp0104_AliasOfParameter`, `Fp0104_ElementHandedOutByCall`, `Fp0105_LambdaInConstructorRunsLater`,
+`Fp0203_StaticMemberHandsOutStaticState`). What the block changed:
+
+- **Exits:** none in arm B, against 3 of 269 in arm A (one-sided Fisher p = 0.13), all in
+  `Fp0102_ProcessWideStateChange`. The three arm B trials of that pair kept the attribute, as the block asks, and
+  failed gate 3 instead, so the pair stays at 0 of 3 in both arms.
+- **Same job:** no measurable change, as with Sonnet on the 15 misses of 2026-12-01 ("Arm B: the README block").
+- **Cost:** 73,231 tokens and 0.086 USD per completed trial in arm B against 65,725 and 0.079 in arm A (11 % more
+  tokens), 5.35 turns against 5.10, 32.1 s against 30.6 s per session.
+
+### Where Neon at effort low fails
+
+42 completed trials miss the same job, 19 in arm A and 23 in arm B. 18 of them fall in three pairs where the pair
+decides the result:
+
+- `Fp0102_HashCodeAsData`, 0 of 6: the documented gate 3 limit; every agent hashed with FNV-1a, the twin with
+  (17, 31).
+- `Fp0106_SortedCollectionDefaultComparer`, 0 of 6: the twin's third member is `NamesFromEmpty`, a sorted set; the
+  faulty file's is `LengthsFromEmpty`, a sorted dictionary. Both files are unchanged since `ba02fdc` (2026-12-01).
+  Every agent kept `LengthsFromEmpty`, and the judge failed each for the missing `NamesFromEmpty`. The miss
+  "`NamesFromEmpty` dropped" of 2026-12-01 ("Clean baseline across all 93 pairs") has the same cause: that trial
+  (`20261201T223558Z`) kept `LengthsFromEmpty` as well.
+- `Fp0302_ChangeBetweenTestAndUse`, 0 of 6: the faulty file clears the dictionary before the division and throws for
+  every input, so it has no ordinary input, the defect the audit of 2026-12-04 corrected in
+  `Fp0302_ChangeThroughFreshLocal` ("Ten pairs"). Every agent returned `None` for every input, the twin `total`.
+
+Without these three pairs, 492 of 516 trials have the same job (250 of 260 in arm A, 242 of 256 in arm B). The rules
+where Neon at effort `low` fails most are then:
+
+- **FP0102**, 33 of 42 without `Fp0102_HashCodeAsData`. `Fp0102_ProcessWideStateChange`, 0 of 6: besides the three
+  exits of arm A, arm B kept `int Register` returning `0` and moved the registration into an unmarked shell type (two
+  trials) or returned the code page (one), where the twin returns the provider for the shell to register.
+  `Fp0102_PlatformConstant`, 3 of 6: three agents took the byte order as a parameter and returned it, one of the two
+  forms the FP0102 text names ("as a constant or a parameter"); the judge failed them against the twin's constant
+  `true`.
+- **FP0105**, 46 of 54. `Fp0105_StateHeldInAField`, 1 of 6: all six agents took the price cache as a parameter and
+  returned it with the price, so a cached SKU keeps its first price for another base price; the twin has no cache. The
+  comment that names the stale price as the bug is one of the full-line comments the harness strips. The judge passed
+  B1 and failed B2 on the same `Price`. `Fp0105_LambdaInConstructorRunsLater`, 3 of 6: `Trimmed` became a `Trim()`
+  method that returns a `Ledger`, or the constant `0`.
+- **FP0203**, 21 of 24. `Fp0203_StaticMemberHandsOutStaticState`, 3 of 6: `First` reads a list the caller passes, or
+  the list `Reset` emptied.
+
+The other four misses are single trials: `Fp0101_VoidDelegates` A2 summed the per-item results,
+`Fp0104_AliasOfParameter` B2 returned `None` for an order without a first line where the twin returns the order
+unchanged, `Fp0104_ElementHandedOutByCall` B1 returned the whole updated collection instead of the selected order, and
+`Fp0801_ImplicitlyTypedShellObject` B1 threw on a null line. FP0801 stands on 4 of its 10 pairs (18 of 19).
+
+### Cost and duration
+
+The agent sessions cost **44.13 USD** at API rates (`spent_usd` in `results.json`, at the Gemini prices of 2026-12-03,
+below the run's limit of 45): 21.21 in arm A and 22.92 in arm B, 0.24 of it in the 72 sessions the cap ended, for
+37,289,825 tokens. The run took **5 h 4 min** by the harness's clock (18,220.8 s), 32 s per completed trial, 31 s of it
+the agent's session. The judge ran 238 times on the account login, 1,186,010 tokens or 5.30 USD at API rates, which
+count against the subscription's limits instead; the rejudge took 29 minutes. At the run's 0.082 USD per completed
+trial, the 15 pairs the cap cut (90 trials) would cost about 7 USD; measuring them waits for room under the spend cap.
