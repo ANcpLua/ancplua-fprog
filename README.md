@@ -85,10 +85,15 @@ in the core fails the build with no further setup. For code that coding agents w
 build then means the enabled checks passed. The analyzers trust delegate targets and interface implementations at
 the call site. For example, an injected `Func<int>` can read the clock when the core invokes it.
 
-Written as the messages say, the same class is silent. Its project defines `FPROG_TYPES` ("No value" below):
+Written as the messages say, the same file is silent. Its project defines `FPROG_TYPES` ("No value" below):
 
 ```csharp
+using System.Collections.Immutable;
 using Fprog;
+
+[assembly: Fprog.FunctionalCore]
+
+public sealed record Order(string Id, ImmutableArray<decimal> Lines);
 
 public static class Orders
 {
@@ -118,14 +123,20 @@ from source into a project that defines `FPROG_TYPES`:
 ```
 
 ```csharp
-public static Result<int, string> Share(int total, int parts)
-    => parts > 0 ? new Ok<int>(total / parts) : new Error<string>("no parts");
+using System.Globalization;
+using Fprog;
 
-public static string Show(Option<decimal> first) => first switch
+public static class Values
 {
-    Some<decimal> line => line.Value.ToString(CultureInfo.InvariantCulture),
-    None => "no lines",
-};
+    public static Result<int, string> Share(int total, int parts)
+        => parts > 0 ? new Ok<int>(total / parts) : new Error<string>("no parts");
+
+    public static string Show(Option<decimal> first) => first switch
+    {
+        Some<decimal> line => line.Value.ToString(CultureInfo.InvariantCulture),
+        None => "no lines",
+    };
+}
 ```
 
 The types are `public` because they cross project boundaries. Define `FPROG_TYPES` in the project that owns the
