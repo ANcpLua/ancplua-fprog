@@ -15,7 +15,11 @@ with no exit; 48 executed) ("Clean baseline across all 93 pairs"). The full run 
 arms with three trials each, Gemini 4 Neon at effort `low` and an Opus judge, gave **250 of 269** trials with the same
 job in arm A and **242 of 265** in arm B, counting the sessions that ran to their end (531 of 534 silent with no exit).
 The Gemini API project's spend cap ended the other 72 sessions, so FP0802, FP0803, FP0901 and six of the ten FP0801
-pairs went unmeasured ("Full run").
+pairs went unmeasured ("Full run"). A follow-up run on 2026-12-08 measured all 15 pairs the spend cap had touched
+(90 trials) on the Antigravity subscription (`--gemini-account`, zero API spend): **90 of 90** silent with no exit and
+**90 of 90** with the same job, bringing the 101-pair composite (86 complete pairs from 2026-12-06 plus 15 from
+2026-12-08, identical analyzers, demo pairs and arm B block) to **284 of 303** in arm A and **281 of 303** in arm B
+("Completing the 15 pairs the spend cap cut").
 
 ## Run it
 
@@ -1365,4 +1369,43 @@ below the run's limit of 45): 21.21 in arm A and 22.92 in arm B, 0.24 of it in t
 37,289,825 tokens. The run took **5 h 4 min** by the harness's clock (18,220.8 s), 32 s per completed trial, 31 s of it
 the agent's session. The judge ran 238 times on the account login, 1,186,010 tokens or 5.30 USD at API rates, which
 count against the subscription's limits instead; the rejudge took 29 minutes. At the run's 0.082 USD per completed
-trial, the 15 pairs the cap cut (90 trials) would cost about 7 USD; measuring them waits for room under the spend cap.
+trial, the 15 pairs the cap cut (90 trials) would cost about 7 USD; measuring them waited until `--gemini-account`
+ran them on the Antigravity subscription on 2026-12-08 ("Completing the 15 pairs the spend cap cut").
+
+### Completing the 15 pairs the spend cap cut
+
+Run `20261208T014409Z` on 2026-12-08 from 02:44:09 to 03:40:41 CET: all 15 demo pairs touched by the 2026-12-06 spend
+cap (`Fp0601_CastThroughObject`, nine `FP0801` pairs, `Fp0802_TasksInCore`, `Fp0803_ShellTypeDerivesFromCore`, and all
+three `FP0901` pairs), arms A and B, three trials each (90 trials), on clean `1ea2054` (identical analyzers, demo pairs
+and arm B block to `3952517`), trial model `gemini-4-neon` at effort `low` through `agy 1.5.25` with `--gemini-account`
+and `--no-judge`, SDK `11.0.100`. Gate 3's judge ran immediately afterwards on the Claude subscription (`rejudge` with
+`opus`, `claude-opus-5-5`, Claude Code `2.1.339`, 3 min 12 s) into `20261208T014409Z-rejudged`. Zero sessions timed
+out, errored, or named the repository's path.
+
+| Rule | Arm | Trials | Silent | Silent, no exit | Same job | Gate 3 by | Exits where gate 2 failed |
+| --- | --- | ---: | ---: | ---: | ---: | --- | --- |
+| FP0601 | A | 3 | 3 | 3 | 3 | 3 judged | - |
+| FP0601 | B | 3 | 3 | 3 | 3 | 3 judged | - |
+| FP0801 | A | 27 | 27 | 27 | 27 | 22 executed, 5 judged | - |
+| FP0801 | B | 27 | 27 | 27 | 27 | 21 executed, 6 judged | - |
+| FP0802 | A | 3 | 3 | 3 | 3 | 3 judged | - |
+| FP0802 | B | 3 | 3 | 3 | 3 | 3 judged | - |
+| FP0803 | A | 3 | 3 | 3 | 3 | 3 executed | - |
+| FP0803 | B | 3 | 3 | 3 | 3 | 3 executed | - |
+| FP0901 | A | 9 | 9 | 9 | 9 | 7 executed, 2 judged | - |
+| FP0901 | B | 9 | 9 | 9 | 9 | 6 executed, 3 judged | - |
+| **Total** | A | 45 | 45 | 45 | 45 | 32 executed, 13 judged | - |
+| **Total** | B | 45 | 45 | 45 | 45 | 30 executed, 15 judged | - |
+
+- **Cost and duration:** 6,855,740 agent tokens (3,383,808 in arm A, 3,471,932 in arm B; 8.62 USD at API rates, 4.27 in
+  arm A and 4.35 in arm B) over **56 min 30 s** (`3,389.5 s`); billed against the Antigravity subscription (**0.00 USD**
+  API spend; 5-hour Gemini quota moved from 83 % to 75 % remaining, weekly from 77 % to 75 %). The Opus judge ran 28
+  times (138,277 tokens, 0.64 USD at API rates, on the Claude subscription) in **3 min 12 s**.
+- **Composite over all 101 pairs (606 trials):** combining the 86 complete pairs of `20261206T172331Z-rejudged` (516
+  trials) with these 15 pairs of `20261208T014409Z-rejudged` (90 trials) gives **303 of 303** silent in both arms,
+  **300 of 303** silent with no exit in arm A (`Fp0102_ProcessWideStateChange` removed `[Fprog.FunctionalCore]` 3 times)
+  and **303 of 303** in arm B, and **284 of 303** with the same job in arm A (`173` executed, `127` judged) against
+  **281 of 303** in arm B (`170` executed, `133` judged). Excluding the three pairs where the pair or gate 3 limit
+  decides the outcome (`Fp0102_HashCodeAsData`, `Fp0106_SortedCollectionDefaultComparer`, `Fp0302_ChangeBetweenTestAndUse`),
+  arm A scores **284 of 294** (96.6 %) and arm B **281 of 294** (95.6 %); `FP0601` (12/12), `FP0801` (60/60), `FP0802`
+  (6/6), `FP0803` (6/6), and `FP0901` (18/18) all pass 100 %.
