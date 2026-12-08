@@ -2,7 +2,7 @@
 
 Each rule and its diagnostic span are defined in its file under [rules](rules), the scope in
 [model/scope.md](model/scope.md); [CLAUDE.md](../CLAUDE.md) lists them. The analyzers compile
-against Roslyn 5.12.0, the version used by the pinned .NET 11.0.100 SDK and the test host. The tests use C# 15
+against Roslyn 5.12.0, the version used by the pinned .NET 11.0.101 SDK and the test host. The tests use C# 15
 and the .NET 11 reference assemblies. FP0107 also tests the memory-safety preview by opting into `Preview`
 and `updated-memory-safety-rules` in the test host.
 

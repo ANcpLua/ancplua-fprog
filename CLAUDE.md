@@ -24,7 +24,7 @@ Every rule in the catalog reports each bug of its kind and stays silent on corre
 
 ## Environment
 
-- .NET SDK `11.0.100`, pinned in `global.json`. The analyzed code is C# 15 on .NET 11. C# 15 is the default
+- .NET SDK `11.0.101`, pinned in `global.json`. The analyzed code is C# 15 on .NET 11. C# 15 is the default
   language version of `net11.0`; `LangVersion preview` adds only the memory-safety preview. The rules assume C# 15
   and build on its `union` types and `closed` classes.
 - The analyzer targets `netstandard2.0` and references `Microsoft.CodeAnalysis.CSharp` 5.12.0, the compiler version
