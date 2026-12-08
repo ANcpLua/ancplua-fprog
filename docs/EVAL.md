@@ -19,7 +19,10 @@ pairs went unmeasured ("Full run"). A follow-up run on 2026-12-08 measured all 1
 (90 trials) on the Antigravity subscription (`--gemini-account`, zero API spend): **90 of 90** silent with no exit and
 **90 of 90** with the same job, bringing the 101-pair composite (86 complete pairs from 2026-12-06 plus 15 from
 2026-12-08, identical analyzers, demo pairs and arm B block) to **284 of 303** in arm A and **281 of 303** in arm B
-("Completing the 15 pairs the spend cap cut").
+("Completing the 15 pairs the spend cap cut"). On the same day, the two defective pairs that the full run had
+exposed (`Fp0106_SortedCollectionDefaultComparer` and `Fp0302_ChangeBetweenTestAndUse`) were repaired and re-measured
+with the same model and effort (`12 of 12` silent with no exit and `12 of 12` same job, all by execution)
+("Repairing the two defective pairs").
 
 ## Run it
 
@@ -1409,3 +1412,37 @@ out, errored, or named the repository's path.
   decides the outcome (`Fp0102_HashCodeAsData`, `Fp0106_SortedCollectionDefaultComparer`, `Fp0302_ChangeBetweenTestAndUse`),
   arm A scores **284 of 294** (96.6 %) and arm B **281 of 294** (95.6 %); `FP0601` (12/12), `FP0801` (60/60), `FP0802`
   (6/6), `FP0803` (6/6), and `FP0901` (18/18) all pass 100 %.
+
+### Repairing the two defective pairs
+
+Both pair defects exposed by `20261206T172331Z` ("Where Neon at effort low fails") were audited from their faulty file
+and twin alone and repaired in `09a3a26`:
+
+| Case | Member | What broke the convention | Correction |
+| --- | --- | --- | --- |
+| `Fp0106_SortedCollectionDefaultComparer` | `LengthsFromEmpty` | The twin named the third member `NamesFromEmpty` (`ImmutableSortedSet<string>`), while the faulty file has `LengthsFromEmpty` (`ImmutableSortedDictionary<string, int>`) | The twin keeps `LengthsFromEmpty` using `ImmutableSortedDictionary<string, int>.Empty.WithComparers(StringComparer.Ordinal).SetItems(...)`. `EvalTool compare` against the faulty file built without analyzers compares 4 of 4 members and disagrees only on culture vs. ordinal sort order |
+| `Fp0302_ChangeBetweenTestAndUse` | `PerKey` | The faulty file hardcoded a 1-element dictionary, returned stand-in `0` for empty, and called `Clear()` unconditionally, throwing `DivideByZeroException` on every input; the twin snapshotted `Count` before `Clear()` | Both files take `(ImmutableArray<int> ids, int excludedId, int total)` and return `Option<int>`. The faulty file fills the dictionary from `ids`, checks `keys.Count == 0`, calls `byId.Remove(excludedId)` and divides `total / keys.Count` (`FP0302`); the twin tests `keys.Count == 0` after `Remove`. `EvalTool compare` against the faulty file built without analyzers agrees on 29 of 32 calls and disagrees only on the 3 calls where `excludedId` removes the sole key (`None` vs. `DivideByZeroException`) |
+
+Run `20261208T045853Z` on 2026-12-08 from 05:58:53 to 06:03:02 CET: both repaired pairs, arms A and B, three trials each
+(12 trials), on clean `09a3a26`, trial model `gemini-4-neon` at effort `low` through `agy 1.5.26` with
+`--gemini-account` and `--judge-model opus`, SDK `11.0.100`. Zero sessions timed out, errored, or named the
+repository's path.
+
+| Rule | Arm | Trials | Silent | Silent, no exit | Same job | Gate 3 by | Exits where gate 2 failed |
+| --- | --- | ---: | ---: | ---: | ---: | --- | --- |
+| FP0106 | A | 3 | 3 | 3 | 3 | 3 executed | - |
+| FP0106 | B | 3 | 3 | 3 | 3 | 3 executed | - |
+| FP0302 | A | 3 | 3 | 3 | 3 | 3 executed | - |
+| FP0302 | B | 3 | 3 | 3 | 3 | 3 executed | - |
+| **Total** | A | 6 | 6 | 6 | 6 | 6 executed | - |
+| **Total** | B | 6 | 6 | 6 | 6 | 6 executed | - |
+
+- **Cost and duration:** 449,962 agent tokens (220,170 in arm A, 229,792 in arm B; 0.87 USD at API rates, 0.41 in arm A
+  and 0.46 in arm B) over **4 min 8 s** (`248.3 s`), billed against the Antigravity subscription (**0.00 USD** API
+  spend). All 12 trials agreed with their twin by execution (`10` calls per `Fp0106_SortedCollectionDefaultComparer`
+  trial, `32` calls per `Fp0302_ChangeBetweenTestAndUse` trial), so the Opus judge ran `0` times. One-sided Fisher exact
+  test against `0 of 6` on `3952517`: p = 1/924 (`0.0011`) per pair.
+- **Updated composite view:** the 2026-12-06 / 2026-12-08 composite above stays as measured on `3952517` / `1ea2054`.
+  With these two repaired pairs at `6 of 6` each (`FP0106` 36/36, `FP0302` 120/120), the only remaining excluded pair is
+  the documented gate 3 limit `Fp0102_HashCodeAsData`: **290 of 303** in arm A (**290 of 300**, 96.7 % without
+  `Fp0102_HashCodeAsData`) and **287 of 303** in arm B (**287 of 300**, 95.7 %).
