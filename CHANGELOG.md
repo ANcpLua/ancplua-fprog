@@ -3,6 +3,13 @@
 What each release changes for a project that references the package. The exact definition of every rule is in its
 file under [docs/rules](docs/rules).
 
+## 0.16.1
+
+The analyzers are the same as in 0.16.0; a build that passed with 0.16.0 passes with 0.16.1. The README that
+nuget.org shows with the package changed: the examples of a silent file and of "No value" are whole files that
+compile as printed, with their `using` lines, the `[assembly: Fprog.FunctionalCore]` mark and the class around the
+two methods. Before, both were fragments that did not compile when copied.
+
 ## 0.16.0
 
 FP0104, FP0105 and FP0102 are errors in the core, so a core with one of the uses below fails to build after the
