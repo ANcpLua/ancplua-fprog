@@ -62,20 +62,25 @@ When `--model` (`MODEL`) starts with `gemini-` (for example `gemini-4-neon`), `s
 optimized for Gemini 4 Neon) instead of `claude -p`. Before any session starts, `scripts/eval.py` refuses any
 `gemini-*` model that has no entry in `GEMINI_PRICES` and refuses any `gemini-*` `--judge-model` (also for `rescore`
 and `rejudge`, and a `gemini-*` `selftest --model`, which names the judge there). `FPROG_EVAL_GEMINI_API_KEY_FILE` is
-required and stops before any session if unset, unreadable or empty (`make` never sets it). Each trial gets its own
+required unless `--gemini-account` is passed, and stops before any session if unset, unreadable or empty (`make` never
+sets it). Passing `--gemini-account` authenticates `agy` with the local Antigravity subscription OAuth token
+(`~/.gemini/antigravity-cli/antigravity-oauth-token`, copied `0600` into each trial's isolated `HOME` with
+`installation_id` and `jetski_state.pbtxt`, without `"modelProvider": "gemini"` or `GEMINI_API_KEY`) and refuses to run
+if `FPROG_EVAL_GEMINI_API_KEY_FILE` is also set; `results.json` records `auth: "gemini_account"` while keeping
+API-equivalent `cost_usd` estimates. Each trial gets its own
 isolated `HOME` outside the project folder (`0600` `.gemini/antigravity-cli/settings.json`), with `NUGET_PACKAGES`
 preserved to the real `~/.nuget/packages` so `dotnet build` keeps the local cache and `CLAUDE*`/`ANTIGRAVITY*` stripped
 from the environment: user `~/.gemini` (including `~/.gemini/GEMINI.md`), user skills, hooks and MCP servers stay out,
-`--disable-slash-commands` disables slash-command expansion, `modelProvider` is `"gemini"`, `allowNonWorkspaceAccess` is
+`--disable-slash-commands` disables slash-command expansion, `modelProvider` is `"gemini"` (API-key runs only), `allowNonWorkspaceAccess` is
 `false`, `permissions.allow` scopes `read_file` and `write_file` to the trial folder (with `command(*)` for
 `dotnet build`), `permissions.deny` blocks `mcp(*)`, `read_url(*)`, `execute_url(*)` and `download_url(*)`, and
 `--effort` sets the thinking level (`low`, `medium`, `high` or `xhigh`; default `low`). Arm B's project `AGENTS.md` is
-loaded natively by `agy`. After every session `scripts/eval.py` reads `init.model` and `result.usage` from
+loaded natively by `agy`. After every session `scripts/eval.py` reads `init.model`, `result.status` and `result.usage` from
 `--output-format stream-json` and stops the run immediately (`SystemExit`, recorded in `results.json`'s `stopped` field)
-if `init.model` is missing or differs from the requested model, or if `result` or its integer token counts are missing
-or unpriced, so `--max-cost-usd` never keeps running on unaccounted `0.0` sessions. A session whose result carries
-`status: ERROR` and token counts does not stop the run and counts as a trial: on 2026-12-06 the Gemini API's HTTP 429
-for the project's spend cap ended 72 sessions of the full run that way ("Full run"). In `agy 1.5.25` (measured
+if `init.model` is missing or differs from the requested model, if `status` is not `SUCCESS` (added 2026-12-08 so HTTP 429
+or quota errors stop the run instead of continuing through 72 errored sessions as happened on 2026-12-06), or if `result`
+or its integer token counts are missing or unpriced, so `--max-cost-usd` never keeps running on unaccounted `0.0`
+sessions. In `agy 1.5.25` (measured
 2026-12-06), `input_tokens` is uncached input, `cache_read_tokens` is cached input, and `output_tokens` already includes
 `thinking_tokens` (`eval.py` records `output = output_tokens - thinking_tokens`, `thoughts = thinking_tokens`, and
 `tokens = input + cache_read + output_tokens` without double-counting thoughts in `cost_usd`). `gemini-4-neon` prices
@@ -89,7 +94,15 @@ FPROG_EVAL_GEMINI_API_KEY_FILE="$(vitals keys path neon-review)" \
 FPROG_EVAL_GEMINI_API_KEY_FILE="$(vitals keys path neon-review)" \
   python3 -B scripts/eval.py run --cases Fp0302_Division --arms A --trials 1 \
     --model gemini-4-neon --effort low --judge-model opus --max-cost-usd 1
+python3 -B scripts/eval.py probe --model gemini-4-neon --effort low --gemini-account
 ```
+
+Measured 2026-12-08 on `agy 1.5.25` with `--gemini-account` (`gemini-4-neon`, `effort: low`, `init.model` confirmed as
+`gemini-4-neon`, `apiKeySource: antigravity_account`):
+
+- `probe` (arm B): saw only `<work>/probe/AGENTS.md` (`## Functional core`), zero `~/.gemini/GEMINI.md`, zero user
+  skills (only `agy`'s six built-in skills), zero MCP tools, zero hooks. Usage: 2,960 uncached input, 7,257 cached
+  input, 355 output, 946 thoughts (11,518 total), 9.0 s, **0.029 USD** at API rates (counted against subscription quota).
 
 Measured 2026-12-06 on `agy 1.5.25` with key `neon-review` (`gemini-4-neon`, `effort: low`, `init.model` confirmed as
 `gemini-4-neon`):

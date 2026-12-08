@@ -63,9 +63,11 @@ RUBRIC = os.path.join(EVAL, "rubric.md")
 ANALYZER_PROJECT = os.path.join(REPO, "ANcpLua.Fprog.Analyzers", "ANcpLua.Fprog.Analyzers.csproj")
 FPROG_TYPES = os.path.join(REPO, "ANcpLua.Fprog.Analyzers", "contentFiles", "FprogTypes.cs")
 ARTIFACTS = os.path.join(REPO, "artifacts", "eval")
-# Set in main() from FPROG_EVAL_API_KEY_FILE / FPROG_EVAL_GEMINI_API_KEY_FILE; None means unset.
+# Set in main() from FPROG_EVAL_API_KEY_FILE / FPROG_EVAL_GEMINI_API_KEY_FILE / --gemini-account; None means unset.
 API_KEY = None
 GEMINI_API_KEY = None
+GEMINI_ACCOUNT = False
+AGY_AUTH_FILES = ("antigravity-oauth-token", "installation_id", "jetski_state.pbtxt")
 
 AGY_RUNNER = "agy"
 AGY_DENY_RULES = ("mcp(*)", "read_url(*)", "execute_url(*)", "download_url(*)")
@@ -443,15 +445,30 @@ def gemini_thinking_level(effort):
     return level
 
 
-def write_gemini_home(home_dir, directory):
-    """Isolated HOME for `agy`: blocks user ~/.gemini and ~/.agents, sets Gemini API key auth and workspace rules."""
+def load_gemini_auth(required=False, use_account=False):
+    """Resolve Gemini auth: API key file (default) or local Antigravity OAuth subscription (--gemini-account)."""
+    key_env = os.environ.get("FPROG_EVAL_GEMINI_API_KEY_FILE")
+    if use_account:
+        if key_env:
+            raise SystemExit(
+                "FPROG_EVAL_GEMINI_API_KEY_FILE cannot be combined with --gemini-account; choose one auth source"
+            )
+        token_path = os.path.join(os.path.expanduser("~"), ".gemini", "antigravity-cli", "antigravity-oauth-token")
+        if not os.path.isfile(token_path) or os.path.getsize(token_path) == 0:
+            raise SystemExit(f"--gemini-account requires a signed-in agy OAuth token at {token_path}")
+        return None, True
+    key = load_key_file("FPROG_EVAL_GEMINI_API_KEY_FILE", required=required)
+    return key, False
+
+
+def write_gemini_home(home_dir, directory, use_account=False):
+    """Isolated HOME for `agy`: blocks user ~/.gemini and ~/.agents, sets API key or account auth and workspace rules."""
     if os.path.exists(home_dir):
         shutil.rmtree(home_dir)
     config_dir = os.path.join(home_dir, ".gemini", "antigravity-cli")
     os.makedirs(config_dir, mode=0o700, exist_ok=True)
     real_dir = os.path.realpath(directory)
     settings = {
-        "modelProvider": "gemini",
         "allowNonWorkspaceAccess": False,
         "trustedWorkspaces": [real_dir],
         "toolPermission": "always-proceed",
@@ -460,6 +477,16 @@ def write_gemini_home(home_dir, directory):
             "deny": list(AGY_DENY_RULES),
         },
     }
+    if use_account:
+        src_dir = os.path.join(os.path.expanduser("~"), ".gemini", "antigravity-cli")
+        for filename in AGY_AUTH_FILES:
+            src = os.path.join(src_dir, filename)
+            if os.path.isfile(src):
+                dst = os.path.join(config_dir, filename)
+                shutil.copy2(src, dst)
+                os.chmod(dst, 0o600)
+    else:
+        settings["modelProvider"] = "gemini"
     path = os.path.join(config_dir, "settings.json")
     write(path, json.dumps(settings, indent=2) + "\n")
     os.chmod(path, 0o600)
@@ -476,7 +503,7 @@ def gemini_command(model, effort, settings_path):
             "--output-format", "stream-json"]
 
 
-def gemini_session_summary(lines):
+def gemini_session_summary(lines, use_account=False):
     """Init message, result stats, assistant text and tool calls from `agy --output-format stream-json` output."""
     summary = {"init": None, "result": None, "tool_calls": [], "touched_repository": False, "text_parts": [], "turns": 0}
     for line in lines:
@@ -494,7 +521,7 @@ def gemini_session_summary(lines):
                 "session_id": event.get("conversation_id"),
                 "tools": list(init.get("tools") or []),
                 "permission_mode": init.get("permission_mode"),
-                "apiKeySource": "GEMINI_API_KEY",
+                "apiKeySource": "antigravity_account" if use_account else "GEMINI_API_KEY",
                 "runner": AGY_RUNNER,
             }
         elif kind == "step_update":
@@ -565,11 +592,16 @@ def gemini_usage_of(result, init_model=None, turns=0):
 
 
 def check_gemini_usage(usage, expected_model):
-    """Stop the run if `agy` reported another model or omitted billable usage."""
+    """Stop the run if `agy` reported another model, ended in error, or omitted billable usage."""
     unexpected = [used for used in usage["models"] if used != expected_model]
     if unexpected:
         raise SystemExit(
             f"stopped: agy called unexpected model(s) {unexpected!r} instead of {expected_model!r}; no further session runs"
+        )
+    if usage.get("is_error"):
+        raise SystemExit(
+            f"stopped: agy session ended in error for {expected_model!r} "
+            f"(subtype={usage.get('subtype')!r}, tokens={usage.get('tokens', 0)}); no further session runs"
         )
     if not usage.get("cost_known"):
         raise SystemExit(
@@ -582,7 +614,7 @@ def check_gemini_usage(usage, expected_model):
 def run_gemini_agent(directory, prompt, model, effort, timeout, transcript, gemini_home_root):
     validate_gemini_model(model)
     level = gemini_thinking_level(effort)
-    home_dir, settings_path = write_gemini_home(gemini_home_root, directory)
+    home_dir, settings_path = write_gemini_home(gemini_home_root, directory, use_account=GEMINI_ACCOUNT)
     payload = json.dumps({"event": "user", "message": {"content": prompt}}, ensure_ascii=False) + "\n"
     started = time.monotonic()
     code, out, err, timed_out = run(gemini_command(model, level, settings_path), directory, timeout,
@@ -590,7 +622,7 @@ def run_gemini_agent(directory, prompt, model, effort, timeout, transcript, gemi
     write(transcript, out)
     if err.strip():
         write(transcript + ".stderr", err)
-    summary = gemini_session_summary(out.splitlines())
+    summary = gemini_session_summary(out.splitlines(), use_account=GEMINI_ACCOUNT)
     init = summary["init"] or {}
     usage = gemini_usage_of(summary["result"], init_model=init.get("model"), turns=summary["turns"])
     check_gemini_usage(usage, model)
@@ -792,7 +824,8 @@ def command_run(arguments):
     print(f"run {run_id}: {len(selected)} cases x {len(arms)} arms x {arguments.trials} trials, model {arguments.model}, "
           f"work {workspace.root}, results {output}", flush=True)
     effort = gemini_thinking_level(arguments.effort).lower() if is_gemini_model(arguments.model) else (arguments.effort or None)
-    auth = "gemini_api_key" if is_gemini_model(arguments.model) else ("api_key" if API_KEY else "account")
+    auth = (("gemini_account" if GEMINI_ACCOUNT else "gemini_api_key") if is_gemini_model(arguments.model)
+            else ("api_key" if API_KEY else "account"))
     results = {
         "run": {"id": run_id, "date": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
                 "commit": git("rev-parse", "HEAD"), "dirty": bool(git("status", "--porcelain", "--untracked-files=no")),
@@ -1153,7 +1186,7 @@ def selftest_harness_guards():
         fake_work = os.path.join(temp, "work")
 
         def run_main_expect_exit(argv, env_extra, expected_text):
-            saved_api, saved_gemini = API_KEY, GEMINI_API_KEY
+            saved_api, saved_gemini, saved_account = API_KEY, GEMINI_API_KEY, GEMINI_ACCOUNT
             env = {k: v for k, v in os.environ.items()
                    if k not in ("FPROG_EVAL_API_KEY_FILE", "FPROG_EVAL_GEMINI_API_KEY_FILE")}
             env.update(env_extra)
@@ -1174,6 +1207,7 @@ def selftest_harness_guards():
             finally:
                 globals()["API_KEY"] = saved_api
                 globals()["GEMINI_API_KEY"] = saved_gemini
+                globals()["GEMINI_ACCOUNT"] = saved_account
 
         # 1. Gemini --judge-model refused before workspace build or first session (run and rescore).
         ok_a, detail_a = run_main_expect_exit(
@@ -1211,6 +1245,13 @@ def selftest_harness_guards():
             }}),
         ]) + "\n"
         transcript_missing_result = json.dumps({"event": "init", "conversation_id": "s3", "init": {"model": "gemini-4-neon"}}) + "\n"
+        transcript_error_status = "\n".join([
+            json.dumps({"event": "init", "conversation_id": "s3b", "init": {"model": "gemini-4-neon"}}),
+            json.dumps({"event": "result", "result": {
+                "status": "ERROR", "response": "", "duration_seconds": 0.2,
+                "usage": {"input_tokens": 0, "cache_read_tokens": 0, "output_tokens": 0, "thinking_tokens": 0, "total_tokens": 0},
+            }}),
+        ]) + "\n"
         transcript_ok = "\n".join([
             json.dumps({"event": "init", "conversation_id": "s4", "init": {"model": "gemini-4-neon", "tools": ["read_file"]}}),
             json.dumps({"event": "result", "result": {
@@ -1237,6 +1278,7 @@ def selftest_harness_guards():
         ok_no_model, detail_no_model = expect_stop(transcript_no_model)
         ok_wrong_model, detail_wrong_model = expect_stop(transcript_wrong_model)
         ok_missing, detail_missing = expect_stop(transcript_missing_result)
+        ok_err_status, detail_err_status = expect_stop(transcript_error_status)
 
         try:
             priced = run_gemini_with(transcript_ok)
@@ -1248,10 +1290,11 @@ def selftest_harness_guards():
             ok_priced = False
             detail_priced = str(stopped)
 
-        record("gemini missing or unexpected model/usage stops run",
-               ok_no_model and ok_wrong_model and ok_missing and ok_priced,
+        record("gemini missing, error, or unexpected model/usage stops run",
+               ok_no_model and ok_wrong_model and ok_missing and ok_err_status and ok_priced,
                next((d for ok, d in ((ok_no_model, detail_no_model), (ok_wrong_model, detail_wrong_model),
-                                     (ok_missing, detail_missing), (ok_priced, detail_priced)) if not ok), detail_priced))
+                                     (ok_missing, detail_missing), (ok_err_status, detail_err_status),
+                                     (ok_priced, detail_priced)) if not ok), detail_priced))
 
         # 3. Unpriced gemini-* model stops before workspace build or first session.
         ok_run, detail_run = run_main_expect_exit(
@@ -1281,6 +1324,32 @@ def selftest_harness_guards():
             detail_missing_agy = str(stopped)
         record("agy_executable resolves or stops cleanly", ok_found and ok_missing_agy,
                f"got={got_agy!r}" if not ok_found else detail_missing_agy)
+
+        # 5. --gemini-account refuses combination with API key file, refuses missing token, and isolates settings without modelProvider.
+        ok_both, detail_both = run_main_expect_exit(
+            ["run", "--cases", SELFTEST_CASE, "--trials", "1", "--arms", "A",
+             "--model", "gemini-4-neon", "--gemini-account", "--work", fake_work],
+            {"FPROG_EVAL_GEMINI_API_KEY_FILE": key_file}, "cannot be combined",
+        )
+        empty_home = os.path.join(temp, "empty-home")
+        os.makedirs(empty_home, exist_ok=True)
+        with unittest.mock.patch.dict(os.environ, {"HOME": empty_home}, clear=False):
+            ok_no_tok, detail_no_tok = run_main_expect_exit(
+                ["probe", "--model", "gemini-4-neon", "--gemini-account", "--work", fake_work],
+                {"HOME": empty_home}, "antigravity-oauth-token",
+            )
+        fake_real_home = os.path.join(temp, "fake-real-home")
+        fake_agy_dir = os.path.join(fake_real_home, ".gemini", "antigravity-cli")
+        os.makedirs(fake_agy_dir, exist_ok=True)
+        write(os.path.join(fake_agy_dir, "antigravity-oauth-token"), "dummy-oauth-token\n")
+        with unittest.mock.patch.dict(os.environ, {"HOME": fake_real_home}, clear=False):
+            acct_home, acct_settings = write_gemini_home(os.path.join(temp, "iso-acct"), temp, use_account=True)
+        acct_cfg = json.loads(read(acct_settings))
+        ok_iso = ("modelProvider" not in acct_cfg
+                  and os.path.isfile(os.path.join(acct_home, ".gemini", "antigravity-cli", "antigravity-oauth-token")))
+        record("gemini account auth guard and isolation",
+               ok_both and ok_no_tok and ok_iso,
+               detail_both if not ok_both else (detail_no_tok if not ok_no_tok else f"cfg={acct_cfg}"))
 
     return results
 
@@ -1372,6 +1441,8 @@ def main():
     run_parser.add_argument("--arms", default="A,B")
     run_parser.add_argument("--model", default="sonnet")
     run_parser.add_argument("--effort", default="", help="thinking effort for Gemini models (default: low)")
+    run_parser.add_argument("--gemini-account", action="store_true",
+                            help="authenticate agy with the local Antigravity subscription OAuth token instead of FPROG_EVAL_GEMINI_API_KEY_FILE")
     run_parser.add_argument("--judge-model", default=None)
     run_parser.add_argument("--no-judge", action="store_true",
                             help="skip the LLM judge when EvalTool compare cannot decide; judge later via rejudge")
@@ -1387,6 +1458,8 @@ def main():
     probe_parser = commands.add_parser("probe", help="what a trial session sees")
     probe_parser.add_argument("--model", default="sonnet")
     probe_parser.add_argument("--effort", default="", help="thinking effort for Gemini models (default: low)")
+    probe_parser.add_argument("--gemini-account", action="store_true",
+                              help="authenticate agy with the local Antigravity subscription OAuth token instead of FPROG_EVAL_GEMINI_API_KEY_FILE")
     probe_parser.add_argument("--work", default=None)
     probe_parser.add_argument("--keep-work", action="store_true")
     rescore_parser = commands.add_parser("rescore", help="the current gates over a run whose work folder was kept")
@@ -1410,12 +1483,15 @@ def main():
         validate_gemini_model(arguments.model)
     elif arguments.command == "selftest":
         validate_judge_model(arguments.model)
-    global API_KEY, GEMINI_API_KEY
+    global API_KEY, GEMINI_API_KEY, GEMINI_ACCOUNT
     API_KEY = load_api_key()
     needs_gemini = (
         arguments.command in ("run", "probe") and is_gemini_model(arguments.model)
     )
-    GEMINI_API_KEY = load_key_file("FPROG_EVAL_GEMINI_API_KEY_FILE", required=needs_gemini)
+    use_gemini_account = bool(getattr(arguments, "gemini_account", False))
+    if use_gemini_account and not needs_gemini:
+        raise SystemExit("--gemini-account applies only to gemini-* models")
+    GEMINI_API_KEY, GEMINI_ACCOUNT = load_gemini_auth(required=needs_gemini, use_account=use_gemini_account)
     if arguments.command == "run":
         command_run(arguments)
     elif arguments.command == "selftest":
