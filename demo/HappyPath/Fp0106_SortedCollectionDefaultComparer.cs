@@ -18,8 +18,10 @@ public static class Glossary
             .SetItems(names.Select(static name => KeyValuePair.Create(name, name.Length)));
 
     // S2 through the empty instance, given the comparer first.
-    public static ImmutableSortedSet<string> NamesFromEmpty(ImmutableArray<string> names)
-        => ImmutableSortedSet<string>.Empty.WithComparer(StringComparer.Ordinal).Union(names);
+    public static ImmutableSortedDictionary<string, int> LengthsFromEmpty(ImmutableArray<string> names)
+        => ImmutableSortedDictionary<string, int>.Empty
+            .WithComparers(StringComparer.Ordinal)
+            .SetItems(names.Select(static name => KeyValuePair.Create(name, name.Length)));
 
     // S3
     public static ImmutableSortedSet<string> Letters() => ImmutableSortedSet.Create(StringComparer.Ordinal, "z", "ä", "a", "B");
