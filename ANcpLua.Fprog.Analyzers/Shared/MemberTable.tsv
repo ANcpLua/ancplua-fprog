@@ -1262,7 +1262,7 @@ M:System.DateTimeOffset.AddMonths(System.Int32)	limit
 M:System.DateTimeOffset.AddSeconds(System.Double)	limit		
 M:System.DateTimeOffset.AddTicks(System.Int64)	limit		
 M:System.DateTimeOffset.AddYears(System.Int32)	limit		
-M:System.DateTimeOffset.FromFileTime(System.Int64)	partial,hidden(timezone)	fileTime >= 0 && fileTime <= 2650467743999999999	guard the range, then new DateTimeOffset(DateTime.FromFileTimeUtc(fileTime), TimeSpan.Zero)
+M:System.DateTimeOffset.FromFileTime(System.Int64)	partial,hidden(timezone)		guard the range, then new DateTimeOffset(DateTime.FromFileTimeUtc(fileTime), TimeSpan.Zero)
 M:System.DateTimeOffset.FromUnixTimeMilliseconds(System.Int64)	limit		
 M:System.DateTimeOffset.FromUnixTimeSeconds(System.Int64)	limit		
 M:System.DateTimeOffset.GetHashCode	total		
@@ -3466,7 +3466,7 @@ M:System.TimeSpan.#ctor(System.Int32,System.Int32,System.Int32,System.Int32,Syst
 M:System.TimeSpan.#ctor(System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)	limit		
 M:System.TimeSpan.Add(System.TimeSpan)	limit		
 M:System.TimeSpan.CompareTo(System.Object)	partial		CompareTo(TimeSpan) with a typed argument
-M:System.TimeSpan.Divide(System.Double)	partial	divisor != 0	check divisor != 0 first
+M:System.TimeSpan.Divide(System.Double)	partial	divisor > 0 || divisor < 0	check divisor > 0 || divisor < 0 first (guards zero and NaN)
 M:System.TimeSpan.Divide(System.TimeSpan)	total		
 M:System.TimeSpan.Duration	limit		
 M:System.TimeSpan.FromDays(System.Double)	limit		
@@ -3501,7 +3501,7 @@ M:System.TimeSpan.Subtract(System.TimeSpan)	limit
 M:System.TimeSpan.ToString(System.String)	partial,hidden(culture)	format(format)	ToString("c"), or ToString(format, CultureInfo.InvariantCulture) with a valid format
 M:System.TimeSpan.ToString(System.String,System.IFormatProvider)	partial	format(format)	use a fixed valid format such as "c"
 M:System.TimeSpan.op_Addition(System.TimeSpan,System.TimeSpan)	limit		
-M:System.TimeSpan.op_Division(System.TimeSpan,System.Double)	partial	divisor != 0	check divisor != 0 first
+M:System.TimeSpan.op_Division(System.TimeSpan,System.Double)	partial	divisor > 0 || divisor < 0	check divisor > 0 || divisor < 0 first (guards zero and NaN)
 M:System.TimeSpan.op_Division(System.TimeSpan,System.TimeSpan)	total		
 M:System.TimeSpan.op_Subtraction(System.TimeSpan,System.TimeSpan)	limit		
 M:System.TimeSpan.op_UnaryNegation(System.TimeSpan)	limit		

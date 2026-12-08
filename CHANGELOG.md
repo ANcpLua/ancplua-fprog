@@ -3,6 +3,29 @@
 What each release changes for a project that references the package. The exact definition of every rule is in its
 file under [docs/rules](docs/rules).
 
+## 0.17.0 (unreleased)
+
+FP0302 and FP0102 are errors in the core, so a core with one of the uses below fails to build after the update:
+
+* `DateTimeOffset.FromFileTime(long)`: FP0302 now reports every call rather than accepting
+  `fileTime >= 0 && fileTime <= 2650467743999999999`. On SDK 11.0.100 in any positive-UTC-offset time zone
+  (measured 2026-12-08 in `Europe/Vienna` `+01:00` and `Pacific/Kiritimati` `+14:00`), `2650467743999999999` throws
+  `ArgumentException` because adding the local offset exceeds `DateTime.MaxValue`; the safe upper bound depends on the
+  local time zone. (FP0102 already reported the row as `hidden(timezone)`.)
+* `TimeSpan.Divide(double)` and `TimeSpan / double`: precondition changed from `divisor != 0` to
+  `divisor > 0 || divisor < 0`, so FP0302 now reports `double.NaN` (where `NaN != 0` was true while both throw
+  `ArgumentException` at runtime on SDK 11.0.100).
+* Base constructor calls (`: base(…)` and primary constructor base lists `: Base(…)`): `MemberUses` now resolves their
+  locations, so FP0302 and FP0102 report unguarded or hidden calls to base constructors from the member table
+  (`Encoding(int)`, `Encoding(int, EncoderFallback, DecoderFallback)`,
+  `KeyedCollection<TKey, TItem>(IEqualityComparer<TKey>, int)`, `List<T>(int)` and siblings).
+
+Also fixed:
+
+* FP0302 no longer reports `Uri.HexUnescape(pattern, ref index)` when `index >= 0 && index < pattern.Length` guards the
+  call: the call's own `ref` argument no longer invalidates the guard before the call runs (enclosing loops, nested
+  mutating arguments and later calls still report).
+
 ## 0.16.1
 
 The analyzers are the same as in 0.16.0; a build that passed with 0.16.0 passes with 0.16.1. The README that

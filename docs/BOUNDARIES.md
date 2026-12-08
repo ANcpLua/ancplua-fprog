@@ -110,9 +110,9 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   overflows, a date beyond year 9999, an array longer than `Array.MaxLength`. Reporting these would flag every
   `decimal` sum in money code. The member table gives such members the class `limit`, which no rule reports
   (`Math.Abs(int)`, `DateTime.AddDays`, `Enumerable.Sum`, `StringBuilder.Append` past its default `maxCapacity` of
-  `int.MaxValue`). C# counts the arithmetic and the conversions of `decimal` as predefined, so they carry no operator
-  method and the table's `decimal` operator rows reach no C# expression: `(int)amount` passes, although it throws
-  outside the `int` range.
+  `int.MaxValue`). C# counts the arithmetic and the conversions of `decimal` and the explicit conversions of `nint` and
+  `nuint` as predefined, so they carry no operator method and the table's `decimal`, `IntPtr` and `UIntPtr` `op_Explicit`
+  rows reach no C# expression: `(int)amount` passes, although it throws outside the `int` range.
 - A member of a Pure type without a signal in the reference pack has no row in the member table and is trusted, as is
   every member of a type named in `fprog_pure_apis`. Such a member can fail: as of the 11.0.100 reference pack,
   `new DateOnly(year, month, day)` documents no exception and has no row. A gap of this kind closes with a row in

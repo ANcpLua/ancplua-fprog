@@ -284,7 +284,10 @@ internal static partial class PartialUseGuards
             if (Inside(operation, test) || _subjectOperands.Any(operand => Inside(operation, operand)))
                 return false;
 
-            var between = test.Syntax.Span.End <= end && end <= last && !Inside(_use, operation);
+            // A ref/out argument of _use itself is written when _use executes, not before _use reads its arguments;
+            // an enclosing loop still catches it via InsideRepeated below.
+            var between = test.Syntax.Span.End <= end && end <= last && !Inside(_use, operation)
+                          && !(operation is IArgumentOperation && operation.Parent == _use);
             foreach (var ancestor in _useAncestors)
             {
                 if (ancestor is IForLoopOperation loop)

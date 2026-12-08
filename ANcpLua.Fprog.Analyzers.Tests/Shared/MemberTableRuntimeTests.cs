@@ -974,4 +974,35 @@ public sealed class MemberTableRuntimeTests(TestContext testContext)
             return values;
         }
     }
+
+    /// <summary>
+    ///     Runtime facts behind the 2026-12-08 numeric-boundary sweep corrections on SDK 11.0.100:
+    ///     <see cref="TimeSpan.Divide(double)" /> and <c>TimeSpan / double</c> throw <see cref="ArgumentException" /> on
+    ///     <see cref="double.NaN" /> (even though <c>NaN != 0</c>) and <see cref="OverflowException" /> on <c>0.0</c>, while
+    ///     non-zero finite/infinite divisors on <see cref="TimeSpan.Zero" /> return; <see cref="DateTimeOffset.FromFileTime" />
+    ///     applies the local UTC offset and throws <see cref="ArgumentException" /> at <c>2650467743999999999</c> whenever
+    ///     the local offset at <see cref="DateTime.MaxValue" /> is positive, while <see cref="DateTime.FromFileTimeUtc" />
+    ///     succeeds in every time zone.
+    /// </summary>
+    [TestMethod]
+    public void BoundarySweepFindings_Measure()
+    {
+        Assert.ThrowsExactly<ArgumentException>(() => TimeSpan.Zero.Divide(double.NaN));
+        Assert.ThrowsExactly<ArgumentException>(() => _ = TimeSpan.Zero / double.NaN);
+        Assert.ThrowsExactly<OverflowException>(() => TimeSpan.Zero.Divide(0.0));
+        Assert.ThrowsExactly<OverflowException>(() => _ = TimeSpan.Zero / 0.0);
+        Assert.AreEqual(TimeSpan.Zero, TimeSpan.Zero.Divide(double.BitIncrement(0.0)));
+        Assert.AreEqual(TimeSpan.Zero, TimeSpan.Zero.Divide(double.BitDecrement(0.0)));
+        Assert.AreEqual(TimeSpan.Zero, TimeSpan.Zero / double.PositiveInfinity);
+
+        const long maxFileTime = 2650467743999999999L;
+        Assert.AreEqual(DateTime.MaxValue, DateTime.FromFileTimeUtc(maxFileTime));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => DateTime.FromFileTimeUtc(maxFileTime + 1));
+
+        // In any positive-UTC-offset time zone, DateTimeOffset.FromFileTime(maxFileTime) overflows DateTime.MaxValue.
+        if (TimeZoneInfo.Local.GetUtcOffset(DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc)) > TimeSpan.Zero)
+            Assert.ThrowsExactly<ArgumentException>(() => DateTimeOffset.FromFileTime(maxFileTime));
+        else
+            _ = DateTimeOffset.FromFileTime(maxFileTime);
+    }
 }

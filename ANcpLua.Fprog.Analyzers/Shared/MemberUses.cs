@@ -231,6 +231,10 @@ internal static class MemberUses
         {
             case InvocationExpressionSyntax call:
                 return NameLocation(call.Expression);
+            case ConstructorInitializerSyntax initializer:
+                return initializer.ThisOrBaseKeyword.GetLocation();
+            case PrimaryConstructorBaseTypeSyntax primaryBase:
+                return MemberSyntax.RightmostNameToken(primaryBase.Type).GetLocation();
             case OrderingSyntax ordering:
                 return ordering.Expression.GetLocation();
             case QueryClauseSyntax or SelectOrGroupClauseSyntax or QueryContinuationSyntax:

@@ -22,9 +22,10 @@
         <ProjectReference Include="../ANcpLua.Fprog.Analyzers/ANcpLua.Fprog.Analyzers.csproj"/>
     </ItemGroup>
 
-    <!-- The package's source file for Option and Result, read by PackageSources. -->
+    <!-- The package's source file for Option and Result, read by PackageSources, and the member table for boundary tests. -->
     <ItemGroup>
         <EmbeddedResource Include="../ANcpLua.Fprog.Analyzers/contentFiles/FprogTypes.cs" LogicalName="FprogTypes.cs"/>
+        <EmbeddedResource Include="../ANcpLua.Fprog.Analyzers/Shared/MemberTable.tsv" LogicalName="MemberTable.tsv"/>
     </ItemGroup>
 
 </Project>

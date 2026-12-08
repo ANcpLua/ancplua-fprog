@@ -11327,6 +11327,141 @@ public sealed class Fp0302Tests(TestContext testContext)
                            """);
     }
 
+    [TestMethod]
+    public Task FP0302_BoundaryFindings_Reports()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Collections.ObjectModel;
+                           using System.Text;
+
+                           [Fprog.FunctionalCore]
+                           public static class BoundaryFindingsBad
+                           {
+                               // DateTimeOffset.FromFileTime throws at 2650467743999999999 in any positive-UTC-offset zone.
+                               public static DateTimeOffset FileTime()
+                                   => DateTimeOffset.{|FP0302:FromFileTime|}(2650467743999999999L);
+
+                               // TimeSpan.Divide(double.NaN) and ts / double.NaN throw ArgumentException even though NaN != 0.
+                               public static TimeSpan DivideByNaN(TimeSpan ts) => ts.{|FP0302:Divide|}(double.NaN);
+
+                               public static TimeSpan OperatorDivideByNaN(TimeSpan ts) => ts {|FP0302:/|} double.NaN;
+
+                               public static TimeSpan DivideByZero(TimeSpan ts) => ts.{|FP0302:Divide|}(0.0);
+
+                               // Uri.HexUnescape: loop with guard outside, second sequential call, and nested mutator still report.
+                               public static char HexUnescapeLoop(string pattern, int index, bool repeat)
+                               {
+                                   char last = '\0';
+                                   if (index >= 0 && index < pattern.Length)
+                                       while (repeat)
+                                           last = Uri.{|FP0302:HexUnescape|}(pattern, ref index);
+                                   return last;
+                               }
+
+                               public static char HexUnescapeTwice(string pattern, int index)
+                               {
+                                   if (index >= 0 && index < pattern.Length)
+                                   {
+                                       _ = Uri.HexUnescape(pattern, ref index);
+                                       return Uri.{|FP0302:HexUnescape|}(pattern, ref index);
+                                   }
+                                   return '\0';
+                               }
+
+                               public static char HexUnescapeUnguarded(string pattern, int index)
+                                   => Uri.{|FP0302:HexUnescape|}(pattern, ref index);
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public sealed class BadEncoding : Encoding
+                           {
+                               public BadEncoding() : {|FP0302:base|}(-1) { }
+                               public BadEncoding(int codePage) : {|FP0302:base|}(codePage) { }
+                               public override int GetByteCount(char[] chars, int index, int count) => count;
+                               public override int GetBytes(char[] chars, int charIndex, int charCount, byte[] bytes, int byteIndex) => 0;
+                               public override int GetCharCount(byte[] bytes, int index, int count) => count;
+                               public override int GetChars(byte[] bytes, int byteIndex, int byteCount, char[] chars, int charIndex) => 0;
+                               public override int GetMaxByteCount(int charCount) => charCount;
+                               public override int GetMaxCharCount(int byteCount) => byteCount;
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public sealed class BadPrimaryEncoding(int codePage) : {|FP0302:Encoding|}(codePage)
+                           {
+                               public override int GetByteCount(char[] chars, int index, int count) => count;
+                               public override int GetBytes(char[] chars, int charIndex, int charCount, byte[] bytes, int byteIndex) => 0;
+                               public override int GetCharCount(byte[] bytes, int index, int count) => count;
+                               public override int GetChars(byte[] bytes, int byteIndex, int byteCount, char[] chars, int charIndex) => 0;
+                               public override int GetMaxByteCount(int charCount) => charCount;
+                               public override int GetMaxCharCount(int byteCount) => byteCount;
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public sealed class BadKeyed : KeyedCollection<int, int>
+                           {
+                               public BadKeyed() : {|FP0302:base|}(EqualityComparer<int>.Default, -2) { }
+                               protected override int GetKeyForItem(int item) => item;
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0302_BoundaryFindings_NoReport()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Collections.ObjectModel;
+                           using System.Text;
+
+                           [Fprog.FunctionalCore]
+                           public static class BoundaryFindingsSafe
+                           {
+                               public static DateTime FileTimeUtc()
+                                   => DateTime.FromFileTimeUtc(2650467743999999999L);
+
+                               public static TimeSpan DividePositive(TimeSpan ts) => ts.Divide(2.0);
+
+                               public static TimeSpan OperatorDivideNegative(TimeSpan ts) => ts / -2.0;
+
+                               public static char HexUnescapeGuarded(string pattern, int index)
+                                   => index >= 0 && index < pattern.Length ? Uri.HexUnescape(pattern, ref index) : '\0';
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public sealed class GoodEncoding : Encoding
+                           {
+                               public GoodEncoding() : base(0) { }
+                               public override int GetByteCount(char[] chars, int index, int count) => count;
+                               public override int GetBytes(char[] chars, int charIndex, int charCount, byte[] bytes, int byteIndex) => 0;
+                               public override int GetCharCount(byte[] bytes, int index, int count) => count;
+                               public override int GetChars(byte[] bytes, int byteIndex, int byteCount, char[] chars, int charIndex) => 0;
+                               public override int GetMaxByteCount(int charCount) => charCount;
+                               public override int GetMaxCharCount(int byteCount) => byteCount;
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public sealed class GoodPrimaryEncoding() : Encoding(0)
+                           {
+                               public override int GetByteCount(char[] chars, int index, int count) => count;
+                               public override int GetBytes(char[] chars, int charIndex, int charCount, byte[] bytes, int byteIndex) => 0;
+                               public override int GetCharCount(byte[] bytes, int index, int count) => count;
+                               public override int GetChars(byte[] bytes, int byteIndex, int byteCount, char[] chars, int charIndex) => 0;
+                               public override int GetMaxByteCount(int charCount) => charCount;
+                               public override int GetMaxCharCount(int byteCount) => byteCount;
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public sealed class GoodKeyed : KeyedCollection<int, int>
+                           {
+                               public GoodKeyed() : base(EqualityComparer<int>.Default, -1) { }
+                               protected override int GetKeyForItem(int item) => item;
+                           }
+                           """);
+    }
+
     private Task VerifyAsync(string source, params DiagnosticResult[] expected)
     {
         return FpAnalyzerTestHost.VerifyRuleAsync("FP0302", source, testContext.CancellationToken, expected);
