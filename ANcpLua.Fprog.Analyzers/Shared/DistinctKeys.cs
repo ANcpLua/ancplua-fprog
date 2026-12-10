@@ -809,19 +809,17 @@ internal static class DistinctKeys
             return null;
 
         var parameter = lambda.Symbol.Parameters[0];
-        switch (MemberFacts.Strip(returned))
+        return MemberFacts.Strip(returned) switch
         {
-            case IParameterReferenceOperation reference when SymbolEqualityComparer.Default.Equals(reference.Parameter, parameter):
-                return value;
-            case IFieldReferenceOperation { Instance: IParameterReferenceOperation reference, Field: var field }
-                when SymbolEqualityComparer.Default.Equals(reference.Parameter, parameter):
-                return Member(value, null, TupleIndex(field));
-            case IPropertyReferenceOperation { Instance: IParameterReferenceOperation reference, Property: { Parameters.IsEmpty: true } property }
-                when SymbolEqualityComparer.Default.Equals(reference.Parameter, parameter):
-                return Member(value, property.Name, property.Name == "Key" ? 0 : -1);
-            default:
-                return null;
-        }
+            IParameterReferenceOperation reference when SymbolEqualityComparer.Default.Equals(reference.Parameter, parameter) => value,
+            IFieldReferenceOperation { Instance: IParameterReferenceOperation reference, Field: var field }
+                when SymbolEqualityComparer.Default.Equals(reference.Parameter, parameter)
+                => Member(value, null, TupleIndex(field)),
+            IPropertyReferenceOperation { Instance: IParameterReferenceOperation reference, Property: { Parameters.IsEmpty: true } property }
+                when SymbolEqualityComparer.Default.Equals(reference.Parameter, parameter)
+                => Member(value, property.Name, property.Name == "Key" ? 0 : -1),
+            _ => null
+        };
     }
 
     /// <summary>

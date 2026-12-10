@@ -214,7 +214,7 @@ internal static partial class PartialUseGuards
             };
         }
 
-        private void Target(IOperation target, IOperation write, Dictionary<ISymbol, List<Write>> writes)
+        private static void Target(IOperation target, IOperation write, Dictionary<ISymbol, List<Write>> writes)
         {
             var pending = new Stack<IOperation>();
             pending.Push(target);

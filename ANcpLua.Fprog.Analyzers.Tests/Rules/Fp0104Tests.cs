@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -1581,9 +1582,9 @@ public sealed class Fp0104Tests(TestContext testContext)
                                                var view0 = values.AsSpan();
                                        """).AppendLine();
         for (var index = 1; index <= depth; index++)
-            source.AppendLine($"        var view{index} = fromStart ? view{index - 1}.Slice(0) : view{index - 1}.Slice(1);");
+            source.AppendLine(CultureInfo.InvariantCulture, $"        var view{index} = fromStart ? view{index - 1}.Slice(0) : view{index - 1}.Slice(1);");
 
-        source.AppendLine($$"""
+        source.AppendLine(CultureInfo.InvariantCulture, $$"""
                                     return {|FP0104:view{{depth}}[0]|} = 1;
                                 }
                             }
@@ -1606,9 +1607,9 @@ public sealed class Fp0104Tests(TestContext testContext)
                                                var choice1 = second;
                                        """).AppendLine();
         for (var index = 2; index <= depth; index++)
-            source.AppendLine($"        var choice{index} = prefer ? choice{index - 1} : choice{index - 2};");
+            source.AppendLine(CultureInfo.InvariantCulture, $"        var choice{index} = prefer ? choice{index - 1} : choice{index - 2};");
 
-        source.AppendLine($$"""
+        source.AppendLine(CultureInfo.InvariantCulture, $$"""
                                     return {|FP0104:choice{{depth}}[0]|} = 10;
                                 }
                             }
@@ -2414,11 +2415,11 @@ public sealed class Fp0104Tests(TestContext testContext)
                                        """).AppendLine();
         for (var index = 0; index < depth; index++)
         {
-            source.AppendLine($"        if (!(x{index} is {{ Left: var a{index}, Right: var b{index} }})) return 0;");
-            source.AppendLine($"        var x{index + 1} = chooseLeft ? (ChainStep)a{index} : (ChainStep)b{index};");
+            source.AppendLine(CultureInfo.InvariantCulture, $"        if (!(x{index} is {{ Left: var a{index}, Right: var b{index} }})) return 0;");
+            source.AppendLine(CultureInfo.InvariantCulture, $"        var x{index + 1} = chooseLeft ? (ChainStep)a{index} : (ChainStep)b{index};");
         }
 
-        source.AppendLine($$"""
+        source.AppendLine(CultureInfo.InvariantCulture, $$"""
                                     return {|FP0104:x{{depth}}.Value|} = 1;
                                 }
                             }

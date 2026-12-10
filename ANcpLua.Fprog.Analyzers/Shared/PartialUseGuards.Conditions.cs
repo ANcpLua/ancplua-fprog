@@ -73,37 +73,35 @@ internal static partial class PartialUseGuards
             if (operation.ConstantValue is { HasValue: true, Value: bool constant })
                 return Formula.Constant(constant);
 
-            switch (operation)
+            return operation switch
             {
-                case IBinaryOperation comparison when IsComparison(comparison.OperatorKind) && UnsignedComparison(comparison) is { } unsigned:
-                    return unsigned;
-                case IBinaryOperation comparison when IsComparison(comparison.OperatorKind)
-                                                      && (comparison.OperatorMethod is null
-                                                          || SystemTypes.IsWideInteger(comparison.OperatorMethod.ContainingType)):
-                    return CompareInputs(InputOf(comparison.LeftOperand), comparison.OperatorKind, InputOf(comparison.RightOperand));
-                case IIsTypeOperation { IsNegated: false } isType:
-                    return TypeTest(InputOf(isType.ValueOperand), isType.TypeOperand);
-                case IPropertyReferenceOperation { Property.Name: "IsEmpty" or "IsDefaultOrEmpty", Arguments.IsEmpty: true } empty
-                    when IsOwnSystemProperty(empty.Property):
-                    return InputOf(empty.Instance) is { Kind: InputKind.Collection } collection
+                IBinaryOperation comparison when IsComparison(comparison.OperatorKind) && UnsignedComparison(comparison) is { } unsigned
+                    => unsigned,
+                IBinaryOperation comparison when IsComparison(comparison.OperatorKind)
+                                                 && (comparison.OperatorMethod is null
+                                                     || SystemTypes.IsWideInteger(comparison.OperatorMethod.ContainingType))
+                    => CompareInputs(InputOf(comparison.LeftOperand), comparison.OperatorKind, InputOf(comparison.RightOperand)),
+                IIsTypeOperation { IsNegated: false } isType => TypeTest(InputOf(isType.ValueOperand), isType.TypeOperand),
+                IPropertyReferenceOperation { Property.Name: "IsEmpty" or "IsDefaultOrEmpty", Arguments.IsEmpty: true } empty
+                    when IsOwnSystemProperty(empty.Property)
+                    => InputOf(empty.Instance) is { Kind: InputKind.Collection } collection
                         ? SizeTest(collection, BinaryOperatorKind.Equals, 0)
-                        : Formula.Unknown;
-                case IPropertyReferenceOperation { Property.Name: "HasValue", Instance: { } instance } hasValue
-                    when hasValue.Property.ContainingType.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T:
-                    return InputOf(instance).Kind switch
+                        : Formula.Unknown,
+                IPropertyReferenceOperation { Property.Name: "HasValue", Instance: { } instance } hasValue
+                    when hasValue.Property.ContainingType.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+                    => InputOf(instance).Kind switch
                     {
                         InputKind.Null => Formula.False,
                         InputKind.Numeric => Formula.True,
                         _ => Formula.Unknown
-                    };
-                case IInvocationOperation { TargetMethod.Name: "Any", Arguments.Length: 1 } any
-                    when SystemTypes.IsLinqOperatorClass(any.TargetMethod.ContainingType):
-                    return InputOf(any.Arguments[0].Value) is { Kind: InputKind.Collection } sequence
+                    },
+                IInvocationOperation { TargetMethod.Name: "Any", Arguments.Length: 1 } any
+                    when SystemTypes.IsLinqOperatorClass(any.TargetMethod.ContainingType)
+                    => InputOf(any.Arguments[0].Value) is { Kind: InputKind.Collection } sequence
                         ? SizeTest(sequence, BinaryOperatorKind.GreaterThan, 0)
-                        : Formula.Unknown;
-                default:
-                    return Formula.Unknown;
-            }
+                        : Formula.Unknown,
+                _ => Formula.Unknown
+            };
         }
 
         /// <summary>

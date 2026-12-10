@@ -655,20 +655,16 @@ internal sealed class MutationRoots(
     // are unmanaged values, and a string, hold none.
     private static bool MayHoldReferences(ITypeSymbol? type)
     {
-        switch (type)
+        return type switch
         {
-            case null:
-                return true;
-            case IArrayTypeSymbol array:
-                return CanHold(array.ElementType);
-            case { SpecialType: SpecialType.System_String }:
-                return false;
-            case INamedTypeSymbol { IsGenericType: true } named when SystemTypes.IsDeclaredInSystem(named)
-                                                                     && Mutators.IsCollectionsNamespace(CollectionsRoot(named)):
-                return named.TypeArguments.Any(CanHold);
-            default:
-                return true;
-        }
+            null => true,
+            IArrayTypeSymbol array => CanHold(array.ElementType),
+            { SpecialType: SpecialType.System_String } => false,
+            INamedTypeSymbol { IsGenericType: true } named when SystemTypes.IsDeclaredInSystem(named)
+                                                                && Mutators.IsCollectionsNamespace(CollectionsRoot(named))
+                => named.TypeArguments.Any(CanHold),
+            _ => true
+        };
 
         static INamespaceSymbol? CollectionsRoot(ITypeSymbol named)
         {

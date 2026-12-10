@@ -254,11 +254,11 @@ internal static class MemberTableBoundaryGenerator
 
         runtimeSb.AppendLine("    public static (int CaseIndex, string Side, bool Threw, string? ExceptionType, string? Message)[] RunAll()");
         runtimeSb.AppendLine("    {");
-        runtimeSb.AppendLine($"        var results = new (int, string, bool, string?, string?)[{runtimeRegistry.Count}];");
+        runtimeSb.AppendLine(CultureInfo.InvariantCulture, $"        var results = new (int, string, bool, string?, string?)[{runtimeRegistry.Count}];");
         for (var i = 0; i < runtimeRegistry.Count; i++)
         {
             var (caseIdx, side, mName) = runtimeRegistry[i];
-            runtimeSb.AppendLine($"        results[{i}] = RunOne({caseIdx}, \"{side}\", static () => {mName}());");
+            runtimeSb.AppendLine(CultureInfo.InvariantCulture, $"        results[{i}] = RunOne({caseIdx}, \"{side}\", static () => {mName}());");
         }
 
         runtimeSb.AppendLine("        return results;");
@@ -726,9 +726,9 @@ internal static class MemberTableBoundaryGenerator
         {
             if (symbol.ContainingType.Name == "Encoding")
             {
-                sb.AppendLine($"    public sealed class {methodName} : global::System.Text.Encoding");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"    public sealed class {methodName} : global::System.Text.Encoding");
                 sb.AppendLine("    {");
-                sb.AppendLine($"        public {methodName}() : base({string.Join(", ", argExprs)}) {{ }}");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"        public {methodName}() : base({string.Join(", ", argExprs)}) {{ }}");
                 sb.AppendLine("        public override int GetByteCount(char[] chars, int index, int count) => count;");
                 sb.AppendLine("        public override int GetBytes(char[] chars, int charIndex, int charCount, byte[] bytes, int byteIndex) => 0;");
                 sb.AppendLine("        public override int GetCharCount(byte[] bytes, int index, int count) => count;");
@@ -741,9 +741,9 @@ internal static class MemberTableBoundaryGenerator
 
             if (symbol.ContainingType.Name == "KeyedCollection")
             {
-                sb.AppendLine($"    public sealed class {methodName} : global::System.Collections.ObjectModel.KeyedCollection<int, int>");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"    public sealed class {methodName} : global::System.Collections.ObjectModel.KeyedCollection<int, int>");
                 sb.AppendLine("    {");
-                sb.AppendLine($"        public {methodName}() : base({string.Join(", ", argExprs)}) {{ }}");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"        public {methodName}() : base({string.Join(", ", argExprs)}) {{ }}");
                 sb.AppendLine("        protected override int GetKeyForItem(int item) => item;");
                 sb.AppendLine("    }");
                 return sb.ToString();
@@ -762,10 +762,10 @@ internal static class MemberTableBoundaryGenerator
             var callExpr = $"TSelf.{ifaceMethod.Name}({string.Join(", ", innerArgs)})";
             if (forRuntime)
             {
-                sb.AppendLine($"    public static void {methodName}() => Call_{methodName}<{concreteType}>();");
-                sb.AppendLine($"    private static void Call_{methodName}<TSelf>() where TSelf : {constraint}");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"    public static void {methodName}() => Call_{methodName}<{concreteType}>();");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"    private static void Call_{methodName}<TSelf>() where TSelf : {constraint}");
                 sb.AppendLine("    {");
-                sb.AppendLine($"        _ = {callExpr};");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"        _ = {callExpr};");
                 sb.AppendLine("    }");
                 return sb.ToString();
             }
@@ -774,14 +774,14 @@ internal static class MemberTableBoundaryGenerator
             var sig = $"    public static void {methodName}<TSelf>() where TSelf : {constraint}";
             sb.AppendLine(sig);
             sb.AppendLine("    {");
-            sb.AppendLine($"        _ = {callExpr};");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"        _ = {callExpr};");
             sb.AppendLine("    }");
             return sb.ToString();
         }
 
         // Emit standard method.
         var paramList = forRuntime ? "" : string.Join(", ", signatureParams);
-        sb.AppendLine($"    public static void {methodName}({paramList})");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"    public static void {methodName}({paramList})");
         sb.AppendLine("    {");
         foreach (var line in bodyLines)
             sb.AppendLine(line);
@@ -789,7 +789,7 @@ internal static class MemberTableBoundaryGenerator
         while (openBraces > 0)
         {
             openBraces--;
-            sb.AppendLine($"{CurrentIndent()}}}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{CurrentIndent()}}}");
         }
         sb.AppendLine("    }");
         return sb.ToString();

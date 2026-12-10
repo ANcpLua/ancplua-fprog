@@ -28,52 +28,31 @@ internal static class MemberFacts
             return false;
 
         var first = fact.Arguments[0];
-        switch (fact.Name)
+        return fact.Name switch
         {
-            case "comparable":
-                return TypeArgument(use.Member, first) is { } comparable && IsComparable(comparable, compilation, 0);
-            case "nullable":
-                return TypeArgument(use.Member, first) is { } type && HoldsNull(type);
-            case "floating":
-                return TypeArgument(use.Member, first) is { } number && IsBinaryFloatingPoint(number);
-            case "vector":
-                return TypeArgument(use.Member, first) is { } element && IsVectorElement(element);
-            case "real":
-                return TypeArgument(use.Member, first) is { } source && !IsNarrowComplex(source);
-            case "comparer":
-                return use.Argument(first) is { } value && IsOwnComparer(value);
-            case "culturefree":
-                return use.Argument(first) is { } defaultComparer && IsCultureFreeDefaultComparer(defaultComparer);
-            case "exact":
-                return IsExactArrayArgument(use, first, compilation);
-            case "nullvalue":
-                return IsNullArgument(use, first);
-            case "nonempty":
-                return use.Argument(first) is { } text && FormatFacts.Text(text).ConstantValue is { HasValue: true, Value: string { Length: > 0 } };
-            case "invariant":
-                return use.Argument(first) is { } provider && IsInvariantProvider(provider);
-            case "replacing":
-                return use.Value(first) is { } encoding && IsReplacingEncoding(encoding);
-            case "empty":
-                return use.Value(first) is { } collection && IsEmptyInstance(collection);
-            case "format":
-                return use.Argument(first) is { } format && FormatFacts.Accepts(use.Member.ContainingType, format);
-            case "composite":
-                return FormatFacts.FormatsArguments(use, first);
-            case "distinct":
-                return DistinctKeys.Holds(use, fact.Arguments);
-            case "samevalue":
-                return DistinctKeys.SameValueHolds(use, fact.Arguments);
-            case "zonefree":
-            case "zoned":
-            case "dated":
-                return use.Argument(first) is { } dateFormat
-                       && FormatFacts.DescribesDate(dateFormat, fact.Name, use.Member.Name == "ToString");
-            case "address":
-                return IsSafeAddress(use, fact.Arguments);
-            default:
-                return false;
-        }
+            "comparable" => TypeArgument(use.Member, first) is { } comparable && IsComparable(comparable, compilation, 0),
+            "nullable" => TypeArgument(use.Member, first) is { } type && HoldsNull(type),
+            "floating" => TypeArgument(use.Member, first) is { } number && IsBinaryFloatingPoint(number),
+            "vector" => TypeArgument(use.Member, first) is { } element && IsVectorElement(element),
+            "real" => TypeArgument(use.Member, first) is { } source && !IsNarrowComplex(source),
+            "comparer" => use.Argument(first) is { } value && IsOwnComparer(value),
+            "culturefree" => use.Argument(first) is { } defaultComparer && IsCultureFreeDefaultComparer(defaultComparer),
+            "exact" => IsExactArrayArgument(use, first, compilation),
+            "nullvalue" => IsNullArgument(use, first),
+            "nonempty" => use.Argument(first) is { } text
+                          && FormatFacts.Text(text).ConstantValue is { HasValue: true, Value: string { Length: > 0 } },
+            "invariant" => use.Argument(first) is { } provider && IsInvariantProvider(provider),
+            "replacing" => use.Value(first) is { } encoding && IsReplacingEncoding(encoding),
+            "empty" => use.Value(first) is { } collection && IsEmptyInstance(collection),
+            "format" => use.Argument(first) is { } format && FormatFacts.Accepts(use.Member.ContainingType, format),
+            "composite" => FormatFacts.FormatsArguments(use, first),
+            "distinct" => DistinctKeys.Holds(use, fact.Arguments),
+            "samevalue" => DistinctKeys.SameValueHolds(use, fact.Arguments),
+            "zonefree" or "zoned" or "dated" => use.Argument(first) is { } dateFormat
+                                                && FormatFacts.DescribesDate(dateFormat, fact.Name, use.Member.Name == "ToString"),
+            "address" => IsSafeAddress(use, fact.Arguments),
+            _ => false
+        };
     }
 
     /// <summary>

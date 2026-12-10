@@ -244,17 +244,16 @@ public sealed class Fp0302PartialMemberAnalyzer : DiagnosticAnalyzer
     // A ref or out argument of a dynamic call, which binds at run time without parameter symbols.
     private static bool IsDynamicRefArgument(IOperation reference)
     {
-        switch (reference.Parent)
+        return reference.Parent switch
         {
-            case IDynamicInvocationOperation invocation when invocation.Arguments.IndexOf(reference) is >= 0 and var index:
-                return invocation.GetArgumentRefKind(index) is RefKind.Ref or RefKind.Out;
-            case IDynamicObjectCreationOperation creation when creation.Arguments.IndexOf(reference) is >= 0 and var index:
-                return creation.GetArgumentRefKind(index) is RefKind.Ref or RefKind.Out;
-            case IDynamicIndexerAccessOperation access when access.Arguments.IndexOf(reference) is >= 0 and var index:
-                return access.GetArgumentRefKind(index) is RefKind.Ref or RefKind.Out;
-            default:
-                return false;
-        }
+            IDynamicInvocationOperation invocation when invocation.Arguments.IndexOf(reference) is >= 0 and var index
+                => invocation.GetArgumentRefKind(index) is RefKind.Ref or RefKind.Out,
+            IDynamicObjectCreationOperation creation when creation.Arguments.IndexOf(reference) is >= 0 and var index
+                => creation.GetArgumentRefKind(index) is RefKind.Ref or RefKind.Out,
+            IDynamicIndexerAccessOperation access when access.Arguments.IndexOf(reference) is >= 0 and var index
+                => access.GetArgumentRefKind(index) is RefKind.Ref or RefKind.Out,
+            _ => false
+        };
     }
 
     private static bool IsDictionaryIndexer(INamedTypeSymbol type, ITypeSymbol keyType)

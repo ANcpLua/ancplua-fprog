@@ -70,39 +70,41 @@ internal static class MemberUses
         if (operation.ConstantValue.HasValue && operation is not IFieldReferenceOperation || InsideNameOf(operation))
             return [];
 
-        switch (operation)
+        return operation switch
         {
-            case IInvocationOperation invocation:
-                return Method(operation, invocation.TargetMethod, InvocationLocation(invocation), invocation.Instance, invocation.Arguments);
-            case IMethodReferenceOperation reference:
-                return Method(operation, reference.Method, NameLocation(reference.Syntax), reference.Instance, []);
-            case IObjectCreationOperation { Constructor: { } constructor } creation:
-                return Method(operation, constructor, CreationLocation(creation.Syntax), null, creation.Arguments);
-            case IPropertyReferenceOperation reference:
-                return Property(reference);
-            case IFieldReferenceOperation field when MemberTable.Find(field.Field) is { } row
-                                                && NameLocation(field.Syntax) is { } location:
-                return [new MemberUse(operation, field.Field, row, field.Field.Name, location, field.Instance, field.Instance, NoArguments)];
-            case IBinaryOperation { OperatorMethod: { } method, Syntax: BinaryExpressionSyntax syntax } binary:
-                return Operator(operation, method, syntax.OperatorToken, binary.LeftOperand, binary.RightOperand);
-            case ICompoundAssignmentOperation { OperatorMethod: { } method, Syntax: AssignmentExpressionSyntax syntax } compound:
-                return Operator(operation, method, syntax.OperatorToken, compound.Target, compound.Value);
-            case IUnaryOperation { OperatorMethod: { } method } unary:
-                return Operator(operation, method, OperatorToken(unary.Syntax), unary.Operand, null);
-            case IIncrementOrDecrementOperation { OperatorMethod: { } method } step:
-                return Operator(operation, method, OperatorToken(step.Syntax), step.Target, null);
-            case IConversionOperation { OperatorMethod: { } method } conversion when MemberTable.Find(Definition(method)) is { } row:
-                return [new MemberUse(operation, method, row, "conversion to " + conversion.Type?.ToDisplayString(),
-                    conversion.Syntax.GetLocation(), null, null, Parameters(method, conversion.Operand, null))];
+            IInvocationOperation invocation
+                => Method(operation, invocation.TargetMethod, InvocationLocation(invocation), invocation.Instance, invocation.Arguments),
+            IMethodReferenceOperation reference => Method(operation, reference.Method, NameLocation(reference.Syntax), reference.Instance, []),
+            IObjectCreationOperation { Constructor: { } constructor } creation
+                => Method(operation, constructor, CreationLocation(creation.Syntax), null, creation.Arguments),
+            IPropertyReferenceOperation reference => Property(reference),
+            IFieldReferenceOperation field when MemberTable.Find(field.Field) is { } row
+                                                && NameLocation(field.Syntax) is { } location
+                => [new MemberUse(operation, field.Field, row, field.Field.Name, location, field.Instance, field.Instance, NoArguments)],
+            IBinaryOperation { OperatorMethod: { } method, Syntax: BinaryExpressionSyntax syntax } binary
+                => Operator(operation, method, syntax.OperatorToken, binary.LeftOperand, binary.RightOperand),
+            ICompoundAssignmentOperation { OperatorMethod: { } method, Syntax: AssignmentExpressionSyntax syntax } compound
+                => Operator(operation, method, syntax.OperatorToken, compound.Target, compound.Value),
+            IUnaryOperation { OperatorMethod: { } method } unary => Operator(operation, method, OperatorToken(unary.Syntax), unary.Operand, null),
+            IIncrementOrDecrementOperation { OperatorMethod: { } method } step
+                => Operator(operation, method, OperatorToken(step.Syntax), step.Target, null),
+            IConversionOperation { OperatorMethod: { } method } conversion when MemberTable.Find(Definition(method)) is { } row
+                =>
+                [
+                    new MemberUse(operation, method, row, "conversion to " + conversion.Type?.ToDisplayString(),
+                        conversion.Syntax.GetLocation(), null, null, Parameters(method, conversion.Operand, null))
+                ],
             // A span conversion of C# 14 carries no operator method; from an array it runs the target's op_Implicit(T[]).
-            case IConversionOperation { OperatorMethod: null, Operand.Type: IArrayTypeSymbol, Type: INamedTypeSymbol target } conversion
+            IConversionOperation { OperatorMethod: null, Operand.Type: IArrayTypeSymbol, Type: INamedTypeSymbol target } conversion
                 when Microsoft.CodeAnalysis.CSharp.CSharpExtensions.GetConversion(conversion).IsSpan && ArrayOperator(target) is { } method
-                                                                       && MemberTable.Find(Definition(method)) is { } row:
-                return [new MemberUse(operation, method, row, "conversion to " + target.ToDisplayString(),
-                    conversion.Syntax.GetLocation(), null, null, Parameters(method, conversion.Operand, null))];
-            default:
-                return [];
-        }
+                                                                       && MemberTable.Find(Definition(method)) is { } row
+                =>
+                [
+                    new MemberUse(operation, method, row, "conversion to " + target.ToDisplayString(),
+                        conversion.Syntax.GetLocation(), null, null, Parameters(method, conversion.Operand, null))
+                ],
+            _ => []
+        };
     }
 
     private static ImmutableArray<MemberUse> Method(IOperation operation, IMethodSymbol method, Location? location, IOperation? instance,
@@ -227,25 +229,19 @@ internal static class MemberUses
 
     private static Location? InvocationLocation(IInvocationOperation invocation)
     {
-        switch (invocation.Syntax)
+        return invocation.Syntax switch
         {
-            case InvocationExpressionSyntax call:
-                return NameLocation(call.Expression);
-            case ConstructorInitializerSyntax initializer:
-                return initializer.ThisOrBaseKeyword.GetLocation();
-            case PrimaryConstructorBaseTypeSyntax primaryBase:
-                return MemberSyntax.RightmostNameToken(primaryBase.Type).GetLocation();
-            case OrderingSyntax ordering:
-                return ordering.Expression.GetLocation();
-            case QueryClauseSyntax or SelectOrGroupClauseSyntax or QueryContinuationSyntax:
-                return invocation.Syntax.GetFirstToken().GetLocation();
-        }
-
-        // The Add of a collection initializer; the appends of an interpolated string handler belong to the call that
-        // takes the handler.
-        return invocation is { IsImplicit: true, Parent: IObjectOrCollectionInitializerOperation }
-            ? invocation.Syntax.GetLocation()
-            : null;
+            InvocationExpressionSyntax call => NameLocation(call.Expression),
+            ConstructorInitializerSyntax initializer => initializer.ThisOrBaseKeyword.GetLocation(),
+            PrimaryConstructorBaseTypeSyntax primaryBase => MemberSyntax.RightmostNameToken(primaryBase.Type).GetLocation(),
+            OrderingSyntax ordering => ordering.Expression.GetLocation(),
+            QueryClauseSyntax or SelectOrGroupClauseSyntax or QueryContinuationSyntax => invocation.Syntax.GetFirstToken().GetLocation(),
+            // The Add of a collection initializer; the appends of an interpolated string handler belong to the call that
+            // takes the handler.
+            _ => invocation is { IsImplicit: true, Parent: IObjectOrCollectionInitializerOperation }
+                ? invocation.Syntax.GetLocation()
+                : null
+        };
     }
 
     private static Location? NameLocation(SyntaxNode syntax)

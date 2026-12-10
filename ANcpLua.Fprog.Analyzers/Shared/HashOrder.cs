@@ -53,17 +53,14 @@ internal static class HashOrder
         if (key is null || depth > MaxDepth)
             return false;
 
-        switch (key.SpecialType)
-        {
-            case SpecialType.System_Boolean or SpecialType.System_Char or SpecialType.System_SByte or SpecialType.System_Byte
-                or SpecialType.System_Int16 or SpecialType.System_UInt16 or SpecialType.System_Int32 or SpecialType.System_UInt32
-                or SpecialType.System_Int64 or SpecialType.System_UInt64 or SpecialType.System_IntPtr or SpecialType.System_UIntPtr
-                or SpecialType.System_Enum:
-                return true;
-        }
-
         return key switch
         {
+            {
+                SpecialType: SpecialType.System_Boolean or SpecialType.System_Char or SpecialType.System_SByte or SpecialType.System_Byte
+                or SpecialType.System_Int16 or SpecialType.System_UInt16 or SpecialType.System_Int32 or SpecialType.System_UInt32
+                or SpecialType.System_Int64 or SpecialType.System_UInt64 or SpecialType.System_IntPtr or SpecialType.System_UIntPtr
+                or SpecialType.System_Enum
+            } => true,
             { TypeKind: TypeKind.Enum } => true,
             INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable
                 => IsStableKey(nullable.TypeArguments[0], depth + 1),

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -859,11 +860,11 @@ public sealed class Fp0105Tests(TestContext testContext)
                                        """).AppendLine();
         for (var index = 0; index < depth; index++)
         {
-            source.AppendLine($"        if (!(x{index} is {{ Left: var a{index}, Right: var b{index} }})) return 0;");
-            source.AppendLine($"        var x{index + 1} = chooseLeft ? (ChainStep)a{index} : (ChainStep)b{index};");
+            source.AppendLine(CultureInfo.InvariantCulture, $"        if (!(x{index} is {{ Left: var a{index}, Right: var b{index} }})) return 0;");
+            source.AppendLine(CultureInfo.InvariantCulture, $"        var x{index + 1} = chooseLeft ? (ChainStep)a{index} : (ChainStep)b{index};");
         }
 
-        source.AppendLine($$"""
+        source.AppendLine(CultureInfo.InvariantCulture, $$"""
                                     return {|FP0105:x{{depth}}.Value|} = 1;
                                 }
                             }

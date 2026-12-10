@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.Loader;
@@ -67,7 +68,7 @@ public sealed class MemberTableBoundaryTests(TestContext testContext)
             {
                 var line = err.Location.GetLineSpan().StartLinePosition.Line + 1;
                 var text = tree.GetText(ct).Lines[line - 1].ToString().Trim();
-                testContext.WriteLine($"  L{line}: {err.Id} {err.GetMessage()}  |  {text}");
+                testContext.WriteLine($"  L{line}: {err.Id} {err.GetMessage(CultureInfo.InvariantCulture)}  |  {text}");
             }
         }
 
@@ -135,7 +136,7 @@ public sealed class MemberTableBoundaryTests(TestContext testContext)
             {
                 checkedBoth++;
                 if (inDiags.Length > 0)
-                    insideFailures.Add($"{c.Entry.RuleId} INSIDE REPORTED: {c.Entry.Id} | {c.Pair.Label} | pre={c.Entry.ConditionText} | msg={inDiags[0].GetMessage()}");
+                    insideFailures.Add($"{c.Entry.RuleId} INSIDE REPORTED: {c.Entry.Id} | {c.Pair.Label} | pre={c.Entry.ConditionText} | msg={inDiags[0].GetMessage(CultureInfo.InvariantCulture)}");
             }
 
             if (outDiags.Length == 0)
@@ -183,7 +184,7 @@ public sealed class MemberTableBoundaryTests(TestContext testContext)
             {
                 var line = err.Location.GetLineSpan().StartLinePosition.Line + 1;
                 var text = tree.GetText(ct).Lines[line - 1].ToString().Trim();
-                testContext.WriteLine($"  L{line}: {err.Id} {err.GetMessage()}  |  {text}");
+                testContext.WriteLine($"  L{line}: {err.Id} {err.GetMessage(CultureInfo.InvariantCulture)}  |  {text}");
             }
 
             Assert.Fail($"{errs.Length} compile errors in generated RuntimeProbes.cs");
