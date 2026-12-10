@@ -1,0 +1,13 @@
+<Project>
+
+    <!-- The shared rule set (ANcpLua.NET.Sdk, docs/specs/shared-rule-set.md): what the compiler, the .NET analyzers and
+         Rider report as a warning, for the two projects of the solution and scripts/eval/EvalTool. Referenced as a
+         package, ANcpLua.NET.Sdk brings its rule files and four analysis properties and nothing else: no assembly and
+         no dependency. demo/ and ANcpLua.Fprog.Analyzers.Playground/ each have a Directory.Build.props of their own,
+         which MSBuild reads instead of this one, so the set stays out of their builds. `make warnings` fails on every
+         warning or error under the set. -->
+    <ItemGroup>
+        <PackageReference Include="ANcpLua.NET.Sdk" Version="5.0.0" PrivateAssets="all"/>
+    </ItemGroup>
+
+</Project>

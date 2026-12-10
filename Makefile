@@ -1,6 +1,4 @@
 DOTNET ?= dotnet
-JQ ?= jq
-JB ?= $(DOTNET) tool run jb
 REF ?= $(DOTNET) tool run ref
 
 SLN := ancplua-fprog.slnx
@@ -11,7 +9,7 @@ ANALYZER_DLL := $(ANALYZER_OUT)/ANcpLua.Fprog.Analyzers.dll
 PACKAGE_OUT := artifacts/package
 
 .DEFAULT_GOAL := help
-.PHONY: help tools member-table docs build test test-rule inspect verify-dll check pack manifest
+.PHONY: help tools member-table docs build test test-rule warnings verify-dll check pack manifest
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-12s %s\n", $$1, $$2}'
@@ -39,11 +37,9 @@ test-rule: ## Run the tests of one rule's test class: make test-rule RULE=FP0302
 	@case '$(RULE)' in FP[0-9][0-9][0-9][0-9]) ;; *) echo "usage: make test-rule RULE=FP0302" >&2; exit 2;; esac
 	$(DOTNET) test --project $(TEST_PROJ) -c Release --filter 'ClassName=ancplua_fprog.Tests.Rules.Fp$(RULE:FP%=%)Tests'
 
-inspect: tools ## Show InspectCode suggestions and fail on warnings or errors
-	@mkdir -p artifacts
-	@rm -f artifacts/inspectcode.sarif
-	$(JB) inspectcode $(SLN) --swea --severity=SUGGESTION --output=artifacts/inspectcode.sarif
-	@$(JQ) -ersf scripts/inspectcode.jq artifacts/inspectcode.sarif
+# The shared rule set (Directory.Build.props) decides what a warning is. ref runs the pinned jb for Rider's part.
+warnings: tools ## Fail on every warning or error of the build and of Rider's inspections
+	$(REF) warnings $(SLN) --gate -c Release
 
 verify-dll: tools ## Check the analyzer binary with RefTrace
 	@set -eu; mkdir -p $(ANALYZER_OUT); \
@@ -52,7 +48,7 @@ verify-dll: tools ## Check the analyzer binary with RefTrace
 	$(REF) reflection $(ANALYZER_DLL) --fail-on-findings; \
 	$(REF) assembly $(ANALYZER_DLL) --json > artifacts/analyzer-assembly.json
 
-check: member-table docs build test inspect verify-dll ## The done gate: everything must pass
+check: member-table docs build test warnings verify-dll ## The done gate: everything must pass
 	@echo "check passed"
 
 pack: ## Pack the analyzer NuGet package into artifacts/package

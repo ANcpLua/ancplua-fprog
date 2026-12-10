@@ -290,13 +290,15 @@ fail, read a hidden input or change state, covers the .NET framework. `System.Te
 
 ```bash
 make tools             # restore the local tools (ReSharper CLI, RefTrace)
-make check             # member table, docs, build, tests, InspectCode, RefTrace
+make check             # member table, docs, build, tests, warnings, RefTrace
 python3 demo/count.py  # every rule on a wrong and a correct example
 make pack              # artifacts/package/ANcpLua.Fprog.Analyzers.<version>.nupkg
 ```
 
-`make inspect` prints each InspectCode suggestion, warning and error with its source location and rule ID.
-Warnings and errors fail the check. The full report is in `artifacts/inspectcode.sarif`.
+`make warnings` runs `ref warnings --gate`: the build and Rider's inspections (`jb inspectcode`) under the shared rule
+set of [ANcpLua.NET.Sdk](https://www.nuget.org/packages/ANcpLua.NET.Sdk), which the root `Directory.Build.props`
+references. It prints each warning and error with its source location, rule ID and engine, and any of them fails the
+check.
 
 [CHANGELOG.md](https://github.com/ANcpLua/ancplua-fprog/blob/main/CHANGELOG.md) lists the changes of each release.
 

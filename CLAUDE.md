@@ -54,9 +54,9 @@ Every rule in the catalog reports each bug of its kind and stays silent on corre
 | `make build` | Builds the solution with warnings as errors |
 | `make test` | Runs all tests |
 | `make test-rule RULE=FP0302` | Runs the tests of one rule's class (`Fp0302Tests`) in the test project with an MSTest filter |
-| `make inspect` | Prints InspectCode suggestions, warnings and errors and writes `artifacts/inspectcode.sarif`. Passes with zero warnings and errors |
+| `make warnings` | Runs `ref warnings --gate -c Release`: the build and Rider's inspections (the pinned `jb`) under the shared rule set. Prints each warning and error with its rule and engine, and passes with none ([Warnings](#warnings)) |
 | `make verify-dll` | RefTrace: the analyzer DLL is free of Workspaces, reflection and dynamic code |
-| `make check` | `member-table`, `docs`, `build`, `test`, `inspect` and `verify-dll`. Work is done when this exits 0 |
+| `make check` | `member-table`, `docs`, `build`, `test`, `warnings` and `verify-dll`. Work is done when this exits 0 |
 | `python3 demo/count.py` | Builds `demo/` and compares every diagnostic with its `// expect:` comment and with release tracking ([demo/README.md](demo/README.md)); ends with `RESULT: everything as expected` |
 | `python3 scripts/member_candidates.py` | Prints the member candidates of the pinned SDK with their signals and documented exceptions |
 | `make pack` | Packs `ANcpLua.Fprog.Analyzers` into `artifacts/package` |
@@ -65,10 +65,26 @@ Every rule in the catalog reports each bug of its kind and stays silent on corre
 | `make eval` | Measures the messages: a headless agent fixes each UnhappyPath file from its findings, with (arm B) or without (arm A) the README's `CLAUDE.md` block, and the fix is compared with its HappyPath twin. Parameters, runners, API keys and cost limits are in [docs/EVAL.md](docs/EVAL.md). Outside `make check`, since it spends tokens and its result varies between runs |
 
 While you change one rule, iterate with `make test-rule RULE=FP####`, which builds the test project and runs that
-rule's class. Measured on 2026-12-05 after touching an analyzer file: 10 s for `Fp0302Tests` (262 tests), against
-41 s for `make check` with the member table, the docs check, the build, all 1,738 tests, InspectCode and RefTrace.
-`make test-rule` builds without `-warnaserror` and skips InspectCode, so run `make check` once before you hand the
-work over.
+rule's class. Measured on 2026-12-05 after touching an analyzer file: 10 s for `Fp0302Tests` (262 tests). `make check`
+took 51 s on 2026-12-10 with the member table, the docs check, the build, all 1,744 tests, the warnings step (28 s of
+it) and RefTrace. `make test-rule` builds without `-warnaserror` and skips the warnings step, so run `make check` once
+before you hand the work over.
+
+## Warnings
+
+What the compiler, the .NET analyzers and Rider report as a warning comes from the shared rule set. The root
+`Directory.Build.props` references the package `ANcpLua.NET.Sdk`, which brings the rule files and nothing else; the
+set's spec is `docs/specs/shared-rule-set.md` in `ANcpLua/ANcpLua.NET.Sdk`. The set reaches the two projects of the
+solution and `scripts/eval/EvalTool`. `demo/` and the Playground each have a `Directory.Build.props` of their own,
+which MSBuild reads instead of the root one, so the set stays out of their builds.
+
+- `make warnings` fails on each warning or error of either engine. `dotnet tool run ref warnings -c Release` lists
+  them with the engine and a link to the rule, and `--files <file>...` limits the list to the files you changed.
+- Fix a finding by a text edit where it is reported, then run again: the set holds only rules whose fix is such an
+  edit, and the second run shows whether the fix brought a new finding.
+- A rule that is wrong for this repository is switched once, in a root `.editorconfig` under `[*.cs]` with the reason
+  in a comment above the key, so the decision stands in one place instead of a suppression at each finding. On
+  2026-12-10 there is no such deviation, and so no such file.
 
 ## Where the rules are written down
 

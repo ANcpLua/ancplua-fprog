@@ -54,9 +54,9 @@ jobs:
       - name: Test
         run: make test
 
-      - name: InspectCode
+      - name: Warnings
         if: ${{ !cancelled() }}
-        run: make inspect
+        run: make warnings
 
       - name: RefTrace
         if: ${{ !cancelled() }}
@@ -74,7 +74,6 @@ jobs:
           name: artifacts
           path: |
             artifacts/**/*.trx
-            artifacts/*.sarif
             artifacts/*.json
             artifacts/*.binlog
           if-no-files-found: ignore
