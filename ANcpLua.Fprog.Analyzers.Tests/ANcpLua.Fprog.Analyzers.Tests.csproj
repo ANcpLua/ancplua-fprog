@@ -2,7 +2,6 @@
 
     <PropertyGroup>
         <TargetFramework>net11.0</TargetFramework>
-        <Nullable>enable</Nullable>
         <MSTestAnalysisMode>Recommended</MSTestAnalysisMode>
         <RootNamespace>ancplua_fprog.Tests</RootNamespace>
     </PropertyGroup>

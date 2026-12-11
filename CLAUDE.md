@@ -73,10 +73,13 @@ before you hand the work over.
 ## Warnings
 
 What the compiler, the .NET analyzers and Rider report as a warning comes from the shared rule set. The root
-`Directory.Build.props` references the package `ANcpLua.NET.Sdk`, which brings the rule files and nothing else; the
-set's spec is `docs/specs/shared-rule-set.md` in `ANcpLua/ANcpLua.NET.Sdk`. The set reaches the two projects of the
-solution and `scripts/eval/EvalTool`. `demo/` and the Playground each have a `Directory.Build.props` of their own,
-which MSBuild reads instead of the root one, so the set stays out of their builds.
+`Directory.Build.props` names `ANcpLua.NET.Sdk` as an MSBuild SDK (`<Sdk Name="ANcpLua.NET.Sdk"/>`, version pinned in
+`global.json` under `msbuild-sdks`; 6.0.0 since 2026-12-11). It brings the rule set and, where a project sets none,
+the defaults `Nullable` and `ImplicitUsings` enable, `LangVersion` latest, `GenerateDocumentationFile`, `Features`
+strict and warnings as errors in Release and CI; the set's spec is `docs/specs/shared-rule-set.md` in
+`ANcpLua/ANcpLua.NET.Sdk`. It reaches the two projects of the solution and `scripts/eval/EvalTool`. `demo/` and the
+Playground each have a `Directory.Build.props` of their own, which MSBuild reads instead of the root one, so neither the
+SDK nor the set reaches their builds.
 
 - `make warnings` fails on each warning or error of either engine. `dotnet tool run ref warnings -c Release` lists
   them with the engine and a link to the rule, and `--files <file>...` limits the list to the files you changed.

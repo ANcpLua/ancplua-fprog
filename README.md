@@ -297,7 +297,7 @@ make pack              # artifacts/package/ANcpLua.Fprog.Analyzers.<version>.nup
 
 `make warnings` runs `ref warnings --gate`: the build and Rider's inspections (`jb inspectcode`) under the shared rule
 set of [ANcpLua.NET.Sdk](https://www.nuget.org/packages/ANcpLua.NET.Sdk), which the root `Directory.Build.props`
-references. It prints each warning and error with its source location, rule ID and engine, and any of them fails the
+names as an MSBuild SDK. It prints each warning and error with its source location, rule ID and engine, and any of them fails the
 check.
 
 [CHANGELOG.md](https://github.com/ANcpLua/ancplua-fprog/blob/main/CHANGELOG.md) lists the changes of each release.
