@@ -7,7 +7,7 @@
          which MSBuild reads instead of this one, so the set stays out of their builds. `make warnings` fails on every
          warning or error under the set. -->
     <ItemGroup>
-        <PackageReference Include="ANcpLua.NET.Sdk" Version="5.0.0" PrivateAssets="all"/>
+        <PackageReference Include="ANcpLua.NET.Sdk" Version="5.1.19" PrivateAssets="all"/>
     </ItemGroup>
 
 </Project>
