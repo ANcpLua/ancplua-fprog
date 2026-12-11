@@ -7,7 +7,8 @@ project would consume it, with controls and expected diagnostics for every shipp
 
 ## Set up once
 
-1. In GitHub, create an environment named `nuget`.
+1. In GitHub, create an environment named `nuget` with custom deployment branch policies allowing only the `main`
+   branch and `v*` tags (no required reviewers, so autonomous releases run without a manual click).
 2. Add its `NUGET_USER` secret: `ANcpLua`, the NuGet profile name. It is neither an email address nor an API key.
 3. Sign in at [NuGet Trusted Publishing](https://www.nuget.org/account/trustedpublishing) and add a policy with the
    values below. Choose the NuGet account or organization that will own the package. Set the package pattern to
@@ -24,7 +25,13 @@ project would consume it, with controls and expected diagnostics for every shipp
 Step 3 needs the owner's NuGet sign-in. Steps 1 and 2 can be done with `gh`:
 
 ```sh
-gh api -X PUT repos/ANcpLua/ancplua-fprog/environments/nuget
+gh api -X PUT repos/ANcpLua/ancplua-fprog/environments/nuget \
+  -F 'deployment_branch_policy[protected_branches]=false' \
+  -F 'deployment_branch_policy[custom_branch_policies]=true'
+gh api -X POST repos/ANcpLua/ancplua-fprog/environments/nuget/deployment-branch-policies \
+  -f name=main -f type=branch
+gh api -X POST repos/ANcpLua/ancplua-fprog/environments/nuget/deployment-branch-policies \
+  -f name='v*' -f type=tag
 gh secret set NUGET_USER --env nuget --repo ANcpLua/ancplua-fprog --body ANcpLua
 ```
 

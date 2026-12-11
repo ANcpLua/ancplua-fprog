@@ -41,7 +41,7 @@ jobs:
             if [[ -n "$jobs" ]]; then echo "accepted=true" >> "$GITHUB_OUTPUT"; fi
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.publication.outputs.accepted == 'true'
         with:
           ref: main
@@ -62,7 +62,7 @@ jobs:
             python3 -B scripts/release.py prepare-indexed --sha "$SOURCE"
           fi
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         if: steps.publication.outputs.accepted == 'true'
         with:
           global-json-file: global.json
