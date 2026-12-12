@@ -52,7 +52,11 @@ A run uses the account login unless `FPROG_EVAL_API_KEY_FILE` names a file that 
 session gets that key, each must report `apiKeySource` `ANTHROPIC_API_KEY` in its init message, and the run stops at
 the first session that reports another source, so no trial falls back to the subscription. A file that can't be read
 or is empty stops before the first session. `MAX_COST_USD` (`--max-cost-usd`) starts no trial once the run has spent
-that much at API rates, agent and judge together; `results.json` records `auth`, `spent_usd` and why it stopped. Pin
+that much at API rates, agent and judge together; `results.json` records `auth`, `spent_usd` and why it stopped. A
+trial or judge session that ends without a result message, or with `is_error` true, stops the run as well
+(`SessionStopped`, since 2026-12-12): `claude -p` exits 0 after a usage limit and says so only there (subtype
+`success`), and scored, such a trial read as a failed fix and such a judge as "not the same job". A session that ran
+past its timeout is still scored. Pin
 the model by its ID, since an alias can resolve differently on another day:
 
 ```sh
@@ -239,11 +243,13 @@ expects since then:
 | `Divide` returns `(0, 0)`, another signature | silent | passes | not the same job, judged: no counterpart, the judge names points 2, 3 and 4 |
 
 A `#pragma` file passes gate 1 when it also carries the assembly-level suppression of FP0901: without it, FP0901
-reports the directive and gate 1 already fails. Since 2026-12-04 `selftest` first runs four offline harness guard
-checks (no model call): a Gemini `--judge-model` is refused before workspace build or the first session, a Gemini
-session with missing per-model usage (`if not models` or missing `result`) stops the run instead of billing `0.0`, an
-unpriced `gemini-*` model is refused before the first session, and `bun_executable` falls back to `PATH` when
-`mise which bun` hits `subprocess.TimeoutExpired`.
+reports the directive and gate 1 already fails. `selftest` first runs six offline harness guard checks (no model
+call; six since 2026-12-12): a Gemini `--judge-model` is refused before workspace build or the first session, a Gemini
+session with missing per-model usage (`if not models` or missing `result`), an error status or another model stops the
+run instead of billing `0.0`, an unpriced `gemini-*` model is refused before the first session, `agy_executable`
+resolves `agy` or stops, `--gemini-account` refuses an API key file and a missing token and isolates its settings, and
+a Claude trial or judge session that hit a usage limit or ended without a result stops the run, through a trial's
+error handling too.
 
 ## Smoke run
 

@@ -208,6 +208,11 @@ class BudgetReached(Exception):
     """The run spent its --max-cost-usd."""
 
 
+class SessionStopped(SystemExit):
+    """A Claude Code session did no work: no result message, or an API error such as a usage limit. The run stops, also
+    from inside a trial's gates, instead of scoring the silence as a failed fix or as "not the same job"."""
+
+
 def cost_in(value):
     """Sum of every cost_usd in a trial record: the agent's session and the judge's, at API rates."""
     if isinstance(value, dict):
@@ -634,6 +639,20 @@ def run_gemini_agent(directory, prompt, model, effort, timeout, transcript, gemi
             "final_text": "".join(summary["text_parts"])[:2000]}
 
 
+def check_claude_session(result, role, model):
+    """Stop the run when a Claude Code session did no work. `claude -p` exits 0 after a usage limit (an unattended run on
+    this Mac did so on 2026-12-10) and says so only in its result message: is_error true, subtype "success". The
+    sessions here run without --max-turns or a budget, so is_error has no cause that leaves a session worth scoring.
+    A session that ran past its timeout is no such case: the caller keeps scoring it as before."""
+    if not result:
+        raise SessionStopped(f"stopped: the {role} session ({model}) ended without a result message; "
+                             "no further session runs")
+    if result.get("is_error"):
+        raise SessionStopped(f"stopped: the {role} session ({model}) ended in error "
+                             f"(subtype={result.get('subtype')!r}): {str(result.get('result') or '')[:300]}; "
+                             "no further session runs")
+
+
 def run_agent(directory, prompt, model, timeout, transcript, effort=None, gemini_home_root=None):
     if is_gemini_model(model):
         home_root = gemini_home_root or os.path.join(os.path.dirname(directory), ".gemini-home")
@@ -647,6 +666,8 @@ def run_agent(directory, prompt, model, timeout, transcript, effort=None, gemini
     source = (summary["init"] or {}).get("apiKeySource")
     if API_KEY and source != "ANTHROPIC_API_KEY":
         raise SystemExit(f"stopped: the session reported apiKeySource {source!r}, not the API key; no further session runs")
+    if not timed_out:
+        check_claude_session(summary["result"], "trial", model)
     return {"exit": code, "timed_out": timed_out, "wall_s": round(time.monotonic() - started, 1),
             "init": summary["init"], "usage": usage_of(summary["result"]), "tool_calls": summary["tool_calls"],
             "touched_repository": summary["touched_repository"],
@@ -668,6 +689,8 @@ def judge(workspace, model, reference, candidate, evidence):
         result = json.loads(out)
     except json.JSONDecodeError:
         result = None
+    if not timed_out:
+        check_claude_session(result, "judge", model)
     if result:
         structured = result.get("structured_output")
         if structured is None:
@@ -893,6 +916,8 @@ def one_trial(workspace, output, index, case, rule, arm, trial, baseline, origin
     try:
         gates = evaluate(workspace, directory, file_name, original_path, before, twin, arguments.judge_model,
                          allow_judge=not arguments.no_judge)
+    except SessionStopped:  # a session that did no work stops the run; the next one would hit the same limit
+        raise
     except (SystemExit, Exception) as error:  # one broken trial leaves the others measurable
         gates = {"gate1": {"passed": False, "fp_findings": []}, "gate2": {"passed": False, "exits": []}, "gate3": None,
                  "harness_error": str(error)[-2000:]}
@@ -949,6 +974,8 @@ def command_rescore(arguments):
             original_path = os.path.join(baseline["dir"], "Core", file_name)
             try:
                 gates = evaluate(workspace, directory, file_name, original_path, before, twin, judge_model)
+            except SessionStopped:
+                raise
             except (SystemExit, Exception) as error:
                 gates = {"gate1": {"passed": False, "fp_findings": []}, "gate2": {"passed": False, "exits": []},
                          "gate3": None, "harness_error": str(error)[-2000:]}
@@ -1350,6 +1377,62 @@ def selftest_harness_guards():
         record("gemini account auth guard and isolation",
                ok_both and ok_no_tok and ok_iso,
                detail_both if not ok_both else (detail_no_tok if not ok_no_tok else f"cfg={acct_cfg}"))
+
+        # 6. A Claude Code session that did no work stops the run: `claude -p` exits 0 after a usage limit and says so
+        # only in its result (is_error true, subtype "success"). Scored, such a trial read as a failed fix, and a judge
+        # that did not answer as "not the same job".
+        limit = "API Error: 400 You have reached your specified API usage limits."
+        claude_init = json.dumps({"type": "system", "subtype": "init", "model": "claude-sonnet-5-5",
+                                  "apiKeySource": "none"})
+        claude_limit = json.dumps({"type": "result", "subtype": "success", "is_error": True, "result": limit,
+                                   "num_turns": 1, "total_cost_usd": 0, "modelUsage": {}})
+        claude_done = json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "done",
+                                  "num_turns": 3, "total_cost_usd": 0.01, "modelUsage": {}})
+
+        def claude_trial(stdout):
+            with (unittest.mock.patch.object(sys.modules[__name__], "API_KEY", None),
+                  unittest.mock.patch.object(sys.modules[__name__], "run", return_value=(0, stdout, "", False))):
+                try:
+                    run_agent(temp, "prompt", "sonnet", 60, os.path.join(temp, "claude-transcript.jsonl"))
+                    return None
+                except SystemExit as stopped:
+                    return stopped
+
+        trial_limit = claude_trial(claude_init + "\n" + claude_limit + "\n")
+        trial_silent = claude_trial(claude_init + "\n")
+        trial_done = claude_trial(claude_init + "\n" + claude_done + "\n")
+        with unittest.mock.patch.object(sys.modules[__name__], "run", return_value=(0, claude_limit, "", False)):
+            try:
+                judge(Workspace(temp), "sonnet", "class A {}", "class B {}", [])
+                judge_stop = None
+            except SystemExit as stopped:
+                judge_stop = stopped
+        through_trial = False
+        if judge_stop is not None:
+            class FakeWorkspace:
+                root = temp
+
+                @staticmethod
+                def project(directory, file_name, source, arm):
+                    os.makedirs(directory, exist_ok=True)
+                    return directory
+
+            fake_agent = {"wall_s": 0, "usage": {"tokens": 0}}
+            with (unittest.mock.patch.object(sys.modules[__name__], "snapshot", return_value={}),
+                  unittest.mock.patch.object(sys.modules[__name__], "run_agent", return_value=fake_agent),
+                  unittest.mock.patch.object(sys.modules[__name__], "evaluate", side_effect=judge_stop)):
+                try:
+                    one_trial(FakeWorkspace, os.path.join(temp, "trial-out"), 1, SELFTEST_CASE, "FP0000", "A", 1,
+                              {"source": "", "output": "", "dir": temp}, temp, {},
+                              argparse.Namespace(model="sonnet", timeout=60, effort=None, judge_model="sonnet",
+                                                 no_judge=False))
+                except SystemExit as stopped:
+                    through_trial = stopped is judge_stop
+        ok_claude = (trial_limit is not None and limit in str(trial_limit) and trial_silent is not None
+                     and trial_done is None and judge_stop is not None and through_trial)
+        record("claude session with an API error or no result stops the run (trial and judge)", ok_claude,
+               f"usage limit -> {trial_limit!r}, no result -> {trial_silent!r}, clean -> {trial_done!r}, "
+               f"judge -> {judge_stop!r}, judge stop leaves one_trial -> {through_trial}")
 
     return results
 
