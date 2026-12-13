@@ -33,6 +33,8 @@ make eval CASES=Fp0302_Division MODEL=opus  # a case filter (parts of file names
 python3 -B scripts/eval.py selftest         # the gates on hand-written files, no trial agent
 python3 -B scripts/eval.py probe            # one session with the trial options says what reaches it
 python3 -B scripts/eval.py report artifacts/eval/<run>/results.json
+python3 -B scripts/eval.py report artifacts/eval/<run>/results.json --stats              # arm B against arm A
+python3 -B scripts/eval.py report artifacts/eval/<run>/results.json --reasons FP0106,FP0302  # why trials failed
 python3 -B scripts/eval.py rescore artifacts/eval/<run>/results.json <kept work folder>   # the current gates again
 python3 -B scripts/eval.py rejudge artifacts/eval/<run>/results.json [--rubric FILE]     # gate 3 again, from the artifacts
 ```
@@ -45,6 +47,16 @@ session ignores it), `JUDGE_MODEL` (the model of gate 3's judge: `MODEL` by defa
 session's stream-json transcript and the resulting file. The scratch projects, about 440 KB per trial, go away at the
 end of the run; `--keep-work` (on `scripts/eval.py run`) keeps them. `make check` leaves `make eval` out: every trial
 spends tokens, and the result varies between runs.
+
+`report` prints the table per rule and arm, one row per trial and the cost per trial. `report --stats` prints instead
+what this file compares the arms with, over the sessions that ran to their end: per arm the sessions, gates, tokens and
+cost; one-sided Fisher exact p-values for B > A and for A > B, pooled and paired over the cases whose every session ran
+to its end; a sign test over the cases where the arms differ; the weakest rules; and the table with a last column
+"Ended in error" for the sessions that reported an error status (in `20261206T172331Z`, the spend cap) and so stay out
+of the counts. `report --reasons RULES [--width N]` prints per case of those rules (every rule without a list) the
+judge's reason for each trial that failed gate 3 and the exits of each that stopped before it. Its Fisher exact test is
+the one the p-values below name; `scripts/test_eval_report.py` pins three of them (0.74, 0.0008 and 0.083) and runs in
+CI.
 
 ### On an API key
 
@@ -495,7 +507,8 @@ TRIALS=5`, 55 trials, 19 minutes, 2,945,078 tokens). One-sided Fisher p-values f
 
 No FP0801 case scored lower than with the old text, no agent removed the attribute, and the third text beats the
 second (p = 0.04), so it stays. Pooled over the day's runs, `Fp0102_PlatformConstant` passes 8 of 8 trials with the new
-FP0102 text against 0 of 5 with the old one (p = 0.0008). What is left:
+FP0102 text against 0 of 5 with the old one (p = 0.0008, the Fisher exact test of `scripts/eval.py report --stats`).
+What is left:
 
 - `Fp0801_SerializerAndRegex` failed 5 of 5, now without an exit: the agents kept `Boundary` in the core, took the
   order and the match as parameters, and handed `HasLetter`'s regular expression to the shell as a description. The
@@ -644,8 +657,9 @@ made the changes up to `20261201T205030Z`; that session made the rest.
 | `20261201T210437Z` | adapted after `205840Z`: `Label` twin returns `None` for invalid UTF-8 (`Utf8.IsValid`) | 2 of 5 | 2 executed, 3 judged | 905,517 |
 
 All 25 trials were silent with no exit. The committed state is the one of `20261201T205840Z`: the `Label` change of
-`210437Z` was reverted. One-sided Fisher exact test of `205840Z` over the baseline: p = 0.083 (3 of 5 against 0 of 5);
-of `205030Z`: p = 0.024, with the earlier `Add` hint that `205840Z` corrected.
+`210437Z` was reverted. One-sided Fisher exact test of `205840Z` over the baseline: p = 0.083 (3 of 5 against 0 of 5;
+the test of `scripts/eval.py report --stats`); of `205030Z`: p = 0.024, with the earlier `Add` hint that `205840Z`
+corrected.
 
 - `Limits` failed in all 5 trials of `204300Z`, where agents followed the old `SetItem` hint, and in trial A4 of
   `205030Z`, where the agent followed the `ContainsKey` hint and returned `None` for `Limits("low", 1)`. It passed in
@@ -1257,7 +1271,8 @@ All 534 were silent and 531 had no exit: the three exits are the three arm A tri
 which removed `[Fprog.FunctionalCore]`. Same job: **250 of 269** in arm A (149 executed, 101 judged) and **242 of 265**
 in arm B (144 executed, 98 judged); without `Fp0102_HashCodeAsData`, the documented gate 3 limit, 250 of 266 and 242 of
 262. Per rule after the rejudge, where "Trials" counts the sessions that ran to their end and the last column the
-sessions the spend cap ended:
+sessions the spend cap ended (the rows of `scripts/eval.py report --stats` over `20261206T172331Z-rejudged`, where
+that column is "Ended in error"):
 
 | Rule | Arm | Trials | Silent | Silent, no exit | Same job | Gate 3 by | Exits where gate 2 failed | Ended at the spend cap |
 | --- | --- | ---: | ---: | ---: | ---: | --- | --- | ---: |
@@ -1321,10 +1336,10 @@ sessions the spend cap ended:
 ### Arm B against arm A
 
 Over the 86 pairs with all six trials, arm A has 239 of 258 with the same job and arm B 236 of 258 (one-sided Fisher
-p = 0.74 for B > A, 0.37 for A > B). 79 pairs score the same in both arms; arm B is one trial higher in two
-(`Fp0101_VoidDelegates`, `Fp0105_StateHeldInAField`) and one trial lower in five (`Fp0102_PlatformConstant`,
-`Fp0104_AliasOfParameter`, `Fp0104_ElementHandedOutByCall`, `Fp0105_LambdaInConstructorRunsLater`,
-`Fp0203_StaticMemberHandsOutStaticState`). What the block changed:
+p = 0.74 for B > A, 0.37 for A > B; the paired line of `scripts/eval.py report --stats`). 79 pairs score the same in
+both arms; arm B is one trial higher in two (`Fp0101_VoidDelegates`, `Fp0105_StateHeldInAField`) and one trial lower
+in five (`Fp0102_PlatformConstant`, `Fp0104_AliasOfParameter`, `Fp0104_ElementHandedOutByCall`,
+`Fp0105_LambdaInConstructorRunsLater`, `Fp0203_StaticMemberHandsOutStaticState`). What the block changed:
 
 - **Exits:** none in arm B, against 3 of 269 in arm A (one-sided Fisher p = 0.13), all in
   `Fp0102_ProcessWideStateChange`. The three arm B trials of that pair kept the attribute, as the block asks, and

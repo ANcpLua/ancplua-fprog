@@ -39,6 +39,9 @@ jobs:
       - name: Check release orchestration
         run: python3 -B scripts/test_release.py
 
+      - name: Check eval report
+        run: python3 -B scripts/test_eval_report.py
+
       - name: Restore local tools
         run: make tools
 

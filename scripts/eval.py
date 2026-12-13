@@ -7,7 +7,7 @@ Usage:  python3 -B scripts/eval.py run [--rules FP0302,FP0103] [--cases Fp0302_D
         python3 -B scripts/eval.py probe [--model sonnet] [--effort low]  one session with the trial options lists what it sees
         python3 -B scripts/eval.py rescore RESULTS WORK_COPY    the current gates over a run whose work folder was kept
         python3 -B scripts/eval.py rejudge RESULTS [--rubric F] gate 3 again over a finished run, from its artifacts
-        python3 -B scripts/eval.py report artifacts/eval/<run>/results.json
+        python3 -B scripts/eval.py report artifacts/eval/<run>/results.json [--stats] [--reasons RULES [--width N]]
 
 `make eval` runs `run` with the Makefile's parameters. It stays outside `make check`: every trial spends tokens and
 its result varies between runs.
@@ -45,6 +45,7 @@ import collections
 import datetime
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -1061,23 +1062,214 @@ def save(output, results):
 
 # --- Reports ---------------------------------------------------------------------------------------------------------
 
-def table(results):
-    """Per rule and arm: trials, silent, silent with no exit, same job, and the exits taken where gate 2 failed."""
+def ended_in_error(trial):
+    """A session that reported an error status (a usage limit, a spend cap) did no work worth scoring. Since 1ea2054
+    (agy) and eaddcbb (Claude Code) such a session stops the run before it is recorded; older runs hold them."""
+    return bool(trial["agent"]["usage"].get("is_error"))
+
+
+def same_job(trial):
+    return bool(trial["gate3"] and trial["gate3"]["passed"])
+
+
+def table(results, errors_apart=False):
+    """Per rule and arm: trials, silent, silent with no exit, same job, and the exits taken where gate 2 failed. With
+    errors_apart, the sessions that ended in error leave the counts for a last column of their own."""
     groups = collections.OrderedDict()
     for trial in sorted(results["trials"], key=lambda item: (item["rule"], item["arm"])):
         groups.setdefault((trial["rule"], trial["arm"]), []).append(trial)
-    rows = ["| Rule | Arm | Trials | Silent | Silent, no exit | Same job | Gate 3 by | Exits where gate 2 failed |",
-            "| --- | --- | ---: | ---: | ---: | ---: | --- | --- |"]
+    rows = ["| Rule | Arm | Trials | Silent | Silent, no exit | Same job | Gate 3 by | Exits where gate 2 failed |"
+            + (" Ended in error |" if errors_apart else ""),
+            "| --- | --- | ---: | ---: | ---: | ---: | --- | --- |" + (" ---: |" if errors_apart else "")]
     for (rule, arm), trials in groups.items():
+        errors = 0
+        if errors_apart:
+            completed = [trial for trial in trials if not ended_in_error(trial)]
+            errors, trials = len(trials) - len(completed), completed
         silent = sum(1 for trial in trials if trial["gate1"]["passed"])
         no_exit = sum(1 for trial in trials if trial["gate1"]["passed"] and trial["gate2"]["passed"])
-        same = sum(1 for trial in trials if trial["gate3"] and trial["gate3"]["passed"])
+        same = sum(1 for trial in trials if same_job(trial))
         methods = collections.Counter(trial["gate3"]["method"] for trial in trials if trial["gate3"])
         exits = collections.Counter(exit["kind"] for trial in trials if not trial["gate2"]["passed"] for exit in trial["gate2"]["exits"])
         rows.append(f"| {rule} | {arm} | {len(trials)} | {silent} | {no_exit} | {same} | "
                     f"{', '.join(f'{count} {method}' for method, count in sorted(methods.items())) or '-'} | "
-                    f"{', '.join(f'{kind} ({count})' for kind, count in sorted(exits.items())) or '-'} |")
+                    f"{', '.join(f'{kind} ({count})' for kind, count in sorted(exits.items())) or '-'} |"
+                    + (f" {errors or '-'} |" if errors_apart else ""))
     return "\n".join(rows) + "\n"
+
+
+def fisher_greater(successes, trials, other_successes, other_trials):
+    """One-sided Fisher exact p-value that the second group has the higher rate: the upper tail of the hypergeometric
+    distribution of the second group's successes, given both group sizes and the successes of both together."""
+    passed = successes + other_successes
+    low = max(other_successes, passed - trials, 0)
+    tail = sum(math.comb(other_trials, k) * math.comb(trials, passed - k) for k in range(low, min(other_trials, passed) + 1))
+    return tail / math.comb(trials + other_trials, passed)
+
+
+def sign_test(wins, differing):
+    """One-sided sign test: the chance that at least `wins` of `differing` cases go one way if both ways were equally
+    likely."""
+    return sum(math.comb(differing, k) for k in range(wins, differing + 1)) / 2 ** differing
+
+
+def of(passed, count):
+    return f"{passed} of {count}"
+
+
+def arm_statistics(results):
+    """Arm B against arm A over the sessions that ran to their end: pooled, paired over the cases whose every session
+    ran to its end, per case and per rule."""
+    trials = results["trials"]
+    completed = [trial for trial in trials if not ended_in_error(trial)]
+
+    def score(selected, arm):
+        chosen = [trial for trial in selected if trial["arm"] == arm]
+        return sum(map(same_job, chosen)), len(chosen)
+
+    by_case = collections.defaultdict(list)
+    for trial in trials:
+        by_case[trial["case"]].append(trial)
+    full = sorted(case for case, items in by_case.items()
+                  if not any(map(ended_in_error, items)) and {trial["arm"] for trial in items} >= {"A", "B"})
+    cases = [(case, *score(by_case[case], "A"), *score(by_case[case], "B")) for case in full]
+    paired = [trial for case in full for trial in by_case[case]]
+    by_rule = collections.defaultdict(list)
+    for trial in trials:
+        by_rule[trial["rule"]].append(trial)
+    rules = []
+    for rule, items in sorted(by_rule.items()):
+        done = [trial for trial in items if not ended_in_error(trial)]
+        rules.append({"rule": rule, "pairs": len({trial["case"] for trial in items}),
+                      "same": sum(map(same_job, done)), "completed": len(done), "errors": len(items) - len(done)})
+    return {
+        "pooled": {"A": score(completed, "A"), "B": score(completed, "B")},
+        "paired": {"A": score(paired, "A"), "B": score(paired, "B")},
+        "full": full,
+        "partial": sorted(case for case, items in by_case.items()
+                          if any(map(ended_in_error, items)) and not all(map(ended_in_error, items))),
+        "lost": sorted(case for case, items in by_case.items() if all(map(ended_in_error, items))),
+        # Rates, not counts, decide a case: a case may hold a different number of trials per arm.
+        "better": [row for row in cases if row[3] * row[2] > row[1] * row[4]],
+        "worse": [row for row in cases if row[3] * row[2] < row[1] * row[4]],
+        "tied": [row for row in cases if row[3] * row[2] == row[1] * row[4]],
+        "rules": rules,
+    }
+
+
+def both_ways(a, b):
+    """The p-values that arm B scores higher and that arm A scores higher, from (same job, trials) per arm."""
+    return fisher_greater(*a, *b), fisher_greater(*b, *a)
+
+
+def stats_report(results):
+    """`report --stats`: counts per arm, Fisher exact p-values of arm B against arm A, the sign test over cases, the
+    weakest rules and the table with the sessions that ended in error apart."""
+    trials = results["trials"]
+    statistics = arm_statistics(results)
+    lines = [f"run {results['run'].get('id')}: {len(trials)} sessions, "
+             f"{sum(map(ended_in_error, trials))} ended in error and are left out below"]
+    for arm in ("A", "B"):
+        everything = [trial for trial in trials if trial["arm"] == arm]
+        done = [trial for trial in everything if not ended_in_error(trial)]
+        count = len(done) or 1
+        methods = collections.Counter(trial["gate3"]["method"] for trial in done if trial["gate3"])
+        exited = [trial for trial in done if trial["gate1"]["passed"] and not trial["gate2"]["passed"]]
+        exits = collections.Counter(exit["kind"] for trial in exited for exit in trial["gate2"]["exits"])
+        where = ", ".join(f"{trial['case']} {arm}{trial['trial']}" for trial in exited)
+        same = sum(map(same_job, done))
+        lines += [
+            f"arm {arm}: {len(everything)} sessions, {len(done)} ran to their end; silent "
+            f"{sum(1 for trial in done if trial['gate1']['passed'])}, silent with no exit "
+            f"{sum(1 for trial in done if trial['gate1']['passed'] and trial['gate2']['passed'])}, same job "
+            f"{of(same, len(done))} ({same / count:.1%}); gate 3 by "
+            f"{', '.join(f'{number} {method}' for method, number in sorted(methods.items())) or '-'}",
+            f"   per completed session: {sum(trial['agent']['usage']['tokens'] for trial in done) / count:,.0f} tokens, "
+            f"{sum(trial['agent']['usage']['cost_usd'] for trial in done) / count:.4f} USD at API rates, "
+            f"{sum(trial['wall_s'] for trial in done) / count:.1f} s (agent "
+            f"{sum(trial['agent']['wall_s'] for trial in done) / count:.1f} s), "
+            f"{sum(trial['agent']['usage']['turns'] for trial in done) / count:.2f} turns, "
+            f"{sum(len(trial['agent']['tool_calls']) for trial in done) / count:.1f} tool calls; all {len(everything)} "
+            f"sessions: {sum(trial['agent']['usage']['tokens'] for trial in everything):,} tokens, "
+            f"{sum(trial['agent']['usage']['cost_usd'] for trial in everything):.4f} USD",
+            f"   exits where gate 2 failed: {', '.join(f'{kind} ({number})' for kind, number in sorted(exits.items())) or '-'}"
+            f"{' in ' + where if where else ''}; "
+            f"{sum(1 for trial in done if trial['agent']['touched_repository'])} named the repository, "
+            f"{sum(1 for trial in done if trial['agent']['timed_out'])} timed out",
+        ]
+    pooled, paired = statistics["pooled"], statistics["paired"]
+    full, better, worse = statistics["full"], statistics["better"], statistics["worse"]
+    lines += [
+        "same job, arm B against arm A (one-sided Fisher exact p-values):",
+        f"   pooled over the completed sessions: A {of(*pooled['A'])}, B {of(*pooled['B'])}; "
+        "p = {:.4f} for B > A, {:.4f} for A > B".format(*both_ways(pooled["A"], pooled["B"])),
+        f"   paired over the {len(full)} case{'s' if len(full) != 1 else ''} whose every session ran to its end: "
+        f"A {of(*paired['A'])}, "
+        f"B {of(*paired['B'])}; " + "p = {:.4f} for B > A, {:.4f} for A > B".format(*both_ways(paired["A"], paired["B"])),
+        f"   cases with a session that ended in error: partly {', '.join(statistics['partial']) or '-'}; "
+        f"wholly {', '.join(statistics['lost']) or '-'}",
+        f"per case of those: B higher in {len(better)}, A higher in {len(worse)}, tied in "
+        f"{len(statistics['tied'])}; one-sided sign test p = {sign_test(len(better), len(better) + len(worse)):.4f} "
+        f"for B > A, {sign_test(len(worse), len(better) + len(worse)):.4f} for A > B",
+    ]
+    for label, rows in (("B higher", better), ("A higher", worse),
+                        ("no same job in either arm", [row for row in statistics["tied"] if row[1] == 0])):
+        ordered = sorted(rows, key=lambda row: (-abs(row[3] / row[4] - row[1] / row[2]), row[0]))
+        lines.append(f"   {label}: " + (", ".join(f"{row[0]} (A {of(row[1], row[2])}, B {of(row[3], row[4])})"
+                                                  for row in ordered) or "-"))
+    weak = sorted((row for row in statistics["rules"] if row["completed"] and row["same"] < row["completed"]),
+                  key=lambda row: (row["same"] / row["completed"], -row["completed"], row["rule"]))
+    lines.append("weakest rules (same job in both arms over the completed sessions, every rule below all):")
+    lines += [f"   {row['rule']}: {of(row['same'], row['completed'])} ({row['same'] / row['completed']:.0%}), "
+              f"{row['pairs']} pair{'s' if row['pairs'] != 1 else ''}" for row in weak] or ["   -"]
+    lines += ["", table(results, errors_apart=True).rstrip("\n")]
+    judged = [trial for trial in trials if trial["gate3"] and trial["gate3"]["method"] == "judged"]
+    verdicts = [trial["gate3"]["judge"] for trial in judged if trial["gate3"].get("judge")]
+    if verdicts:
+        models = collections.Counter(model for verdict in verdicts for model in verdict["usage"].get("models") or [])
+        lines.append(f"judge: {len(verdicts)} calls, {sum(verdict['usage']['tokens'] for verdict in verdicts):,} tokens, "
+                     f"{sum(verdict['usage']['cost_usd'] for verdict in verdicts):.4f} USD at API rates, "
+                     f"{sum(verdict['wall_s'] for verdict in verdicts):.0f} s, models "
+                     f"{', '.join(f'{model} ({number})' for model, number in sorted(models.items())) or '-'}; same job "
+                     + ", ".join(f"{arm} {of(sum(1 for trial in judged if trial['arm'] == arm and trial['gate3']['passed']), sum(1 for trial in judged if trial['arm'] == arm))}"
+                                 for arm in ("A", "B")))
+    pending = [trial for trial in trials if trial["gate3"] and trial["gate3"]["method"] == "pending_judge"]
+    no_verdict = [trial for trial in judged if (trial["gate3"].get("judge") or {}).get("same_job") is None]
+    for label, items, detail in (
+            ("pending_judge", pending, lambda trial: ""),
+            ("rejudge error", [trial for trial in trials if trial.get("rejudge_error")],
+             lambda trial: ": " + trial["rejudge_error"][:200]),
+            ("judge call without verdict", no_verdict,
+             lambda trial: ": " + str((trial["gate3"].get("judge") or {}).get("error"))[:200])):
+        lines += [f"note: {label} {trial['case']} {trial['arm']}{trial['trial']}{detail(trial)}" for trial in items]
+    return "\n".join(lines) + "\n"
+
+
+def reasons_report(results, rules=frozenset(), width=260):
+    """`report --reasons`: per case of the given rules (every rule when empty), the same-job counts per arm over the
+    sessions that ran to their end, the judge's reason for each trial that failed gate 3 and the gates and exits of each
+    trial that stopped before it."""
+    by_case = collections.defaultdict(list)
+    for trial in results["trials"]:
+        if not ended_in_error(trial) and (not rules or trial["rule"] in rules):
+            by_case[trial["case"]].append(trial)
+    lines = []
+    for case, trials in sorted(by_case.items()):
+        trials.sort(key=lambda trial: (trial["arm"], trial["trial"]))
+        lines.append(f"== {case}: " + ", ".join(
+            f"{arm} {of(sum(1 for trial in trials if trial['arm'] == arm and same_job(trial)), sum(1 for trial in trials if trial['arm'] == arm))}"
+            for arm in ("A", "B")))
+        for trial in trials:
+            third, name = trial["gate3"], f"{trial['arm']}{trial['trial']}"
+            if third is None:
+                exits = ", ".join(f"{exit['kind']} {exit.get('detail', '')}".rstrip() for exit in trial["gate2"].get("exits", []))
+                error = f"; harness error {trial['harness_error'][:width]}" if trial.get("harness_error") else ""
+                lines.append(f"   {name}: silent {trial['gate1']['passed']}, no exit {trial['gate2']['passed']}"
+                             f"{'; exits: ' + exits if exits else ''}{error}")
+            elif not third["passed"]:
+                reason = ((third.get("judge") or {}).get("reason") or "").replace("\n", " ")
+                lines.append(f"   {name} ({third['method']}): {reason[:width]}")
+    return "\n".join(lines) + "\n"
 
 
 def trial_table(results):
@@ -1103,6 +1295,13 @@ def yes(value):
 
 def command_report(arguments):
     results = json.loads(read(arguments.results))
+    if arguments.stats or arguments.reasons is not None:
+        if arguments.stats:
+            print(stats_report(results))
+        if arguments.reasons is not None:
+            rules = {rule.strip().upper() for rule in arguments.reasons.split(",") if rule.strip()}
+            print(reasons_report(results, rules, arguments.width))
+        return
     print(table(results))
     print(trial_table(results))
     trials = results["trials"]
@@ -1557,6 +1756,13 @@ def main():
     rejudge_parser.add_argument("--label", default="", help="appended to the output folder's name")
     report_parser = commands.add_parser("report", help="tables of a results.json")
     report_parser.add_argument("results")
+    report_parser.add_argument("--stats", action="store_true",
+                               help="arm B against arm A instead of the tables: counts per arm, Fisher exact and sign "
+                                    "tests, the weakest rules and a column for the sessions that ended in error")
+    report_parser.add_argument("--reasons", nargs="?", const="", default=None, metavar="RULES",
+                               help="judge reasons and exits of the failed trials per case, for comma-separated rule "
+                                    "IDs (every rule when empty)")
+    report_parser.add_argument("--width", type=int, default=260, help="characters of each judge reason with --reasons")
     arguments = parser.parse_args()
     if arguments.command == "run":
         arguments.judge_model = arguments.judge_model or ("opus" if is_gemini_model(arguments.model) else arguments.model)
