@@ -74,7 +74,7 @@ before you hand the work over.
 
 What the compiler, the .NET analyzers and Rider report as a warning comes from the shared rule set. The root
 `Directory.Build.props` names `ANcpLua.NET.Sdk` as an MSBuild SDK (`<Sdk Name="ANcpLua.NET.Sdk"/>`, version pinned in
-`global.json` under `msbuild-sdks`; 6.0.0 since 2026-12-11). It brings the rule set and, where a project sets none,
+`global.json` under `msbuild-sdks`; 6.2.1 since 2026-12-13). It brings the rule set and, where a project sets none,
 the defaults `Nullable` and `ImplicitUsings` enable, `LangVersion` latest, `GenerateDocumentationFile`, `Features`
 strict and warnings as errors in Release and CI; the set's spec is `docs/specs/shared-rule-set.md` in
 `ANcpLua/ANcpLua.NET.Sdk`. It reaches the two projects of the solution and `scripts/eval/EvalTool`. `demo/` and the

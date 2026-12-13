@@ -306,10 +306,14 @@ public sealed class PartialUseGuardsTests(TestContext testContext)
         var softHyphenBound = haystack.Length - softHyphenNeedle.Length;
         Assert.AreEqual(-1, softHyphenBound);
 
+        // RS0030 bans StringComparison.InvariantCulture(IgnoreCase) as an Ordinal written by mistake (ANcpLua.NET.Sdk
+        // 6.2). CompareInfo.IndexOf names no banned member, but SearchOf does not model it, so it would not test the same.
+#pragma warning disable RS0030 // the culture comparison is the subject: these string and span searches break n - L
         Assert.IsGreaterThan(softHyphenBound, haystack.IndexOf(softHyphenNeedle, StringComparison.InvariantCulture));
         Assert.IsGreaterThan(softHyphenBound, haystack.IndexOf(softHyphenNeedle, StringComparison.InvariantCultureIgnoreCase));
         Assert.IsGreaterThan(softHyphenBound, haystack.LastIndexOf(softHyphenNeedle, StringComparison.InvariantCulture));
         Assert.IsGreaterThan(softHyphenBound, haystack.AsSpan().IndexOf(softHyphenNeedle.AsSpan(), StringComparison.InvariantCulture));
+#pragma warning restore RS0030
 
         var savedCulture = CultureInfo.CurrentCulture;
         try
