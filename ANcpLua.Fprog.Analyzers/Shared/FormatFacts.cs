@@ -386,7 +386,7 @@ internal static class FormatFacts
     {
         public string ToString(string? format, IFormatProvider? formatProvider)
         {
-            return string.IsNullOrEmpty(format) ? "" : throw new FormatException();
+            return string.IsNullOrEmpty(format) ? "" : throw new FormatException($"Format string '{format}' is not supported by FormatProbe.");
         }
 
         public override string ToString()
