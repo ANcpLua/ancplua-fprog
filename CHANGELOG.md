@@ -3,6 +3,14 @@
 What each release changes for a project that references the package. The exact definition of every rule is in its
 file under [docs/rules](docs/rules).
 
+## 0.17.1
+
+No rule changed: a build that passed with 0.17.0 passes with 0.17.1, and the same uses report. The analyzers are
+built with the shared rule set of ANcpLua.NET.Sdk 6.2.10, and the code that set asked to rewrite decides as before.
+
+The page of FP0502 no longer advises against a `switch` statement that names every case and returns from each
+section. SDK 11.0.100 compiled it to code that throws `InvalidProgramException` in Release; 11.0.101 fixes that.
+
 ## 0.17.0
 
 FP0302 and FP0102 are errors in the core, so a core with one of the uses below fails to build after the update:
