@@ -1,7 +1,11 @@
 name: check
 
+# A branch with a pull request is checked once, by pull_request. A branch without one gets no run:
+# `make check` is the local gate, and workflow_dispatch starts this workflow on any branch.
 on:
   push:
+    branches: [main]
+    tags: ['v*']
   pull_request:
     branches: [main]
   workflow_dispatch:
