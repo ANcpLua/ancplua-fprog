@@ -198,7 +198,9 @@ public sealed class PartialUseGuardsTests(TestContext testContext)
         watch.Stop();
 
         Assert.IsNull(failure, failure?.ToString());
-        Assert.IsLessThan(TimeSpan.FromSeconds(30), watch.Elapsed, "the guard analysis took too long");
+        // 7 s alone on a MacBook Air, 39 s beside other builds at a load near 60 (both 2026-12-15). An analysis whose
+        // cost per label grew with the switch once more would need hours, so two minutes still tell the two apart.
+        Assert.IsLessThan(TimeSpan.FromMinutes(2), watch.Elapsed, "the guard analysis took too long");
 
         // Section k reads its own label and the k labels before it: k + 1 atoms.
         for (var index = 0; index < labels - 1; index++)
