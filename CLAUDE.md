@@ -187,4 +187,4 @@ constructor and the suppressor used to imitate.
   HappyPath twin, which does the same job correctly and stays silent under every rule. An UnhappyPath file holds only
   the bugs its findings report, so the twin fixes those and keeps the file's public members and every other value:
   `make eval` compares an agent's fix with it. [demo/README.md](demo/README.md) has the layout and what `count.py`
-  checks; `demo/KnownGaps/` holds real bugs that still pass, each with its reason in `demo/FINDINGS.md`.
+  checks; a real bug that no rule reports goes into `demo/KnownGaps/`, with its reason in `demo/FINDINGS.md`.
