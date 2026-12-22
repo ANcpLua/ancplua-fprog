@@ -3,20 +3,23 @@
     <PropertyGroup>
         <TargetFramework>netstandard2.0</TargetFramework>
         <LangVersion>preview</LangVersion>
+
         <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
         <IsRoslynComponent>true</IsRoslynComponent>
+
         <RootNamespace>ancplua_fprog</RootNamespace>
     </PropertyGroup>
 
-    <!-- The package is the analyzer DLL under analyzers/dotnet/cs and nothing else. The tag vX.Y.Z of a release
-         carries this version (.github/workflows/check.yml). -->
+    <!-- NuGet package: the analyzer DLL under analyzers/dotnet/cs, the Fprog attributes and the Option and Result
+         types (compiled under FPROG_TYPES) as source content files, no lib/ folder and no dependencies. See
+         docs/PACKAGE.md. -->
     <PropertyGroup>
         <IsPackable>true</IsPackable>
         <PackageId>ANcpLua.Fprog.Analyzers</PackageId>
-        <VersionPrefix>1.0.0</VersionPrefix>
+        <VersionPrefix>0.17.1</VersionPrefix>
         <Authors>Alexander Nachtmann</Authors>
-        <Description>Three Roslyn rules for C# 15 unions and closed classes, made for code that agents write: name each case in a switch, forget none, and never create a union without a case.</Description>
-        <PackageTags>roslyn;analyzers;functional-programming;discriminated-unions</PackageTags>
+        <Description>Roslyn analyzers that hold C# 15 code, including code a coding agent wrote, to functional-programming rules in an OOP-first language: purity, immutability and totality inside types marked [Fprog.FunctionalCore], and complete matching over union types and closed classes.</Description>
+        <PackageTags>roslyn;analyzers;functional-programming;immutability;discriminated-unions</PackageTags>
         <PackageLicenseExpression>MIT</PackageLicenseExpression>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <RepositoryUrl>https://github.com/ANcpLua/ancplua-fprog</RepositoryUrl>
@@ -25,21 +28,79 @@
         <DevelopmentDependency>true</DevelopmentDependency>
         <IncludeBuildOutput>false</IncludeBuildOutput>
         <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+        <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
     </PropertyGroup>
 
-    <!-- Roslyn stays at the version the pinned SDK and Rider carry, 5.12.0 on 2026-12-22 (Rider 2026.3.2): a compiler
-         refuses an analyzer that is newer than itself (CS9057). -->
+    <!-- Microsoft.CodeAnalysis.CSharp stays at or below the compiler of the pinned SDK (CS9057). No Workspaces. -->
     <ItemGroup>
-        <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" Version="5.13.0" PrivateAssets="all"/>
+        <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" Version="5.13.0">
+            <PrivateAssets>all</PrivateAssets>
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+        </PackageReference>
         <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0"/>
     </ItemGroup>
 
     <ItemGroup>
         <AdditionalFiles Include="AnalyzerReleases.Shipped.md"/>
         <AdditionalFiles Include="AnalyzerReleases.Unshipped.md"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Compile Remove="contentFiles/**"/>
+        <None Remove="contentFiles/**"/>
         <None Include="$(OutputPath)$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false"/>
+        <None Include="contentFiles/FprogAttributes.cs" Pack="true" PackagePath="contentFiles/cs/any/Fprog/" BuildAction="Compile" PackageCopyToOutput="false"/>
+        <None Include="contentFiles/FprogTypes.cs" Pack="true" PackagePath="contentFiles/cs/any/Fprog/" BuildAction="Compile" PackageCopyToOutput="false"/>
         <None Include="../README.md" Pack="true" PackagePath="/" Visible="false"/>
+        <None Include="../LICENSE" Pack="true" PackagePath="/" Visible="false"/>
+    </ItemGroup>
+
+    <ItemGroup>
         <InternalsVisibleTo Include="ANcpLua.Fprog.Analyzers.Tests"/>
     </ItemGroup>
+
+    <!-- The member table (docs/model/purity.md): Shared/MemberTable.tsv is the reviewed source. The build
+         writes it into a UTF-8 string literal, so the DLL carries the table as data and reads no resource. -->
+    <ItemGroup>
+        <None Remove="Shared/MemberTable.tsv"/>
+        <AdditionalFiles Remove="Shared/MemberTable.tsv"/>
+        <UpToDateCheckInput Include="Shared/MemberTable.tsv"/>
+    </ItemGroup>
+
+    <UsingTask TaskName="WriteMemberTableRows" TaskFactory="RoslynCodeTaskFactory"
+               AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+        <ParameterGroup>
+            <Source ParameterType="System.String" Required="true"/>
+            <Destination ParameterType="System.String" Required="true"/>
+        </ParameterGroup>
+        <Task>
+            <Code Type="Fragment" Language="cs"><![CDATA[
+var rows = System.IO.File.ReadAllText(Source).Replace("\r\n", "\n").TrimEnd('\n');
+if (rows.Contains("\"\"\""))
+{
+    Log.LogError(Source + ": a row holds \"\"\", which ends the string literal.");
+    return false;
+}
+
+var text = "// <auto-generated/> from Shared/MemberTable.tsv by the WriteMemberTableRows step of the project file.\n"
+    + "namespace ancplua_fprog.Shared;\n\ninternal static partial class MemberTable\n{\n"
+    + "    private static System.ReadOnlySpan<byte> Rows => \"\"\"\n" + rows + "\n\"\"\"u8;\n}\n";
+System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Destination));
+if (!System.IO.File.Exists(Destination) || System.IO.File.ReadAllText(Destination) != text)
+    System.IO.File.WriteAllText(Destination, text);
+]]></Code>
+        </Task>
+    </UsingTask>
+
+    <Target Name="WriteMemberTableRows" BeforeTargets="CoreCompile">
+        <PropertyGroup>
+            <MemberTableRows>$(IntermediateOutputPath)MemberTable.Rows.g.cs</MemberTableRows>
+        </PropertyGroup>
+        <WriteMemberTableRows Source="$(MSBuildProjectDirectory)/Shared/MemberTable.tsv" Destination="$(MemberTableRows)"/>
+        <ItemGroup>
+            <Compile Include="$(MemberTableRows)"/>
+            <FileWrites Include="$(MemberTableRows)"/>
+        </ItemGroup>
+    </Target>
 
 </Project>
