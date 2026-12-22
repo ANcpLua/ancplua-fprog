@@ -1,6 +1,7 @@
 name: check
 
-# nuget.org's trusted publishing policy names this file and the environment `nuget`, so both keep their names.
+# nuget.org's trusted publishing policy names this file and the environment `nuget`, and main's ruleset requires the
+# jobs `check` and `pack`, so all four keep their names.
 on:
   push:
     branches: [main]
@@ -26,10 +27,21 @@ jobs:
         with:
           global-json-file: global.json
       - run: dotnet test --solution ancplua-fprog.slnx -c Release
+
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
       - run: ./consumer.sh
 
   publish:
-    needs: check
+    needs: [check, pack]
     if: github.repository == 'ANcpLua/ancplua-fprog' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 15
