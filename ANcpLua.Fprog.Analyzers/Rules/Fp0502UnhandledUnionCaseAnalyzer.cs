@@ -47,7 +47,8 @@ public sealed class Fp0502UnhandledUnionCaseAnalyzer : DiagnosticAnalyzer
         if ((switched ?? unions.GetUnionOfExpression(statement.Value, cancellationToken)) is not { } union)
             return;
 
-        var behindCast = switched is null && !union.BySubtypes;
+        var behindCast = switched is null && !union.BySubtypes
+                                          && unions.GetUnionOfUpcast(statement.Value, cancellationToken) is not null;
 
         var patterns = ImmutableArray.CreateBuilder<IPatternOperation>();
         foreach (var section in statement.Cases)

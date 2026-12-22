@@ -63,6 +63,65 @@ public sealed class Fp0503Tests(TestContext testContext)
     }
 
     [TestMethod]
+    public Task FP0503_TypeTestsOnWhatTheValuePropertyHolds_Reports()
+    {
+        return VerifyAsync("""
+                           #nullable enable
+                           public static class Area
+                           {
+                               public static bool IsText(Choice choice) => choice.Value is {|FP0503:string|};
+                               public static string? Text(Choice choice) => choice.Value as {|FP0503:string|};
+                               public static bool Nullable(Choice? choice) => choice?.Value is {|FP0503:string|};
+                               public static bool Boxed(Choice choice) =>
+                                   ((System.Runtime.CompilerServices.IUnion)choice).Value is {|FP0503:string|};
+                               public static bool BoxedNullable(Choice? choice) =>
+                                   ((System.Runtime.CompilerServices.IUnion?)choice)?.Value is {|FP0503:string|};
+                               public static bool Chained(Order? order) => order?.Choice?.Value is {|FP0503:string|};
+                           }
+
+                           public sealed record Order(Choice? Choice);
+                           """ + Shapes);
+    }
+
+    [TestMethod]
+    public Task FP0503_ValuePropertyWithoutCaseTestOrOutsideAUnion_NoReport()
+    {
+        return VerifyAsync("""
+                           #nullable enable
+                           public sealed record Box(object? Value);
+
+                           public static class Area
+                           {
+                               public static bool Empty(Choice choice) => choice.Value is null;
+                               public static bool Present(Choice choice) => choice.Value is not null;
+                               public static bool Held(Box box) => box.Value is string;
+                               public static bool Object(Choice choice) => choice.Value is object;
+                               public static bool Copied(Choice choice)
+                               {
+                                   var held = choice.Value;
+                                   return held is string;
+                               }
+                           }
+                           """ + Shapes);
+    }
+
+    [TestMethod]
+    public Task FP0503_UnionReadingValueOfItsOwnType_NoReport()
+    {
+        return VerifyAsync("""
+                           #nullable enable
+                           [System.Runtime.CompilerServices.Union]
+                           public sealed class Text : System.Runtime.CompilerServices.IUnion
+                           {
+                               public Text(string value) => Value = value;
+                               public object? Value { get; }
+                               public bool IsText() => Value is string;
+                               public bool Same(Text other) => other.Value is string;
+                           }
+                           """);
+    }
+
+    [TestMethod]
     public Task FP0503_NullVarUntypedPatternAndSwitchCases_NoReport()
     {
         return VerifyAsync("""

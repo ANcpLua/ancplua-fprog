@@ -3,6 +3,13 @@
 What each release changes for a project that references the package. The exact definition of every rule is in its
 file under [docs/rules](docs/rules).
 
+## 0.18.0
+
+FP0501, FP0502 and FP0503 now follow a union's `Value` property, so a build that passed with 0.17.1 can report.
+`choice.Value is string` and `choice.Value as string` report FP0503 as `choice is string` does, also through `?.` and
+`IUnion`, and a `switch` over `choice.Value` is checked like a `switch` over the union. Code inside a union's own type
+reads its `Value` unreported, and a `Value` copied into a local first is not followed. FP0601 reports as before.
+
 ## 0.17.1
 
 No rule changed: a build that passed with 0.17.0 passes with 0.17.1, and the same uses report. The analyzers are

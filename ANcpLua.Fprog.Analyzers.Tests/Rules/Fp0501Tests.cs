@@ -26,6 +26,24 @@ public sealed class Fp0501Tests(TestContext testContext)
     // Switch expressions: every catch-all form of the catalog row.
 
     [TestMethod]
+    public Task FP0501_CatchAllOverWhatTheValuePropertyHolds_Reports()
+    {
+        return VerifyAsync("""
+                           #nullable enable
+                           public union Held(string, int);
+
+                           public static class Area
+                           {
+                               public static int Size(Held held) => held.Value switch
+                               {
+                                   string text => text.Length,
+                                   {|FP0501:_|} => 0
+                               };
+                           }
+                           """);
+    }
+
+    [TestMethod]
     public Task FP0501_DiscardArm_Reports()
     {
         return VerifyAsync("""

@@ -14,6 +14,9 @@
   whose most derived class constraint, including constraints inherited through other type parameters, is closed
   and has a complete case list. A union value that a cast or an implicit conversion turned
   into a base type, an interface or `object` at the head of a `switch`, `is` or `as` still counts as that union value.
+  For FP0501, FP0502 and FP0503, so does what its `Value` property holds (`choice.Value`, also through `?.` and
+  `IUnion`), except where code inside the union's own type reads it. A `Value` copied into a local first is not
+  followed.
 - A closed class can be a hand-written union as well. A value of that type is matched by what it holds, so its
   cases are its `UnionCaseTypes`. As a case of another union, and as the constraint of a type parameter, it stands
   for its direct subtypes: a value of `V where V : Link<int>` is one of the subtypes of `Link<int>`.

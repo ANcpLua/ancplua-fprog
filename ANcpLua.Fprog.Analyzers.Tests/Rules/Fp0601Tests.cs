@@ -8,6 +8,20 @@ namespace ancplua_fprog.Tests.Rules;
 public sealed class Fp0601Tests(TestContext testContext)
 {
     [TestMethod]
+    public Task FP0601_TypeTestOnWhatAUnionsValuePropertyHolds_Reports()
+    {
+        return VerifyAsync("""
+                           public union Held(string, int);
+
+                           [Fprog.FunctionalCore]
+                           public static class Inspect
+                           {
+                               public static bool IsText(Held held) => held.Value {|FP0601:is|} string;
+                           }
+                           """);
+    }
+
+    [TestMethod]
     public Task FP0601_IsKeywordOnValueOfT_Reports()
     {
         return VerifyAsync("""

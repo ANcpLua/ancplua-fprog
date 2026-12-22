@@ -20,6 +20,39 @@ public sealed class Fp0502Tests(TestContext testContext)
                                   """;
 
     [TestMethod]
+    public Task FP0502_SwitchOverWhatTheValuePropertyHolds_ReportsOnlyTheMissingCase()
+    {
+        return VerifyAsync("""
+                           #nullable enable
+                           public union Held(string, int);
+
+                           public static class Area
+                           {
+                               public static int All(Held held)
+                               {
+                                   switch (held.Value)
+                                   {
+                                       case string: return 1;
+                                       case int: return 2;
+                                   }
+
+                                   return 0;
+                               }
+
+                               public static int One(Held held)
+                               {
+                                   {|FP0502:switch|} (held.Value)
+                                   {
+                                       case string: return 1;
+                                   }
+
+                                   return 0;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
     public Task FP0502_SwitchStatementOverClosedConstraintMissingCase_Reports()
     {
         return VerifyAsync("""
