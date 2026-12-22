@@ -8,23 +8,12 @@
 
     <ItemGroup>
         <PackageReference Include="Basic.Reference.Assemblies.Net110" Version="1.8.15"/>
-        <PackageReference Include="JetBrains.Annotations" Version="2026.2.0"/>
-        <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Analyzer.Testing" Version="1.1.4"/>
-        <!-- Explicit, or the testing library resolves Roslyn 1.0.1 and the test host does not compile.
-             Keep equal to the analyzer's Microsoft.CodeAnalysis.CSharp version. -->
-        <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.12.0"/>
-        <!-- Override the vulnerable transitive version from the Roslyn test framework. -->
-        <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.1"/>
+        <!-- The analyzer's version, so that the tests run on the compiler that runs the analyzer in a build. -->
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0"/>
     </ItemGroup>
 
     <ItemGroup>
         <ProjectReference Include="../ANcpLua.Fprog.Analyzers/ANcpLua.Fprog.Analyzers.csproj"/>
-    </ItemGroup>
-
-    <!-- The package's source file for Option and Result, read by PackageSources, and the member table for boundary tests. -->
-    <ItemGroup>
-        <EmbeddedResource Include="../ANcpLua.Fprog.Analyzers/contentFiles/FprogTypes.cs" LogicalName="FprogTypes.cs"/>
-        <EmbeddedResource Include="../ANcpLua.Fprog.Analyzers/Shared/MemberTable.tsv" LogicalName="MemberTable.tsv"/>
     </ItemGroup>
 
 </Project>

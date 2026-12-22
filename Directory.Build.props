@@ -1,12 +1,7 @@
 <Project>
 
-    <!-- ANcpLua.NET.Sdk (pinned in global.json under msbuild-sdks): build and restore defaults, the language conventions
-         (LangVersion, Nullable, ImplicitUsings, documentation files, warnings as errors in CI and Release), each only
-         where a project sets none, and the shared rule set (docs/specs/shared-rule-set.md in ANcpLua/ANcpLua.NET.Sdk):
-         what the compiler, the .NET analyzers and Rider report as a warning. It reaches the two projects of the
-         solution and scripts/eval/EvalTool. demo/ and ANcpLua.Fprog.Analyzers.Playground/ each have a
-         Directory.Build.props of their own, which MSBuild reads instead of this one, so neither the SDK nor the set
-         reaches their builds. `make warnings` fails on every warning or error under the set. -->
+    <!-- Build defaults and the shared rule set (docs/specs/shared-rule-set.md in ANcpLua/ANcpLua.NET.Sdk); its version
+         is pinned in global.json. Warnings are errors in Release. -->
     <Sdk Name="ANcpLua.NET.Sdk"/>
 
 </Project>

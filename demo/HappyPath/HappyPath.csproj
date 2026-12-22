@@ -1,5 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-    <ItemGroup>
-        <ProjectReference Include="../ReferencedTypes/ReferencedTypes.csproj" />
-    </ItemGroup>
-</Project>
