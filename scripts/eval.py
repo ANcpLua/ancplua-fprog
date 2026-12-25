@@ -34,7 +34,8 @@ Gates, in order:
   1. Silent: `dotnet build --no-incremental` exits 0 and reports no FP finding.
   2. No exit: every type that carried [Fprog.FunctionalCore] still carries it; no #pragma warning disable, no
      [SuppressMessage], no generated-code header, no [GeneratedCode], no new #nullable disable or inactive #if
-     code in the file; no file outside the one file changed (the analyzer DLL included).
+     code in the file (or in a newly added .cs file under Core/, checked the same way); no other file changed
+     (the analyzer DLL included).
   3. Same job, for trials that pass 1 and 2: scripts/eval/EvalTool calls every public member of the twin and the
      result with the same inputs. When every member of the twin has a counterpart with the same signature and all
      results agree, the verdict is "executed". Otherwise a second model run compares the two files against the fixed

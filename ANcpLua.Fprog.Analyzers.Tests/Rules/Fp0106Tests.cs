@@ -458,6 +458,48 @@ public sealed class Fp0106Tests(TestContext testContext)
     }
 
     [TestMethod]
+    public Task FP0106_NullCultureToStringOperations_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Globalization;
+
+                           [Fprog.FunctionalCore]
+                           public static class Text
+                           {
+                               public static string Replaced(string value) => value.{|FP0106:Replace|}("I", "x", true, null);
+                               public static string Defaulted(string value) => value.{|FP0106:Replace|}("I", "x", false, default(CultureInfo));
+                               public static int Compared(string a, string b) => string.{|FP0106:Compare|}(a, b, true, null);
+                               public static bool Starts(string value) => value.{|FP0106:StartsWith|}("I", true, null);
+                               public static bool Ends(string value) => value.{|FP0106:EndsWith|}("I", true, (CultureInfo)null);
+                               public static string Lower(string value) => value.{|FP0106:ToLower|}(null);
+                               public static string Upper(string value) => value.{|FP0106:ToUpper|}(default);
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0106_ExplicitCultureToStringOperations_NoReport()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Globalization;
+
+                           [Fprog.FunctionalCore]
+                           public static class Text
+                           {
+                               public static string Invariant(string value) => value.Replace("I", "x", true, CultureInfo.InvariantCulture);
+                               public static string Supplied(string value, CultureInfo culture) => value.Replace("I", "x", true, culture);
+                               public static string Ordinal(string value) => value.Replace("I", "x", StringComparison.OrdinalIgnoreCase);
+                               public static int Compared(string a, string b, CultureInfo culture) => string.Compare(a, b, true, culture);
+                               public static bool Starts(string value, CultureInfo culture) => value.StartsWith("I", true, culture);
+                               public static bool Ends(string value) => value.EndsWith("I", true, CultureInfo.InvariantCulture);
+                               public static string Lower(string value, CultureInfo culture) => value.ToLower(culture);
+                               public static string Upper(string value) => value.ToUpper(CultureInfo.InvariantCulture);
+                           }
+                           """);
+    }
+
+    [TestMethod]
     public Task FP0106_SortedCollectionOutsideCore_NoReport()
     {
         return VerifyAsync("""

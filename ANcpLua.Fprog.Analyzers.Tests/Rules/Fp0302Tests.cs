@@ -9460,6 +9460,35 @@ public sealed class Fp0302Tests(TestContext testContext)
     }
 
     [TestMethod]
+    public Task FP0302_ConstructedEncodingGetByteCountMessage_AdvisesStaticEncoding_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Text;
+
+                           [Fprog.FunctionalCore]
+                           public static class Texts
+                           {
+                               public static int Utf8(string text) => new UTF8Encoding().{|#0:GetByteCount|}(text);
+                               public static int Utf16(string text) => new UnicodeEncoding().{|#1:GetByteCount|}(text);
+                               public static int Utf32(string text) => new UTF32Encoding().{|#2:GetByteCount|}(text);
+                               public static int StaticUtf8(string text) => Encoding.UTF8.GetByteCount(text);
+                           }
+                           """,
+            new DiagnosticResult("FP0302", DiagnosticSeverity.Error)
+                .WithLocation(0)
+                .WithMessage(
+                    "'GetByteCount' fails for some inputs; instead of 'GetByteCount': use Encoding.UTF8.GetByteCount(s) (replacement fallback), or validate the text first. Return the failure as Fprog.Option<T> or Fprog.Result<T, TError> (which the package compiles into the project that defines FPROG_TYPES) rather than a stand-in value such as 0, \"\" or an empty collection, and fail the whole result, not each element, when a batch fails on any bad element."),
+            new DiagnosticResult("FP0302", DiagnosticSeverity.Error)
+                .WithLocation(1)
+                .WithMessage(
+                    "'GetByteCount' fails for some inputs; instead of 'GetByteCount': use Encoding.Unicode.GetByteCount(s) (replacement fallback), or validate the text first. Return the failure as Fprog.Option<T> or Fprog.Result<T, TError> (which the package compiles into the project that defines FPROG_TYPES) rather than a stand-in value such as 0, \"\" or an empty collection, and fail the whole result, not each element, when a batch fails on any bad element."),
+            new DiagnosticResult("FP0302", DiagnosticSeverity.Error)
+                .WithLocation(2)
+                .WithMessage(
+                    "'GetByteCount' fails for some inputs; instead of 'GetByteCount': use Encoding.UTF32.GetByteCount(s) (replacement fallback), or validate the text first. Return the failure as Fprog.Option<T> or Fprog.Result<T, TError> (which the package compiles into the project that defines FPROG_TYPES) rather than a stand-in value such as 0, \"\" or an empty collection, and fail the whole result, not each element, when a batch fails on any bad element."));
+    }
+
+    [TestMethod]
     public Task FP0302_SearchResultWithinTheSearchedCollection_NoReport()
     {
         // IndexOf and LastIndexOf give -1 or a position: one element at most n - 1, so + 1 lands in 0 .. n; a sequence or
