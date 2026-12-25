@@ -26,6 +26,7 @@ docs: ## Hold the playbook, the rule files and release tracking to one catalog
 build: ## Build the solution with warnings as errors
 	@mkdir -p artifacts
 	$(DOTNET) build $(SLN) -c Release -warnaserror "-bl:artifacts/build-{}.binlog"
+	$(DOTNET) build scripts/eval/EvalTool/EvalTool.csproj -c Release -warnaserror
 
 test: ## Run all tests
 	@set -eu; mkdir -p artifacts; results=$$(mktemp -d artifacts/test-results.XXXXXX); \

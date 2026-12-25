@@ -146,6 +146,45 @@ public sealed class CompilerSwitchTests(TestContext testContext)
                                        """);
     }
 
+    [TestMethod]
+    public Task AssemblySuppressionOnNamedIndexerViaIndexerNameDocId_LeavesRuleOn()
+    {
+        // Roslyn 5.12.0 emits P:Domain.Box.Chars(System.Int32) from GetDocumentationCommentId() on an
+        // [IndexerName("Chars")] indexer, yet resolves ~P:Domain.Box.Chars(System.Int32) to 0 symbols while
+        // ~P:Domain.Box.Item(System.Int32) resolves to the indexer.
+        return VerifyAsync("FP0302", """
+                                     [assembly: System.Diagnostics.CodeAnalysis.SuppressMessage("Functional", "FP0302", Scope = "member", Target = "~P:Domain.Box.Chars(System.Int32)")]
+
+                                     namespace Domain
+                                     {
+                                         [Fprog.FunctionalCore]
+                                         public sealed class Box
+                                         {
+                                             [System.Runtime.CompilerServices.IndexerName("Chars")]
+                                             public int this[int i] => 10 {|FP0302:/|} i;
+                                         }
+                                     }
+                                     """);
+    }
+
+    [TestMethod]
+    public Task AssemblySuppressionOnNamedIndexerViaItemDocId_SwitchesRuleOff()
+    {
+        return VerifyAsync("FP0302", """
+                                     [assembly: System.Diagnostics.CodeAnalysis.SuppressMessage("Functional", "FP0302", Scope = "member", Target = "~P:Domain.Box.Item(System.Int32)")]
+
+                                     namespace Domain
+                                     {
+                                         [Fprog.FunctionalCore]
+                                         public sealed class Box
+                                         {
+                                             [System.Runtime.CompilerServices.IndexerName("Chars")]
+                                             public int this[int i] => 10 / i;
+                                         }
+                                     }
+                                     """);
+    }
+
     // Generated code, measured with Roslyn 5.12.0 on 2026-12-04: FP0302 passes GeneratedCodeAnalysisFlags.None, as
     // every rule does, so a mark that takes code out of analysis removes its finding at the division.
 

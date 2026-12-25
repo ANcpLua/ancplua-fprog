@@ -60,6 +60,7 @@ public sealed class Fp0106CurrentCultureAnalyzer : DiagnosticAnalyzer
             return SortsStrings(invocation, compilation) ? ordering.Expression.GetLocation() : null;
 
         if (!IsCultureSensitiveStringComparison(method)
+            && !PassesNullCultureToStringOperation(invocation)
             && !SortsStrings(invocation, compilation)
             && !HasProviderOverload(method)
             && !CreatesSortedByCulture(invocation, compilation))
@@ -172,6 +173,28 @@ public sealed class Fp0106CurrentCultureAnalyzer : DiagnosticAnalyzer
                && method.Parameters.Any(static parameter => parameter.Type.SpecialType == SpecialType.System_String)
                && !method.Parameters.Any(static parameter => IsFormatProvider(parameter.Type)
                    || MemberSyntax.IsType(parameter.Type, "System", "StringComparison"));
+    }
+
+    private static bool PassesNullCultureToStringOperation(IInvocationOperation invocation)
+    {
+        var method = invocation.TargetMethod;
+        if (method.ContainingType.SpecialType != SpecialType.System_String
+            || method.Name is not ("Replace" or "Compare" or "StartsWith" or "EndsWith" or "ToLower" or "ToUpper"))
+            return false;
+
+        foreach (var argument in invocation.Arguments)
+            if (argument.Parameter is { Type: var type } && MemberSyntax.IsType(type, "System.Globalization", "CultureInfo"))
+                return IsNullConstant(argument.Value);
+
+        return false;
+    }
+
+    private static bool IsNullConstant(IOperation operation)
+    {
+        while (operation is IConversionOperation { OperatorMethod: null } conversion)
+            operation = conversion.Operand;
+
+        return operation.ConstantValue is { HasValue: true, Value: null } || operation is IDefaultValueOperation;
     }
 
     private static bool SortsStrings(IInvocationOperation invocation, Compilation compilation)
