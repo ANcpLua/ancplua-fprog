@@ -247,6 +247,12 @@ public sealed class Fp0106CurrentCultureAnalyzer : DiagnosticAnalyzer
             || MemberSyntax.IsType(owner, "System.Collections.Immutable", "ImmutableArray")))
             return true;
 
+        if (owner is { Name: "Builder", ContainingType: { } container }
+            && HasStringTypeArgument(container.TypeArguments)
+            && (MemberSyntax.IsType(container, "System.Collections.Immutable", "ImmutableList")
+                || MemberSyntax.IsType(container, "System.Collections.Immutable", "ImmutableArray")))
+            return true;
+
         if (owner.SpecialType != SpecialType.System_Array
             && !MemberSyntax.IsType(owner, "System", "MemoryExtensions")
             && !MemberSyntax.IsType(owner, "System.Collections.Immutable", "ImmutableArray"))

@@ -57,10 +57,12 @@ public sealed class Fp0503UnionTypeTestAnalyzer : DiagnosticAnalyzer
             context.ReportDiagnostic(Diagnostic.Create(Rule, pattern.GetLocation(), union.Type.Name));
     }
 
-    private static bool NamesType(IPatternOperation pattern)
+    private static bool NamesType(IPatternOperation pattern) => pattern switch
     {
-        return pattern.DescendantsAndSelf().Any(static part => part is ITypePatternOperation
-            or IDeclarationPatternOperation { MatchesNull: false }
-            or IRecursivePatternOperation { Syntax: RecursivePatternSyntax { Type: not null } });
-    }
+        IBinaryPatternOperation binary => NamesType(binary.LeftPattern) || NamesType(binary.RightPattern),
+        INegatedPatternOperation negated => NamesType(negated.Pattern),
+        ITypePatternOperation or IDeclarationPatternOperation { MatchesNull: false }
+            or IRecursivePatternOperation { Syntax: RecursivePatternSyntax { Type: not null } } => true,
+        _ => false
+    };
 }

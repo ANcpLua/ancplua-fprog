@@ -539,6 +539,40 @@ public sealed class Fp0106Tests(TestContext testContext)
                            """);
     }
 
+    [TestMethod]
+    public Task FP0106_ImmutableBuilderSortAndBinarySearch_ReportsAndRespectsOrdinalComparer()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Collections.Generic;
+                           using System.Collections.Immutable;
+
+                           [Fprog.FunctionalCore]
+                           public static class BuilderSort
+                           {
+                               public static ImmutableArray<string> BadArray(ImmutableArray<string> items)
+                               {
+                                   var builder = items.ToBuilder();
+                                   builder.{|FP0106:Sort|}();
+                                   builder.{|FP0106:Sort|}((IComparer<string>?)null);
+                                   builder.{|FP0106:Sort|}(Comparer<string>.Default);
+                                   builder.Sort(StringComparer.Ordinal);
+                                   return builder.ToImmutable();
+                               }
+
+                               public static int BadList(ImmutableList<string> items, string target)
+                               {
+                                   var builder = items.ToBuilder();
+                                   builder.{|FP0106:Sort|}();
+                                   builder.Sort(StringComparer.Ordinal);
+                                   _ = builder.{|FP0106:BinarySearch|}(target);
+                                   _ = builder.{|FP0106:BinarySearch|}(target, null);
+                                   return builder.BinarySearch(target, StringComparer.Ordinal);
+                               }
+                           }
+                           """);
+    }
+
     private Task VerifyAsync(string source)
     {
         return FpAnalyzerTestHost.VerifyRuleAsync("FP0106", source, testContext.CancellationToken);

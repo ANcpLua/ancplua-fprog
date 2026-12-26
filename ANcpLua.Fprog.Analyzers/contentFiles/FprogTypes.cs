@@ -29,7 +29,7 @@ namespace Fprog
         /// <param name="some">The present case.</param>
         public Option(Some<T> some)
         {
-            _isSome = true;
+            _isSome = some.Value is not null;
             _value = some.Value;
         }
 

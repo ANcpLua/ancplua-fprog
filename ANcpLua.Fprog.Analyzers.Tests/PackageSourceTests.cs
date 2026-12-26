@@ -97,6 +97,10 @@ public sealed class PackageSourceTests(TestContext testContext)
                     if (new IntHolder(new None()) != new IntHolder(default)) return "RecordEq(None==default)";
                     if (new TextHolder(new Some<string>("abc")) != new TextHolder(new Some<string>(new string(['a', 'b', 'c'])))) return "RecordEq(TextSome)";
                     if (new TextHolder(new None()) != new TextHolder(default)) return "RecordEq(TextNone==default)";
+                    Option<string> nullSome = default(Some<string>);
+                    Option<string> explicitNone = new None();
+                    if (nullSome.IsSome || !nullSome.Equals(explicitNone) || nullSome.GetHashCode() != explicitNone.GetHashCode()) return "Option.DefaultSomeEqualsNone";
+                    if (new TextHolder(default(Some<string>)) != new TextHolder(new None())) return "RecordEq(DefaultSome==None)";
 
                     Result<int, string> ok = new Ok<int>(10);
                     Result<int, string> err = new Error<string>("boom");

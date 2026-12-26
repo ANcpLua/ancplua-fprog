@@ -193,6 +193,23 @@ public sealed class Fp0503Tests(TestContext testContext)
             """);
     }
 
+    [TestMethod]
+    public Task FP0503_PropertySubpatternNamingMemberTypeOnUnion_NoReport()
+    {
+        return VerifyAsync("""
+            #nullable enable
+            public closed record Event(object Payload);
+            public sealed record Created(object Payload) : Event(Payload);
+            public sealed record Deleted(object Payload) : Event(Payload);
+
+            public static class Checks
+            {
+                public static bool HasText(Event e) => e is { Payload: string text } && text.Length > 0;
+                public static bool HasStringType(Event e) => e is { Payload: string };
+            }
+            """);
+    }
+
     private Task VerifyAsync(string source)
     {
         return FpAnalyzerTestHost.VerifyRuleAsync("FP0503", source, testContext.CancellationToken);
