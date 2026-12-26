@@ -7,7 +7,7 @@ code to functional rules, pure, immutable and total, and a finding there fails t
 ## Install
 
 ```xml
-<PackageReference Include="ANcpLua.Fprog.Analyzers" Version="0.18.0" PrivateAssets="all" />
+<PackageReference Include="ANcpLua.Fprog.Analyzers" Version="0.19.0" PrivateAssets="all" />
 ```
 
 The package needs the .NET 11 SDK (11.0.100 or later), whose compiler is Roslyn 5.12. It adds the analyzers and
@@ -143,7 +143,8 @@ The types are `public` because they cross project boundaries. Define `FPROG_TYPE
 domain; the projects that reference it, a shell or a test project, use its types and match on them. A second
 project that defines `FPROG_TYPES` compiles a second copy, the compiler warns with CS0436, and the two
 `Option<T>` types do not convert into each other. Each case wraps its value in a record struct of its own, so
-`Option<object>` and `Result<string, string>` still tell their cases apart. The union rules apply to both types as to
+`Option<object>` and `Result<string, string>` still tell their cases apart. `Option<T>` provides `IsSome`, `Or`, `Map`,
+`Bind` and `OkOr`; `Result<T, TError>` provides `Map` and `Bind`. The union rules apply to both types as to
 any union, so `default(Option<int>)` gets FP0404. FP0103, FP0301, FP0302, FP0303 and FP0405 name the two types in
 their messages.
 

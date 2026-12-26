@@ -3,6 +3,17 @@
 What each release changes for a project that references the package. The exact definition of every rule is in its
 file under [docs/rules](docs/rules).
 
+## 0.19.0
+
+No analyzer rule changed: a build that passed with 0.18.0 passes with 0.19.0, and the same uses report.
+
+* **`FPROG_TYPES` (`FprogTypes.cs`)**: added pure instance members on the existing union types without adding new
+  types to the six-type surface exempted by FP0901:
+  * `Fprog.Option<T>`: `IsSome`, `Or(T fallback)`, `Map<TResult>(Func<T, TResult>)`, `Bind<TResult>(Func<T, Option<TResult>>)`
+    and `OkOr<TError>(TError error)`.
+  * `Fprog.Result<T, TError>`: `Map<TResult>(Func<T, TResult>)` and `Bind<TResult>(Func<T, Result<TResult, TError>>)`.
+* Updated the SDK to `ANcpLua.NET.Sdk` 6.2.28.
+
 ## 0.18.0
 
 FP0104, FP0105, FP0106, FP0201, FP0502 and FP0701 report wider cases, so a core with one of the uses below fails

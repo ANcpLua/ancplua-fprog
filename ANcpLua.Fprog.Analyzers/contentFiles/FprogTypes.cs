@@ -18,7 +18,50 @@ namespace Fprog
 
     /// <summary>A value that is present, <see cref="Some{T}" />, or missing, <see cref="None" />.</summary>
     [global::Fprog.FunctionalCore]
-    public union Option<T>(Some<T>, None) where T : notnull;
+    public union Option<T>(Some<T>, None) where T : notnull
+    {
+        /// <summary>True when this option holds a value.</summary>
+        public bool IsSome => this switch
+        {
+            Some<T> => true,
+            None => false,
+        };
+
+        /// <summary>Returns the held value, or <paramref name="fallback" /> when empty.</summary>
+        /// <param name="fallback">The value returned when this option is <see cref="None" />.</param>
+        public T Or(T fallback) => this switch
+        {
+            Some<T> some => some.Value,
+            None => fallback,
+        };
+
+        /// <summary>Transforms the held value, leaving <see cref="None" /> unchanged.</summary>
+        /// <typeparam name="TResult">The mapped value type.</typeparam>
+        /// <param name="map">The transform applied when this option holds a value.</param>
+        public Option<TResult> Map<TResult>(global::System.Func<T, TResult> map) where TResult : notnull => this switch
+        {
+            Some<T> some => new Some<TResult>(map(some.Value)),
+            None => new None(),
+        };
+
+        /// <summary>Chains an operation that returns an option, leaving <see cref="None" /> unchanged.</summary>
+        /// <typeparam name="TResult">The next value type.</typeparam>
+        /// <param name="bind">The next step applied when this option holds a value.</param>
+        public Option<TResult> Bind<TResult>(global::System.Func<T, Option<TResult>> bind) where TResult : notnull => this switch
+        {
+            Some<T> some => bind(some.Value),
+            None => new None(),
+        };
+
+        /// <summary>Turns a present value into <see cref="Ok{T}" /> and <see cref="None" /> into <see cref="Error{TError}" />.</summary>
+        /// <typeparam name="TError">The error type.</typeparam>
+        /// <param name="error">The failure reason used when this option is <see cref="None" />.</param>
+        public Result<T, TError> OkOr<TError>(TError error) where TError : notnull => this switch
+        {
+            Some<T> some => new Ok<T>(some.Value),
+            None => new Error<TError>(error),
+        };
+    }
 
     /// <summary>The case of <see cref="Result{T, TError}" /> that holds the result.</summary>
     /// <param name="Value">The result.</param>
@@ -32,6 +75,25 @@ namespace Fprog
 
     /// <summary>The result of an operation that succeeded, <see cref="Ok{T}" />, or failed, <see cref="Error{TError}" />.</summary>
     [global::Fprog.FunctionalCore]
-    public union Result<T, TError>(Ok<T>, Error<TError>) where T : notnull where TError : notnull;
+    public union Result<T, TError>(Ok<T>, Error<TError>) where T : notnull where TError : notnull
+    {
+        /// <summary>Transforms the held value, leaving an <see cref="Error{TError}" /> unchanged.</summary>
+        /// <typeparam name="TResult">The mapped value type.</typeparam>
+        /// <param name="map">The transform applied when this result is <see cref="Ok{T}" />.</param>
+        public Result<TResult, TError> Map<TResult>(global::System.Func<T, TResult> map) where TResult : notnull => this switch
+        {
+            Ok<T> ok => new Ok<TResult>(map(ok.Value)),
+            Error<TError> error => error,
+        };
+
+        /// <summary>Chains an operation that can fail with the same error type, carrying an existing <see cref="Error{TError}" /> forward.</summary>
+        /// <typeparam name="TResult">The next value type.</typeparam>
+        /// <param name="bind">The next step applied when this result is <see cref="Ok{T}" />.</param>
+        public Result<TResult, TError> Bind<TResult>(global::System.Func<T, Result<TResult, TError>> bind) where TResult : notnull => this switch
+        {
+            Ok<T> ok => bind(ok.Value),
+            Error<TError> error => error,
+        };
+    }
 }
 #endif

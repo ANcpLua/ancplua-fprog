@@ -1,4 +1,7 @@
+using System;
+using System.IO;
 using System.Linq;
+using System.Runtime.Loader;
 using System.Threading.Tasks;
 using ancplua_fprog.Shared;
 using ancplua_fprog.Tests.Shared;
@@ -43,6 +46,66 @@ public sealed class PackageSourceTests(TestContext testContext)
     }
 
     [TestMethod]
+    public void FprogTypes_Combinators_PreserveValuesAndShortCircuit()
+    {
+        var compilation = TestCompilation.Create([
+            PackageSources.FprogTypesWithDefine,
+            """
+            using System;
+            using Fprog;
+
+            public static class Probe
+            {
+                public static string Run()
+                {
+                    Option<int> some = new Some<int>(21);
+                    Option<int> none = new None();
+                    if (!some.IsSome || none.IsSome) return "IsSome";
+                    if (some.Or(0) != 21 || none.Or(99) != 99) return "Or";
+                    if (some.Map(static x => x * 2).Or(0) != 42) return "Option.Map(Some)";
+                    if (none.Map<int>(static _ => throw new InvalidOperationException("Option.Map ran on None")).IsSome) return "Option.Map(None)";
+                    if (some.Bind<int>(static x => new Some<int>(x + 1)).Or(0) != 22) return "Option.Bind(Some->Some)";
+                    if (some.Bind<int>(static _ => new None()).IsSome) return "Option.Bind(Some->None)";
+                    if (none.Bind<int>(static _ => throw new InvalidOperationException("Option.Bind ran on None")).IsSome) return "Option.Bind(None)";
+                    if (some.OkOr("missing") is not Ok<int> { Value: 21 }) return "Option.OkOr(Some)";
+                    if (none.OkOr("missing") is not Error<string> { Reason: "missing" }) return "Option.OkOr(None)";
+
+                    Result<int, string> ok = new Ok<int>(10);
+                    Result<int, string> err = new Error<string>("boom");
+                    if (ok.Map(static x => x * 3) is not Ok<int> { Value: 30 }) return "Result.Map(Ok)";
+                    if (err.Map<int>(static _ => throw new InvalidOperationException("Result.Map ran on Error")) is not Error<string> { Reason: "boom" }) return "Result.Map(Error)";
+                    if (ok.Bind<int>(static x => new Ok<int>(x + 5)) is not Ok<int> { Value: 15 }) return "Result.Bind(Ok->Ok)";
+                    if (ok.Bind<int>(static _ => new Error<string>("inner")) is not Error<string> { Reason: "inner" }) return "Result.Bind(Ok->Error)";
+                    if (err.Bind<int>(static _ => throw new InvalidOperationException("Result.Bind ran on Error")) is not Error<string> { Reason: "boom" }) return "Result.Bind(Error)";
+
+                    return "ok";
+                }
+            }
+            """
+        ], "FprogTypesRuntime");
+
+        using var stream = new MemoryStream();
+        var emit = compilation.Emit(stream, cancellationToken: testContext.CancellationToken);
+        Assert.IsTrue(emit.Success, string.Join(Environment.NewLine, emit.Diagnostics));
+        stream.Position = 0;
+
+        var context = new AssemblyLoadContext("FprogTypesRuntime", isCollectible: true);
+        try
+        {
+            var assembly = context.LoadFromStream(stream);
+            var probe = assembly.GetType("Probe", throwOnError: true);
+            Assert.IsNotNull(probe);
+            var run = probe.GetMethod("Run");
+            Assert.IsNotNull(run);
+            Assert.AreEqual("ok", run.Invoke(null, null));
+        }
+        finally
+        {
+            context.Unload();
+        }
+    }
+
+    [TestMethod]
     public Task FprogTypes_DeclarationsAndUsesInOneProject_NoReport()
     {
         return FpAnalyzerTestHost.VerifyAllAsync(PackageSources.FprogTypesAnalyzed + """
@@ -68,11 +131,25 @@ public sealed class PackageSourceTests(TestContext testContext)
                         None => "none",
                     };
 
-                    public static Result<int, string> Twice(Result<int, string> result) => result switch
-                    {
-                        Ok<int> ok => new Ok<int>(ok.Value * 2),
-                        Error<string> error => error,
-                    };
+                    public static Result<int, string> Twice(Result<int, string> result) =>
+                        result.Map(static value => value * 2);
+
+                    public static Result<int, string> DivideThenDouble(int a, int d) =>
+                        Divide(a, d).Bind(static value => Divide(value * 2, 1));
+
+                    public static Option<decimal> Positive(decimal line) =>
+                        line > 0 ? new Some<decimal>(line) : new None();
+
+                    public static string FirstLabel(ImmutableArray<decimal> lines) =>
+                        First(lines)
+                            .Bind(Positive)
+                            .Map(static line => line.ToString(CultureInfo.InvariantCulture))
+                            .Or("none");
+
+                    public static bool HasFirst(ImmutableArray<decimal> lines) => First(lines).IsSome;
+
+                    public static Result<decimal, string> RequireFirst(ImmutableArray<decimal> lines) =>
+                        First(lines).OkOr("no lines");
                 }
             }
             """, testContext.CancellationToken);
@@ -102,11 +179,16 @@ public sealed class PackageSourceTests(TestContext testContext)
             [Fprog.FunctionalCore]
             public static class Lengths
             {
-                public static Result<int, string> Of(Option<string> name) => name switch
-                {
-                    Some<string> found => new Ok<int>(found.Value.Length),
-                    None => new Error<string>("no name"),
-                };
+                public static Result<int, string> Of(Option<string> name) =>
+                    name.Map(static found => found.Length).OkOr("no name");
+
+                public static Result<int, string> Doubled(Option<string> name) =>
+                    Of(name).Bind<int>(static length => length > 0
+                        ? new Ok<int>(length * 2)
+                        : new Error<string>("empty"));
+
+                public static string Label(Option<string> name) =>
+                    name.IsSome ? name.Or("none") : "none";
             }
             """, PackageSources.FprogTypesWithDefine + """
 

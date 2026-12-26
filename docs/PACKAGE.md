@@ -14,8 +14,8 @@
   The file carries an `auto-generated` header, so a consumer's analyzers leave it alone, and FP0901 exempts it from
   the header check only when the file is named `FprogTypes.cs` and declares only these six types; `PackageSourceTests`
   hold its declarations and their uses to every rule and the compiler's warnings, in one project and across a
-  reference assembly. The surface stays at these six types; a member such as `Map` joins them when a demo needs it,
-  held to the same tests.
+  reference assembly. The surface stays at these six types: `Option<T>` declares `IsSome`, `Or`, `Map`, `Bind` and
+  `OkOr`, and `Result<T, TError>` declares `Map` and `Bind`, all held to the same analyzer and runtime tests.
 - `ANcpLua.Fprog.Analyzers.Playground/` is the production NuGet acceptance gate. Run `make playground` to pack and test
   a local candidate. The Playground consumes the package reference and its source files in isolated clean projects. Its
   `ReferencedTypes` project is the domain project of a two-project consumer: it defines `FPROG_TYPES` and returns
