@@ -143,9 +143,10 @@ The types are `public` because they cross project boundaries. Define `FPROG_TYPE
 domain; the projects that reference it, a shell or a test project, use its types and match on them. A second
 project that defines `FPROG_TYPES` compiles a second copy, the compiler warns with CS0436, and the two
 `Option<T>` types do not convert into each other. Each case wraps its value in a record struct of its own, so
-`Option<object>` and `Result<string, string>` still tell their cases apart. `Option<T>` provides `IsSome`, `Or`, `Map`,
-`Bind` and `OkOr`; `Result<T, TError>` provides `Map` and `Bind`. The union rules apply to both types as to
-any union, so `default(Option<int>)` gets FP0404. FP0103, FP0301, FP0302, FP0303 and FP0405 name the two types in
+`Option<object>` and `Result<string, string>` still tell their cases apart. `Option<T>` is a custom `[Union]`
+struct whose `default` is `None` (with `IsSome`, `Or`, `Map`, `Bind` and `OkOr`, and no `HasValue`), so
+`default(Option<int>)` is a valid `None` and does not get FP0404; `Result<T, TError>` provides `Map` and `Bind` and
+still gets FP0404 for `default(Result<int, string>)`. FP0103, FP0301, FP0302, FP0303 and FP0405 name the two types in
 their messages.
 
 ## Use it with a coding agent

@@ -43,6 +43,7 @@ public sealed class PackageSourceTests(TestContext testContext)
 
         Assert.AreEqual("Fprog.Some<T>, Fprog.None", CaseNames(compilation.GetNamedType("Fprog.Option`1")));
         Assert.AreEqual("Fprog.Ok<T>, Fprog.Error<TError>", CaseNames(compilation.GetNamedType("Fprog.Result`2")));
+        Assert.IsEmpty(compilation.GetNamedType("Fprog.Option`1").GetMembers("HasValue"));
     }
 
     [TestMethod]
@@ -54,21 +55,39 @@ public sealed class PackageSourceTests(TestContext testContext)
             using System;
             using Fprog;
 
+            public sealed record IntHolder(Option<int> Value);
+            public sealed record TextHolder(Option<string> Value);
+
             public static class Probe
             {
                 public static string Run()
                 {
                     Option<int> some = new Some<int>(21);
                     Option<int> none = new None();
-                    if (!some.IsSome || none.IsSome) return "IsSome";
-                    if (some.Or(0) != 21 || none.Or(99) != 99) return "Or";
+                    Option<int> def = default;
+                    if (!some.IsSome || none.IsSome || def.IsSome) return "IsSome";
+                    if (some.Or(0) != 21 || none.Or(99) != 99 || def.Or(99) != 99) return "Or";
                     if (some.Map(static x => x * 2).Or(0) != 42) return "Option.Map(Some)";
                     if (none.Map<int>(static _ => throw new InvalidOperationException("Option.Map ran on None")).IsSome) return "Option.Map(None)";
+                    if (def.Map<int>(static _ => throw new InvalidOperationException("Option.Map ran on default")).IsSome) return "Option.Map(default)";
                     if (some.Bind<int>(static x => new Some<int>(x + 1)).Or(0) != 22) return "Option.Bind(Some->Some)";
                     if (some.Bind<int>(static _ => new None()).IsSome) return "Option.Bind(Some->None)";
                     if (none.Bind<int>(static _ => throw new InvalidOperationException("Option.Bind ran on None")).IsSome) return "Option.Bind(None)";
+                    if (def.Bind<int>(static _ => throw new InvalidOperationException("Option.Bind ran on default")).IsSome) return "Option.Bind(default)";
                     if (some.OkOr("missing") is not Ok<int> { Value: 21 }) return "Option.OkOr(Some)";
                     if (none.OkOr("missing") is not Error<string> { Reason: "missing" }) return "Option.OkOr(None)";
+                    if (def.OkOr("missing") is not Error<string> { Reason: "missing" }) return "Option.OkOr(default)";
+                    if ((def switch { Some<int> => "some", None => "none" }) != "none") return "Option.switch(default)";
+                    if (def is null) return "Option.isNull(default)";
+                    if (def.Value is not None) return "Option.Value(default)";
+
+                    // Record equality: Some(21) == Some(21), None == default, value semantics for reference payloads.
+                    if (new IntHolder(new Some<int>(21)) != new IntHolder(new Some<int>(21))) return "RecordEq(Some==Some)";
+                    if (new IntHolder(new Some<int>(21)) == new IntHolder(new Some<int>(22))) return "RecordEq(Some!=Some)";
+                    if (new IntHolder(new Some<int>(0)) == new IntHolder(new None())) return "RecordEq(Some(0)!=None)";
+                    if (new IntHolder(new None()) != new IntHolder(default)) return "RecordEq(None==default)";
+                    if (new TextHolder(new Some<string>("abc")) != new TextHolder(new Some<string>(new string(['a', 'b', 'c'])))) return "RecordEq(TextSome)";
+                    if (new TextHolder(new None()) != new TextHolder(default)) return "RecordEq(TextNone==default)";
 
                     Result<int, string> ok = new Ok<int>(10);
                     Result<int, string> err = new Error<string>("boom");

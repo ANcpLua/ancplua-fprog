@@ -16,10 +16,62 @@ namespace Fprog
     [global::Fprog.FunctionalCore]
     public readonly record struct None;
 
-    /// <summary>A value that is present, <see cref="Some{T}" />, or missing, <see cref="None" />.</summary>
+    /// <summary>A value that is present, <see cref="Some{T}" />, or missing, <see cref="None" />. Its default value is <see cref="None" />.</summary>
     [global::Fprog.FunctionalCore]
-    public union Option<T>(Some<T>, None) where T : notnull
+    [global::System.Runtime.CompilerServices.Union]
+    public readonly struct Option<T> : global::System.Runtime.CompilerServices.IUnion where T : notnull
     {
+        private static readonly object BoxedNone = new None();
+        private readonly bool _isSome;
+        private readonly T? _value;
+
+        /// <summary>Creates an option holding <paramref name="some" />.</summary>
+        /// <param name="some">The present case.</param>
+        public Option(Some<T> some)
+        {
+            _isSome = true;
+            _value = some.Value;
+        }
+
+        /// <summary>Creates an empty option.</summary>
+        /// <param name="none">The empty case.</param>
+        public Option(None none)
+        {
+        }
+
+        /// <inheritdoc />
+        public object Value => _isSome && _value is not null ? new Some<T>(_value) : BoxedNone;
+
+        /// <summary>Extracts the present case when this option holds a value.</summary>
+        /// <param name="value">The present case when this option holds a value; otherwise default.</param>
+        public bool TryGetValue(out Some<T> value)
+        {
+            if (_isSome && _value is not null)
+            {
+                value = new Some<T>(_value);
+                return true;
+            }
+
+            value = default;
+            return false;
+        }
+
+        /// <summary>Matches when this option holds no value.</summary>
+        /// <param name="value">Always <see cref="None" />.</param>
+        public bool TryGetValue(out None value)
+        {
+            value = default;
+            return !(_isSome && _value is not null);
+        }
+
+        /// <summary>Converts a present case into an option.</summary>
+        /// <param name="some">The present case.</param>
+        public static implicit operator Option<T>(Some<T> some) => new(some);
+
+        /// <summary>Converts an empty case into an option.</summary>
+        /// <param name="none">The empty case.</param>
+        public static implicit operator Option<T>(None none) => new(none);
+
         /// <summary>True when this option holds a value.</summary>
         public bool IsSome => this switch
         {

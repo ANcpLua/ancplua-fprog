@@ -311,18 +311,57 @@ public sealed class Fp0404Tests(TestContext testContext)
     }
 
     [TestMethod]
-    public Task FP0404_EmptyPackageOptionFromReferencedProject_Reports()
+    public Task FP0404_DefaultPackageOptionInSource_NoReport()
     {
-        return FpAnalyzerTestHost.VerifyRuleWithReferenceAssemblyAsync("FP0404", """
+        return VerifyAsync(PackageSources.FprogTypesWithDefine + """
+
+            namespace Uses
+            {
+                using Fprog;
+
+                public static class Lookup
+                {
+                    public static Option<int> Missing() => new None();
+                    public static Option<int> ByDefaultLiteral() => default;
+                    public static Option<int> ByDefaultExpression() => default(Option<int>);
+                    public static Option<int> ByConstructor() => new Option<int>();
+                }
+            }
+            """);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public Task FP0404_DefaultPackageOptionFromReferencedProject_NoReport(bool referenceAssembly)
+    {
+        return VerifyFromMetadataAsync("""
             using Fprog;
 
             public static class Lookup
             {
                 public static Option<int> Missing() => new None();
-
-                public static Option<int> Empty() => {|FP0404:default|};
+                public static Option<int> ByDefaultLiteral() => default;
+                public static Option<int> ByDefaultExpression() => default(Option<int>);
+                public static Option<int> ByConstructor() => new Option<int>();
             }
-            """, PackageSources.FprogTypesWithDefine, testContext.CancellationToken);
+            """, PackageSources.FprogTypesWithDefine, referenceAssembly);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public Task FP0404_EmptyPackageResultFromReferencedProject_Reports(bool referenceAssembly)
+    {
+        return VerifyFromMetadataAsync("""
+            using Fprog;
+
+            public static class Lookup
+            {
+                public static Result<int, string> Empty() => {|FP0404:default|};
+                public static Result<int, string> EmptyCtor() => {|FP0404:new Result<int, string>()|};
+            }
+            """, PackageSources.FprogTypesWithDefine, referenceAssembly);
     }
 
     private Task VerifyAsync(string source)

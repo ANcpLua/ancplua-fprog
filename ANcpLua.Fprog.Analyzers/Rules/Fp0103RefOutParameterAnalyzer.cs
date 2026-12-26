@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Linq;
 using ancplua_fprog.Shared;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -65,9 +66,41 @@ public sealed class Fp0103RefOutParameterAnalyzer : DiagnosticAnalyzer
             } parameter)
             return;
 
-        if (!CoreScope.IsDeclaredInSource(parameter) || !CoreScope.IsInCore(parameter))
+        if (!CoreScope.IsDeclaredInSource(parameter) || !CoreScope.IsInCore(parameter) || IsUnionTryGetValue(parameter))
             return;
 
         context.ReportDiagnostic(Diagnostic.Create(Rule, syntax.Identifier.GetLocation(), parameter.Name));
+    }
+
+    /// <summary>
+    ///     C# 15 custom <c>[Union]</c> types declare <c>public bool TryGetValue(out Case value)</c> so type patterns
+    ///     match without boxing through <c>Value</c> (for a nullable value-type case, the <c>out</c> parameter carries
+    ///     its underlying value type).
+    /// </summary>
+    private static bool IsUnionTryGetValue(IParameterSymbol parameter)
+    {
+        if (parameter is not
+            {
+                RefKind: RefKind.Out,
+                ContainingSymbol: IMethodSymbol
+                {
+                    Name: "TryGetValue",
+                    DeclaredAccessibility: Accessibility.Public,
+                    IsStatic: false,
+                    ReturnType.SpecialType: SpecialType.System_Boolean,
+                    Parameters.Length: 1,
+                    TypeParameters.Length: 0,
+                    ContainingType: { IsUnion: true } union
+                }
+            })
+            return false;
+
+        return union.UnionCaseTypes.Any(caseType =>
+        {
+            var expected = caseType is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable
+                ? nullable.TypeArguments[0]
+                : caseType;
+            return SymbolEqualityComparer.Default.Equals(expected, parameter.Type);
+        });
     }
 }

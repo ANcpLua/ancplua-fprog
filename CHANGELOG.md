@@ -3,6 +3,23 @@
 What each release changes for a project that references the package. The exact definition of every rule is in its
 file under [docs/rules](docs/rules).
 
+## 0.20.0
+
+No rule reports wider cases: a build that passed with 0.19.0 passes with 0.20.0.
+
+* **`FPROG_TYPES` (`FprogTypes.cs`)**: `Fprog.Option<T>` is now a custom `[Union]` readonly struct implementing
+  `IUnion` whose `default` value is `None` (no `HasValue`, non-boxing `TryGetValue(out Some<T>)` and
+  `TryGetValue(out None)` accessors, and the same `IsSome`, `Or`, `Map`, `Bind` and `OkOr` members).
+  * `default(Option<T>)` is a valid `None` rather than an empty union, so `Option<T> = default` works on optional
+    constructor parameters, omitted JSON properties and arrays without throwing `SwitchExpressionException`, and
+    `None == default` holds in record equality.
+  * **FP0404** no longer reports `default(Option<T>)` or `new Option<T>()` (in source or from a referenced assembly);
+    `default(Result<T, TError>)` still reports FP0404.
+* **FP0103** (`Return every output as part of the result in the functional core`): exempts a custom C# 15 `[Union]`
+  type's `public bool TryGetValue(out Case value)` non-boxing pattern-matching accessor (including the underlying
+  value type for a nullable value-type case).
+* Updated local `reftrace` tool pin to `0.25.1`.
+
 ## 0.19.0
 
 No analyzer rule changed: a build that passed with 0.18.0 passes with 0.19.0, and the same uses report.

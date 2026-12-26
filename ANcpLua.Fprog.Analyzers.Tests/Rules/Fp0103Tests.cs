@@ -895,6 +895,80 @@ public sealed class Fp0103Tests(TestContext testContext)
                            """);
     }
 
+    [TestMethod]
+    public Task FP0103_CustomUnionTryGetValueCaseAccessor_NoReport()
+    {
+        return VerifyAsync("""
+                           #nullable enable
+                           using System.Runtime.CompilerServices;
+
+                           [Fprog.FunctionalCore]
+                           [Union]
+                           public readonly struct Quantity : IUnion
+                           {
+                               private readonly int _number;
+                               private readonly string? _text;
+
+                               public Quantity(int? number) => _number = number ?? 0;
+                               public Quantity(string text) => _text = text;
+                               public object Value => _text is null ? (object)_number : _text;
+
+                               public bool TryGetValue(out int value)
+                               {
+                                   value = _number;
+                                   return _text is null;
+                               }
+
+                               public bool TryGetValue(out string value)
+                               {
+                                   value = _text ?? string.Empty;
+                                   return _text is not null;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
+    public Task FP0103_NonUnionOrNonCaseTryGetValue_Reports()
+    {
+        return VerifyAsync("""
+                           #nullable enable
+                           using System.Runtime.CompilerServices;
+
+                           [Fprog.FunctionalCore]
+                           public readonly struct PlainBox(int number)
+                           {
+                               public bool TryGetValue(out int {|FP0103:value|})
+                               {
+                                   value = number;
+                                   return true;
+                               }
+                           }
+
+                           [Fprog.FunctionalCore]
+                           [Union]
+                           public readonly struct Choice : IUnion
+                           {
+                               private readonly int _number;
+
+                               public Choice(int number) => _number = number;
+                               public object Value => _number;
+
+                               public bool TryGetValue(out double {|FP0103:value|})
+                               {
+                                   value = _number;
+                                   return true;
+                               }
+
+                               private bool TryGetValue(out int {|FP0103:value|})
+                               {
+                                   value = _number;
+                                   return true;
+                               }
+                           }
+                           """);
+    }
+
     private Task VerifyAsync(string source)
     {
         return FpAnalyzerTestHost.VerifyRuleAsync("FP0103", source, testContext.CancellationToken);
