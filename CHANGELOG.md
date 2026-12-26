@@ -3,6 +3,22 @@
 What each release changes for a project that references the package. The exact definition of every rule is in its
 file under [docs/rules](docs/rules).
 
+## 0.22.0
+
+FP0106 reports one wider case (sorting or searching an immutable collection builder of `string` without an explicit
+comparer), so a core with such a call fails to build after the update:
+
+* **FP0106** (`Pass the culture or comparer explicitly`): reports `Sort` and `BinarySearch` on
+  `ImmutableArray<string>.Builder` and `ImmutableList<string>.Builder` when no comparer is passed or the comparer
+  argument is `null` or `Comparer<string>.Default`.
+* **FP0503** (`Match union cases in a switch`): stops falsely reporting a nested type pattern inside a property
+  subpattern on a union value (`e is { Payload: string text }`), recursing only through binary (`and`/`or`) and
+  negated (`not`) patterns.
+* **`FPROG_TYPES` (`FprogTypes.cs`)**: `Option<T>(Some<T>)` now normalizes `_isSome` to `some.Value is not null` so
+  `new Option<string>(default(Some<string>))` equals `default(Option<string>)` / `new None()` in both `Equals` and
+  `GetHashCode`.
+* Updated local `reftrace` tool pin to `0.26.0`.
+
 ## 0.21.0
 
 No analyzer rule reports wider cases: a build that passed with 0.20.0 passes with 0.21.0.
