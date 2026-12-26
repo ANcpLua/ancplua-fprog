@@ -56,14 +56,13 @@ public sealed class Fp0502UnhandledUnionCaseAnalyzer : DiagnosticAnalyzer
             if (clause is IDefaultCaseClauseOperation)
                 return;
 
-            if (clause is not IPatternCaseClauseOperation label)
+            if (clause is not IPatternCaseClauseOperation label || label.Guard is not null)
                 continue;
 
             if (unions.CatchesSwitchedValue(statement.Value, label.Pattern, cancellationToken))
                 return;
 
-            if (label.Guard is null)
-                patterns.Add(label.Pattern);
+            patterns.Add(label.Pattern);
         }
 
         var missing = unions.GetCases(union, cancellationToken).Leaves

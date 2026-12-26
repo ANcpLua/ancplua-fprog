@@ -179,6 +179,9 @@ public sealed class Fp0201MutableFieldAnalyzer : DiagnosticAnalyzer
         private void AddWrittenTarget(IOperation? target, LocalAliases aliases, HashSet<IParameterSymbol> written,
             HashSet<ILocalSymbol>? visited = null)
         {
+            while (target is IParenthesizedOperation parenthesized)
+                target = parenthesized.Operand;
+
             switch (target)
             {
                 case IParameterReferenceOperation reference
@@ -205,7 +208,20 @@ public sealed class Fp0201MutableFieldAnalyzer : DiagnosticAnalyzer
                 case IFieldReferenceOperation { Field.RefKind: RefKind.None, Instance: { Type.IsValueType: true } instance }:
                     AddWrittenTarget(instance, aliases, written, visited);
                     break;
+                case IPropertyReferenceOperation { Instance.Type.IsValueType: true } property
+                    when MutatesInstance(property.Property):
+                    AddWrittenTarget(property.Instance, aliases, written, visited);
+                    break;
+                case IInlineArrayAccessOperation inlineArray:
+                    AddWrittenTarget(inlineArray.Instance, aliases, written, visited);
+                    break;
             }
+        }
+
+        private static bool MutatesInstance(IPropertySymbol property)
+        {
+            return !property.ContainingType.IsExtension
+                   && (property.ReturnsByRef ? property.GetMethod : property.SetMethod) is { IsReadOnly: false };
         }
     }
 }

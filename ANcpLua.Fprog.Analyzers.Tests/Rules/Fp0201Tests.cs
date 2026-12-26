@@ -1208,6 +1208,38 @@ public sealed class Fp0201Tests(TestContext testContext)
                            """);
     }
 
+    [TestMethod]
+    public Task FP0201_PrimaryConstructorStructPropertySetterInlineArrayAndParens_Reports()
+    {
+        return VerifyAsync("""
+                           using System.Runtime.CompilerServices;
+
+                           public struct Counter
+                           {
+                               private int _value;
+                               public int Value { get => _value; set => _value = value; }
+                           }
+
+                           [InlineArray(2)]
+                           public struct TwoInts
+                           {
+                               private int _first;
+                           }
+
+                           [Fprog.FunctionalCore]
+                           public sealed class Holder(Counter {|FP0201:counter|}, TwoInts {|FP0201:pair|}, int {|FP0201:count|})
+                           {
+                               public int Run()
+                               {
+                                   counter.Value = 1;
+                                   pair[0] = 2;
+                                   (count) = 3;
+                                   return counter.Value + pair[0] + count;
+                               }
+                           }
+                           """);
+    }
+
     private Task VerifyAsync(string source)
     {
         return FpAnalyzerTestHost.VerifyRuleAsync("FP0201", source, testContext.CancellationToken);

@@ -161,6 +161,9 @@ public sealed class Fp0701MutableCaptureAnalyzer : DiagnosticAnalyzer
 
     private static void AddWrittenTarget(IOperation? target, HashSet<ISymbol> written)
     {
+        while (target is IParenthesizedOperation parenthesized)
+            target = parenthesized.Operand;
+
         switch (target)
         {
             case ILocalReferenceOperation { IsDeclaration: false } local:

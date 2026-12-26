@@ -869,6 +869,29 @@ public sealed class Fp0502Tests(TestContext testContext)
                            """);
     }
 
+    [TestMethod]
+    [DataRow("case var _ when flag")]
+    [DataRow("case Shape when flag")]
+    [DataRow("case var any when flag")]
+    public Task FP0502_GuardedCatchAllDoesNotCoverMissingCases_Reports(string label)
+    {
+        return VerifyAsync($$"""
+                             public static class Area
+                             {
+                                 public static int Size(Shape shape, bool flag)
+                                 {
+                                     {|FP0502:switch|} (shape)
+                                     {
+                                         case Circle: return 1;
+                                         {{label}}: return 2;
+                                     }
+
+                                     return 0;
+                                 }
+                             }
+                             """ + Shapes);
+    }
+
     private Task VerifyAsync(string source)
     {
         return FpAnalyzerTestHost.VerifyRuleAsync("FP0502", source, testContext.CancellationToken);

@@ -3427,6 +3427,29 @@ public sealed class Fp0104Tests(TestContext testContext)
                            """);
     }
 
+    [TestMethod]
+    public Task FP0104_ConstructorAssignsParameterToFieldThroughRefLocalOrRefConditional_Reports()
+    {
+        return VerifyAsync("""
+                           [Fprog.FunctionalCore]
+                           public sealed class RefAliasHolder
+                           {
+                               private readonly Box _first;
+                               private readonly Box _second;
+
+                               public RefAliasHolder(Box callerBox, bool pickFirst)
+                               {
+                                   ref var slot = ref _first;
+                                   slot = callerBox;
+                                   {|FP0104:_first.Count|} = 1;
+
+                                   (pickFirst ? ref _first : ref _second) = callerBox;
+                                   {|FP0104:_second.Count|} = 2;
+                               }
+                           }
+                           """);
+    }
+
     private static DiagnosticResult PlainMessage(int location, string parameter)
     {
         return new DiagnosticResult("FP0104", DiagnosticSeverity.Error)

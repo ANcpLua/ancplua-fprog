@@ -28,7 +28,7 @@ public sealed class Fp0106CurrentCultureAnalyzer : DiagnosticAnalyzer
         context.RegisterOperationAction(AnalyzeInvocation, OperationKind.Invocation);
         context.RegisterOperationAction(AnalyzeSortedCreation, OperationKind.ObjectCreation, OperationKind.FieldReference,
             OperationKind.PropertyReference, OperationKind.CollectionExpression);
-        context.RegisterOperationAction(AnalyzeConcatenation, OperationKind.Binary);
+        context.RegisterOperationAction(AnalyzeConcatenation, OperationKind.Binary, OperationKind.CompoundAssignment);
         context.RegisterSyntaxNodeAction(AnalyzeInterpolation, SyntaxKind.InterpolatedStringExpression);
     }
 
@@ -60,7 +60,7 @@ public sealed class Fp0106CurrentCultureAnalyzer : DiagnosticAnalyzer
             return SortsStrings(invocation, compilation) ? ordering.Expression.GetLocation() : null;
 
         if (!IsCultureSensitiveStringComparison(method)
-            && !PassesNullCultureToStringOperation(invocation)
+            && !PassesNullProvider(invocation)
             && !SortsStrings(invocation, compilation)
             && !HasProviderOverload(method)
             && !CreatesSortedByCulture(invocation, compilation))
@@ -175,16 +175,11 @@ public sealed class Fp0106CurrentCultureAnalyzer : DiagnosticAnalyzer
                    || MemberSyntax.IsType(parameter.Type, "System", "StringComparison"));
     }
 
-    private static bool PassesNullCultureToStringOperation(IInvocationOperation invocation)
+    private static bool PassesNullProvider(IInvocationOperation invocation)
     {
-        var method = invocation.TargetMethod;
-        if (method.ContainingType.SpecialType != SpecialType.System_String
-            || method.Name is not ("Replace" or "Compare" or "StartsWith" or "EndsWith" or "ToLower" or "ToUpper"))
-            return false;
-
         foreach (var argument in invocation.Arguments)
-            if (argument.Parameter is { Type: var type } && MemberSyntax.IsType(type, "System.Globalization", "CultureInfo"))
-                return IsNullConstant(argument.Value);
+            if (argument.Parameter is { Type: var type } && IsFormatProvider(type) && IsNullConstant(argument.Value))
+                return true;
 
         return false;
     }
@@ -310,15 +305,26 @@ public sealed class Fp0106CurrentCultureAnalyzer : DiagnosticAnalyzer
 
     private static void AnalyzeConcatenation(OperationAnalysisContext context)
     {
-        if (context.Operation is not IBinaryOperation
-            {
-                OperatorKind: BinaryOperatorKind.Add, Type.SpecialType: SpecialType.System_String, OperatorMethod: null,
-                Syntax: BinaryExpressionSyntax syntax
-            } concat || !CoreScope.IsInCore(context.ContainingSymbol))
+        if (!CoreScope.IsInCore(context.ContainingSymbol))
             return;
 
-        ReportOperand(context, concat.LeftOperand, syntax.Left);
-        ReportOperand(context, concat.RightOperand, syntax.Right);
+        if (context.Operation is IBinaryOperation
+            {
+                OperatorKind: BinaryOperatorKind.Add, Type.SpecialType: SpecialType.System_String, OperatorMethod: null,
+                Syntax: BinaryExpressionSyntax binary
+            } concat)
+        {
+            ReportOperand(context, concat.LeftOperand, binary.Left);
+            ReportOperand(context, concat.RightOperand, binary.Right);
+            return;
+        }
+
+        if (context.Operation is ICompoundAssignmentOperation
+            {
+                OperatorKind: BinaryOperatorKind.Add, Type.SpecialType: SpecialType.System_String, OperatorMethod: null,
+                Syntax: AssignmentExpressionSyntax assignment
+            } compound)
+            ReportOperand(context, compound.Value, assignment.Right);
     }
 
     private static void ReportOperand(OperationAnalysisContext context, IOperation operand, ExpressionSyntax syntax)

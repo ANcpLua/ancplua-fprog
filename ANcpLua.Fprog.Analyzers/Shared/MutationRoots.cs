@@ -1035,9 +1035,32 @@ internal sealed class MutationRoots(
             }
         }
 
-        void Add(IOperation target, LocalAliases.Source value)
+        void Add(IOperation target, LocalAliases.Source value, HashSet<ILocalSymbol>? visited = null)
         {
             target = LocalAliases.UnwrapDeclaration(target);
+            while (target is IParenthesizedOperation parenthesized)
+                target = parenthesized.Operand;
+
+            if (target is ILocalReferenceOperation { Local.IsRef: true } refLocal)
+            {
+                visited ??= new HashSet<ILocalSymbol>(SymbolEqualityComparer.Default);
+                if (!visited.Add(refLocal.Local))
+                    return;
+
+                foreach (var source in aliases.Assignments(refLocal.Local))
+                    if (source.Reads.IsDefaultOrEmpty && source.Value is not null)
+                        Add(source.Value, value, visited);
+                return;
+            }
+
+            if (target is IConditionalOperation { IsRef: true } conditional)
+            {
+                Add(conditional.WhenTrue, value, visited);
+                if (conditional.WhenFalse is not null)
+                    Add(conditional.WhenFalse, value, visited);
+                return;
+            }
+
             if (target is IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance, Type.IsValueType: true })
             {
                 // this = other in a struct constructor fills every field with what other holds.

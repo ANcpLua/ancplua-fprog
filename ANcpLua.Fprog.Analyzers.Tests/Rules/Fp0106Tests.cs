@@ -500,6 +500,30 @@ public sealed class Fp0106Tests(TestContext testContext)
     }
 
     [TestMethod]
+    public Task FP0106_NullFormatProviderAndCompoundStringConcatenation_Reports()
+    {
+        return VerifyAsync("""
+                           using System;
+                           using System.Globalization;
+
+                           [Fprog.FunctionalCore]
+                           public static class FormatNulls
+                           {
+                               public static string FormatNumber(decimal amount) => amount.{|FP0106:ToString|}((IFormatProvider?)null);
+                               public static string FormatPattern(decimal amount) => amount.{|FP0106:ToString|}("N2", default);
+                               public static bool ParseInt(string text) => int.{|FP0106:TryParse|}(text, null, out _);
+                               public static string FormatString(decimal amount) => string.{|FP0106:Format|}(null, "{0}", amount);
+                               public static string AppendCompound(string prefix, decimal amount)
+                               {
+                                   var s = prefix;
+                                   s += {|FP0106:amount|};
+                                   return s;
+                               }
+                           }
+                           """);
+    }
+
+    [TestMethod]
     public Task FP0106_SortedCollectionOutsideCore_NoReport()
     {
         return VerifyAsync("""
