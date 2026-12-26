@@ -146,7 +146,9 @@ project that defines `FPROG_TYPES` compiles a second copy, the compiler warns wi
 `Option<object>` and `Result<string, string>` still tell their cases apart. `Option<T>` is a custom `[Union]`
 struct whose `default` is `None` (with `IsSome`, `Or`, `Map`, `Bind` and `OkOr`, and no `HasValue`), so
 `default(Option<int>)` is a valid `None` and does not get FP0404; `Result<T, TError>` provides `Map` and `Bind` and
-still gets FP0404 for `default(Result<int, string>)`. FP0103, FP0301, FP0302, FP0303 and FP0405 name the two types in
+still gets FP0404 for `default(Result<int, string>)`. `FPROG_TYPES` also provides `Fprog.EquatableArray<T>`, an
+immutable value-equatable array whose `default` is empty and that works with collection expressions (`[]`, `[.. x]`)
+and positional records without custom `Equals`. FP0103, FP0301, FP0302, FP0303 and FP0405 name the two union types in
 their messages.
 
 ## Use it with a coding agent

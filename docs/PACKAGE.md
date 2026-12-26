@@ -7,16 +7,18 @@
 - `ANcpLua.Fprog.Analyzers/contentFiles/FprogAttributes.cs` compiles `Fprog.FunctionalCoreAttribute` into the consuming project
   as an internal type; `FPROG_NO_ATTRIBUTES` leaves it out. It declares the same targets as
   `FpAnalyzerTestHost.AnnotationsSource` and `demo/Fprog.Annotations.cs`. Change the three together.
-- `ANcpLua.Fprog.Analyzers/contentFiles/FprogTypes.cs` compiles `Fprog.Option<T>` and `Fprog.Result<T, TError>` into a
-  project that defines `FPROG_TYPES`; how a consumer uses them, and why only the domain project defines the symbol, is
-  in the README ([No value](../README.md#no-value)). Each case is a `readonly record struct`, every type `public` and
-  `[Fprog.FunctionalCore]`.
+- `ANcpLua.Fprog.Analyzers/contentFiles/FprogTypes.cs` compiles `Fprog.Option<T>`, `Fprog.Result<T, TError>` and
+  `Fprog.EquatableArray<T>` into a project that defines `FPROG_TYPES`; how a consumer uses them, and why only the
+  domain project defines the symbol, is in the README ([No value](../README.md#no-value)). Each union case is a
+  `readonly record struct`, every type `public` and `[Fprog.FunctionalCore]`.
   The file carries an `auto-generated` header, so a consumer's analyzers leave it alone, and FP0901 exempts it from
-  the header check only when the file is named `FprogTypes.cs` and declares only these six types; `PackageSourceTests`
+  the header check only when the file is named `FprogTypes.cs` and declares only these eight types; `PackageSourceTests`
   hold its declarations and their uses to every rule and the compiler's warnings, in one project and across a
-  reference assembly. The surface stays at these six types: `Option<T>` is a custom `[Union]` readonly struct whose
+  reference assembly. The surface stays at these eight types: `Option<T>` is a custom `[Union]` readonly struct whose
   `default` is `None` (no `HasValue`, non-boxing `TryGetValue` accessors, and `IsSome`, `Or`, `Map`, `Bind`, `OkOr`),
-  and `Result<T, TError>` is a `union` with `Map` and `Bind`, all held to the same analyzer and runtime tests.
+  `Result<T, TError>` is a `union` with `Map` and `Bind`, and `EquatableArray<T>` (with its `EquatableArray`
+  collection builder) is a value-equatable immutable array whose `default` is empty, all held to the same analyzer and
+  runtime tests.
 - `ANcpLua.Fprog.Analyzers.Playground/` is the production NuGet acceptance gate. Run `make playground` to pack and test
   a local candidate. The Playground consumes the package reference and its source files in isolated clean projects. Its
   `ReferencedTypes` project is the domain project of a two-project consumer: it defines `FPROG_TYPES` and returns

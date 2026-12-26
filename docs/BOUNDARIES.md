@@ -228,7 +228,7 @@ What the rules leave to the author, stated so nobody mistakes it for coverage:
   `generated_code = true` in `.editorconfig` or `.globalconfig` (the consuming project's switch), marks over code
   without `[Fprog.FunctionalCore]` in the marked declaration part (the generated part of a partial type whose attribute
   stands in the hand-written part, and everything under `[assembly: Fprog.FunctionalCore]` alone), and the package's
-  `FprogTypes.cs` (exempt from the header check only when it declares only its six types, and not counted as a user
+  `FprogTypes.cs` (exempt from the header check only when it declares only its eight types, and not counted as a user
   core type for `[assembly:]` or `[module:]` `[GeneratedCode]`). A `[GeneratedCode]` on a backing field, primary
   constructor, parameter, return value, local function, lambda, foreign target or stopped by a multi-part type removes
   no findings (Roslyn 5.12.0) and is not reported.

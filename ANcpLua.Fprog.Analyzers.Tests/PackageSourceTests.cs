@@ -18,7 +18,11 @@ namespace ancplua_fprog.Tests;
 public sealed class PackageSourceTests(TestContext testContext)
 {
     private static readonly string[] TypeNames =
-        ["Fprog.Some`1", "Fprog.None", "Fprog.Option`1", "Fprog.Ok`1", "Fprog.Error`1", "Fprog.Result`2"];
+        [
+            "Fprog.Some`1", "Fprog.None", "Fprog.Option`1",
+            "Fprog.Ok`1", "Fprog.Error`1", "Fprog.Result`2",
+            "Fprog.EquatableArray", "Fprog.EquatableArray`1"
+        ];
 
     [TestMethod]
     public void FprogTypes_WithoutDefine_DeclaresNothing()
@@ -53,10 +57,15 @@ public sealed class PackageSourceTests(TestContext testContext)
             PackageSources.FprogTypesWithDefine,
             """
             using System;
+            using System.Collections.Immutable;
+            using System.Linq;
+            using System.Text.Json;
             using Fprog;
 
             public sealed record IntHolder(Option<int> Value);
             public sealed record TextHolder(Option<string> Value);
+            public sealed record Bag(string Name, EquatableArray<string> Tags, EquatableArray<int>? Optional = null);
+            public sealed record ImmutableBag(string Name, ImmutableArray<string> Tags, ImmutableArray<int>? Optional = null);
 
             public static class Probe
             {
@@ -97,6 +106,34 @@ public sealed class PackageSourceTests(TestContext testContext)
                     if (ok.Bind<int>(static _ => new Error<string>("inner")) is not Error<string> { Reason: "inner" }) return "Result.Bind(Ok->Error)";
                     if (err.Bind<int>(static _ => throw new InvalidOperationException("Result.Bind ran on Error")) is not Error<string> { Reason: "boom" }) return "Result.Bind(Error)";
 
+                    // EquatableArray<T>: default == Empty == [], value equality, collection expression spread, pure hash, STJ JSON parity.
+                    EquatableArray<string> defArr = default;
+                    EquatableArray<string> emptyArr = [];
+                    EquatableArray<string> fromDefaultImm = new(default);
+                    if (!defArr.IsEmpty || defArr.Length != 0 || defArr.Count != 0) return "EqArr.DefaultEmpty";
+                    if (defArr != EquatableArray<string>.Empty || defArr != emptyArr || defArr != fromDefaultImm) return "EqArr.DefaultEq";
+                    if (defArr.GetHashCode() != emptyArr.GetHashCode()) return "EqArr.DefaultHash";
+
+                    var source = new[] { "alpha", "beta" };
+                    EquatableArray<string> a = [.. source];
+                    EquatableArray<string> b = [new string(['a', 'l', 'p', 'h', 'a']), "beta"];
+                    EquatableArray<string> c = ["beta", "alpha"];
+                    EquatableArray<string> fromImm = ImmutableArray.Create("alpha", "beta");
+                    if (a != b || a != fromImm || a == c) return "EqArr.ValueEq";
+                    if (!a.Equals((object)b) || a.Equals((object)c) || a.Equals("wrong")) return "EqArr.ObjEq";
+                    if (a.GetHashCode() != b.GetHashCode()) return "EqArr.HashEq";
+                    if (a.AsSpan().Length != 2 || a.AsImmutableArray().Length != 2 || a.Count() != 2) return "EqArr.Views";
+                    if (new Bag("x", a) != new Bag("x", b)) return "EqArr.RecordEq";
+                    if (new Bag("x", default) != new Bag("x", [])) return "EqArr.RecordDefaultEq";
+                    if (new Bag("x", a) == new Bag("x", c)) return "EqArr.RecordNeq";
+
+                    var jEq = JsonSerializer.Serialize(new Bag("x", a, [1, 2]));
+                    var jImm = JsonSerializer.Serialize(new ImmutableBag("x", ["alpha", "beta"], [1, 2]));
+                    if (jEq != jImm) return "EqArr.JsonParity:" + jEq + "!=" + jImm;
+                    var jDefEq = JsonSerializer.Serialize(new Bag("x", default));
+                    var jDefImm = JsonSerializer.Serialize(new ImmutableBag("x", []));
+                    if (jDefEq != jDefImm) return "EqArr.JsonDefaultParity:" + jDefEq + "!=" + jDefImm;
+
                     return "ok";
                 }
             }
@@ -133,6 +170,7 @@ public sealed class PackageSourceTests(TestContext testContext)
             {
                 using System.Collections.Immutable;
                 using System.Globalization;
+                using System.Linq;
                 using Fprog;
 
                 [Fprog.FunctionalCore]
@@ -169,6 +207,11 @@ public sealed class PackageSourceTests(TestContext testContext)
 
                     public static Result<decimal, string> RequireFirst(ImmutableArray<decimal> lines) =>
                         First(lines).OkOr("no lines");
+
+                    public static EquatableArray<decimal> KeepPositive(EquatableArray<decimal> lines) =>
+                        [.. lines.AsImmutableArray().Where(static line => line > 0)];
+
+                    public static EquatableArray<decimal> EmptyLines() => default;
                 }
             }
             """, testContext.CancellationToken);
@@ -208,6 +251,8 @@ public sealed class PackageSourceTests(TestContext testContext)
 
                 public static string Label(Option<string> name) =>
                     name.IsSome ? name.Or("none") : "none";
+
+                public static EquatableArray<string> Copy(EquatableArray<string> names) => [.. names];
             }
             """, PackageSources.FprogTypesWithDefine + """
 

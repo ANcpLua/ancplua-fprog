@@ -3,6 +3,21 @@
 What each release changes for a project that references the package. The exact definition of every rule is in its
 file under [docs/rules](docs/rules).
 
+## 0.21.0
+
+No analyzer rule reports wider cases: a build that passed with 0.20.0 passes with 0.21.0.
+
+* **`FPROG_TYPES` (`FprogTypes.cs`)**: added `Fprog.EquatableArray<T>` (and its `[CollectionBuilder]` class
+  `Fprog.EquatableArray`), expanding the package-type surface exempted by FP0901 from six to eight types:
+  * Element-wise value equality (`IEquatable<EquatableArray<T>>`, `==`, `!=`) and arithmetic `GetHashCode()` from
+    element hashes without `System.HashCode`, so positional records holding collections keep value equality without
+    hand-written `Equals`/`GetHashCode`.
+  * `default(EquatableArray<T>)` is empty (`Empty`, `Length == 0`, `Count == 0`, `IsEmpty == true`) rather than
+    throwing `NullReferenceException`.
+  * Supports collection expressions (`[]`, `[.. x]`), implicit conversion from `ImmutableArray<T>`, `AsImmutableArray()`,
+    `AsSpan()`, zero-allocation `GetEnumerator()`, and `IReadOnlyCollection<T>`/`IEnumerable<T>` (serializes with
+    `System.Text.Json` as a JSON array).
+
 ## 0.20.0
 
 No rule reports wider cases: a build that passed with 0.19.0 passes with 0.20.0.

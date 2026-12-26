@@ -147,5 +147,101 @@ namespace Fprog
             Error<TError> error => error,
         };
     }
+
+    /// <summary>Collection-expression builder for <see cref="EquatableArray{T}" />.</summary>
+    [global::Fprog.FunctionalCore]
+    public static class EquatableArray
+    {
+        /// <summary>Creates an <see cref="EquatableArray{T}" /> from <paramref name="items" />.</summary>
+        /// <typeparam name="T">The element type.</typeparam>
+        /// <param name="items">The elements.</param>
+        public static EquatableArray<T> Create<T>(global::System.ReadOnlySpan<T> items) =>
+            new(global::System.Collections.Immutable.ImmutableArray.Create(items));
+    }
+
+    /// <summary>An immutable array with element-wise value equality whose <c>default</c> value is empty.</summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    [global::Fprog.FunctionalCore]
+    [global::System.Runtime.CompilerServices.CollectionBuilder(typeof(EquatableArray), nameof(EquatableArray.Create))]
+    public readonly struct EquatableArray<T> :
+        global::System.IEquatable<EquatableArray<T>>,
+        global::System.Collections.Generic.IReadOnlyCollection<T>
+    {
+        private readonly global::System.Collections.Immutable.ImmutableArray<T> _items;
+
+        /// <summary>An empty array.</summary>
+        public static EquatableArray<T> Empty => default;
+
+        /// <summary>Creates an equatable array wrapping <paramref name="items" />, normalizing a default array to empty.</summary>
+        /// <param name="items">The backing immutable array.</param>
+        public EquatableArray(global::System.Collections.Immutable.ImmutableArray<T> items) =>
+            _items = items.IsDefault ? [] : items;
+
+        private global::System.Collections.Immutable.ImmutableArray<T> Items => _items.IsDefault ? [] : _items;
+
+        /// <summary>The number of elements in the array.</summary>
+        public int Length => Items.Length;
+
+        /// <inheritdoc />
+        public int Count => Items.Length;
+
+        /// <summary>True when the array contains no elements.</summary>
+        public bool IsEmpty => Items.IsEmpty;
+
+        /// <summary>Returns the underlying non-default <see cref="global::System.Collections.Immutable.ImmutableArray{T}" />.</summary>
+        public global::System.Collections.Immutable.ImmutableArray<T> AsImmutableArray() => Items;
+
+        /// <summary>Returns a read-only span over the elements.</summary>
+        public global::System.ReadOnlySpan<T> AsSpan() => Items.AsSpan();
+
+        /// <summary>Returns a non-allocating enumerator over the elements.</summary>
+        public global::System.Collections.Immutable.ImmutableArray<T>.Enumerator GetEnumerator() => Items.GetEnumerator();
+
+        global::System.Collections.Generic.IEnumerator<T> global::System.Collections.Generic.IEnumerable<T>.GetEnumerator() =>
+            ((global::System.Collections.Generic.IEnumerable<T>)Items).GetEnumerator();
+
+        global::System.Collections.IEnumerator global::System.Collections.IEnumerable.GetEnumerator() =>
+            ((global::System.Collections.IEnumerable)Items).GetEnumerator();
+
+        /// <inheritdoc />
+        public bool Equals(EquatableArray<T> other)
+        {
+            var left = Items;
+            var right = other.Items;
+            if (left.Length != right.Length) return false;
+            var comparer = global::System.Collections.Generic.EqualityComparer<T>.Default;
+            for (var i = 0; i < left.Length && i < right.Length; i++)
+            {
+                if (!comparer.Equals(left[i], right[i])) return false;
+            }
+
+            return true;
+        }
+
+        /// <inheritdoc />
+        public override bool Equals(object? obj) => obj is EquatableArray<T> other && Equals(other);
+
+        /// <inheritdoc />
+        public override int GetHashCode()
+        {
+            var hash = 17;
+            var comparer = global::System.Collections.Generic.EqualityComparer<T>.Default;
+            foreach (var item in Items)
+            {
+                hash = unchecked((hash * 31) + (item is null ? 0 : comparer.GetHashCode(item)));
+            }
+
+            return hash;
+        }
+
+        /// <summary>Tests two arrays for element-wise equality.</summary>
+        public static bool operator ==(EquatableArray<T> left, EquatableArray<T> right) => left.Equals(right);
+
+        /// <summary>Tests two arrays for element-wise inequality.</summary>
+        public static bool operator !=(EquatableArray<T> left, EquatableArray<T> right) => !left.Equals(right);
+
+        /// <summary>Wraps an <see cref="global::System.Collections.Immutable.ImmutableArray{T}" /> as an <see cref="EquatableArray{T}" />.</summary>
+        public static implicit operator EquatableArray<T>(global::System.Collections.Immutable.ImmutableArray<T> items) => new(items);
+    }
 }
 #endif

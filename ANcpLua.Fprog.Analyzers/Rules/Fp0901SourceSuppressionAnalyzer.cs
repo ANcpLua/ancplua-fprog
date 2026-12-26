@@ -567,6 +567,7 @@ public sealed class Fp0901SourceSuppressionAnalyzer : DiagnosticAnalyzer
                    ContainingType: null,
                    ContainingNamespace: { Name: FprogAttributes.Namespace, ContainingNamespace.IsGlobalNamespace: true },
                    MetadataName: "Some`1" or "None" or "Option`1" or "Ok`1" or "Error`1" or "Result`2"
+                       or "EquatableArray" or "EquatableArray`1"
                };
     }
 
@@ -656,7 +657,7 @@ public sealed class Fp0901SourceSuppressionAnalyzer : DiagnosticAnalyzer
             new(() => HoldsMarkedCoreType(compilation.Assembly.GlobalNamespace, compilation.Assembly));
 
         /// <summary>
-        ///     True when the compilation declares in source a type other than the six package types of
+        ///     True when the compilation declares in source a type other than the eight package types of
         ///     <c>FprogTypes.cs</c> that carries <c>[Fprog.FunctionalCore]</c> in its own attribute lists, where the
         ///     type and every enclosing type have one declaration each.
         /// </summary>
