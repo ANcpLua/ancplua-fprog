@@ -3,6 +3,29 @@
 What each release changes for a project that references the package. The exact definition of every rule is in its
 file under [docs/rules](docs/rules).
 
+## 0.18.0
+
+FP0104, FP0105, FP0106, FP0201, FP0502 and FP0701 report wider cases, so a core with one of the uses below fails
+to build after the update:
+
+* **FP0106** (`Pass the culture or comparer explicitly`):
+  * Reports any call on a Pure non-culture-free type that passes a null or `default` constant to an `IFormatProvider`
+    or `CultureInfo` parameter (`int.Parse(s, null)`, `string.Format(null, "{0}", x)`, `amount.ToString("C", null)`,
+    `string.Replace(a, b, ignoreCase: true, culture: null)`), which falls back to `CultureInfo.CurrentCulture`.
+  * Reports string compound assignment (`s += amount`) with an `IFormattable` operand outside the culture-free types,
+    matching binary string concatenation (`+`).
+* **FP0104 / FP0105** (mutation roots): `MutationRoots` follows parenthesized targets, `ref` locals and `ref`
+  conditionals when collecting construction assignments, closing alias bypasses.
+* **FP0201 / FP0701**: unwrap parenthesized write targets; FP0201 also tracks mutating struct property setters and
+  inline-array writes (`IInlineArrayAccessOperation`).
+* **FP0502**: a guarded catch-all label (`case var _ when flag:`, `case Shape when flag:`) no longer suppresses missing
+  union cases in a `switch` statement.
+
+Also fixed:
+
+* **FP0102**: static `Encoding` properties advise passing an explicit encoding instance.
+* Pinned `Microsoft.CodeAnalysis.CSharp` to `5.12.0` to match SDK 11.0.101 and updated the SDK to `ANcpLua.NET.Sdk` 6.2.26.
+
 ## 0.17.1
 
 No rule changed: a build that passed with 0.17.0 passes with 0.17.1, and the same uses report. The analyzers are
