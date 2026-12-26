@@ -17,7 +17,7 @@ comparer), so a core with such a call fails to build after the update:
 * **`FPROG_TYPES` (`FprogTypes.cs`)**: `Option<T>(Some<T>)` now normalizes `_isSome` to `some.Value is not null` so
   `new Option<string>(default(Some<string>))` equals `default(Option<string>)` / `new None()` in both `Equals` and
   `GetHashCode`.
-* Updated local `reftrace` tool pin to `0.26.0`.
+* Updated local `reftrace` tool pin to `0.26.1`.
 
 ## 0.21.0
 
